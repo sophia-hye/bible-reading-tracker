@@ -28,6 +28,7 @@ import {
   signUp as authSignUp,
 } from '../auth';
 import { getDriver } from '../db/database';
+import { syncRemindersFromSettings, type ReminderSyncResult } from '../notifications';
 import { createSupabaseRemote } from '../remote/supabaseRemote';
 import { AppSettings, DEFAULT_SETTINGS, loadSettings, saveSettings, VERSE_CACHE_VERSION } from '../settings';
 import { isSupabaseConfigured } from '../supabase';
@@ -35,6 +36,9 @@ import { isSupabaseConfigured } from '../supabase';
 const GUEST = 'local';
 const remote = isSupabaseConfigured ? createSupabaseRemote() : null;
 const now = () => new Date().toISOString();
+
+/** 이 설정이 바뀌면 OS 알림 스케줄을 다시 예약해야 한다 */
+const REMINDER_KEYS: (keyof AppSettings)[] = ['reminderOn', 'reminderTime', 'reminderDays', 'locale'];
 
 interface ReadingStore {
   ready: boolean;
@@ -49,6 +53,8 @@ interface ReadingStore {
   maxDepth: number;
   readDates: string[];
   settings: AppSettings;
+  /** 마지막 알림 동기화 결과 (권한·예약 수) — 화면이 실제 상태를 표시하는 근거 */
+  reminderSync: ReminderSyncResult | null;
   justCompleted: boolean;
   badges: Set<string>;
   newBadge: string | null;
@@ -56,6 +62,8 @@ interface ReadingStore {
   clearCompleted: () => void;
   clearBadge: () => void;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  /** 현재 설정으로 OS 알림 스케줄을 재예약. requestPermission=true면 권한 팝업 허용 */
+  syncReminders: (options?: { requestPermission?: boolean }) => Promise<ReminderSyncResult>;
   setMission: (target: number | null) => Promise<void>;
   /** 절을 다 안 읽었는데 체크된 장을 안읽음으로 되돌림. 되돌린 장 수 반환 */
   reconcileChapters: () => number;
@@ -154,6 +162,7 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   maxDepth: 0,
   readDates: [],
   settings: DEFAULT_SETTINGS,
+  reminderSync: null,
   justCompleted: false,
   badges: new Set<string>(),
   newBadge: null,
@@ -178,6 +187,9 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
       }
     }
     set({ ready: true, settings, email, ...loadFor(userId) });
+    // 저장된 리마인더 설정을 OS 스케줄에 재반영 (권한 팝업은 띄우지 않음)
+    // 이미 syncReminders 내부에서 로깅하므로 여기서는 미처리 거부만 막는다
+    void get().syncReminders().catch(() => undefined);
     if (remote && userId !== GUEST) await get().sync();
     // 불변식 강제: 장 읽음 = 그 장의 절을 모두 읽음. 절이 덜 찬 장은 안읽음 처리.
     get().reconcileChapters();
@@ -186,6 +198,22 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   updateSettings: async (patch) => {
     const settings = await saveSettings(patch);
     set({ settings });
+    if (REMINDER_KEYS.some((key) => key in patch)) {
+      // 사용자가 알림을 켜는 변경일 때만 권한 팝업을 띄운다 (온보딩·알림 화면 공통 경로)
+      await get().syncReminders({ requestPermission: patch.reminderOn === true });
+    }
+  },
+
+  syncReminders: async (options = {}) => {
+    try {
+      const result = await syncRemindersFromSettings(get().settings, options);
+      // 더 최신 동기화에 밀린 결과는 상태를 덮어쓰지 않는다
+      if (!result.superseded) set({ reminderSync: result });
+      return result;
+    } catch (error) {
+      console.error('리마인더 동기화 실패:', error);
+      throw new Error('알림 예약에 실패했습니다.');
+    }
   },
 
   setMission: async (target) => {

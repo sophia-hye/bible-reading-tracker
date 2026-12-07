@@ -3,7 +3,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
+import { configureNotificationHandler } from '../lib/notifications';
 import { useReadingStore } from '../lib/store/readingStore';
+
+// 앱이 열려 있을 때도 리마인더 배너가 보이도록 — 모듈 로드 시 1회
+configureNotificationHandler();
 
 export default function RootLayout() {
   const router = useRouter();

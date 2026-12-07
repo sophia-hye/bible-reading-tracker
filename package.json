@@ -28,6 +28,7 @@
     "expo": "~54.0.0",
     "expo-constants": "~18.0.13",
     "expo-linking": "~8.0.12",
+    "expo-notifications": "~0.32.17",
     "expo-router": "~6.0.24",
     "expo-sqlite": "~16.0.10",
     "expo-status-bar": "~3.0.9",
@@ -38,5 +39,8 @@
     "react-native-svg": "15.12.1",
     "react-native-url-polyfill": "^3.0.0",
     "zustand": "^5.0.14"
+  },
+  "overrides": {
+    "react-dom": "19.1.0"
   }
 }
