@@ -1,28 +1,27 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Modal } from 'react-native';
+import { ReadingOrderPicker } from '../components/ReadingOrderPicker';
+import { useLocale } from '../lib/i18n';
 import { type Translation } from '../lib/bibleText';
 import { useReadingStore } from '../lib/store/readingStore';
 import { dateToHhmm, formatKoTime, goalToSettings, hhmmToDate } from '../lib/settings';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
-import { GOAL_PRESETS, goalChapterTotal, type GoalScopeKind } from '../src/domain/goal';
+// goalBooks는 아래 상태 변수와 이름이 겹친다 — 도메인 함수를 scopeBooksOf로 받는다
+import {
+  GOAL_PRESETS,
+  goalBooks as scopeBooksOf,
+  goalChapterTotal,
+  type GoalScopeKind,
+} from '../src/domain/goal';
+import type { ReadingOrder } from '../src/domain/readingOrder';
 import { LAST_OT_ORDER } from '../src/types/bible';
 
 const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
 
-const ORDERS = [
-  { id: 'canonical', label: '정경 순서' },
-  { id: 'nt-first', label: '신약 후 구약' },
-  { id: 'genre', label: '장르별' },
-];
-const ORDER_DESC: Record<string, string> = {
-  canonical: '창세기부터 요한계시록까지 순서대로 읽어요.',
-  'nt-first': '신약 27권을 먼저 읽고, 그다음 구약 39권을 읽어요.',
-  genre: '같은 종류끼리 모아서: 율법 → 역사 → 시가 → 예언 → 복음 → 서신 순서로 읽어요.',
-};
 const DAY_CHOICES = [30, 60, 90, 180, 365];
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -90,10 +89,12 @@ function chaptersOf(orders: readonly number[]): number {
 export default function Onboarding() {
   const router = useRouter();
   const updateSettings = useReadingStore((s) => s.updateSettings);
+  const locale = useLocale();
 
   const [step, setStep] = useState(0);
   const [translation, setTranslation] = useState<Translation>('KRV');
-  const [order, setOrder] = useState('canonical');
+  const [order, setOrder] = useState<ReadingOrder>('canonical');
+  const [customOrder, setCustomOrder] = useState<number[]>([]);
   const [goalKind, setGoalKind] = useState<GoalScopeKind>('whole');
   const [goalPreset, setGoalPreset] = useState<string | null>(null);
   const [goalBooks, setGoalBooks] = useState<number[]>([]);
@@ -106,19 +107,31 @@ export default function Onboarding() {
 
   const goalDraft = { kind: goalKind, preset: goalPreset, books: goalBooks, days: goalDays, startedOn: todayISO() };
   const goalTotal = goalChapterTotal(goalDraft, BIBLE_BOOKS);
+  // 매 렌더마다 새 배열이면 선택기의 memo가 헛돈다 — 범위가 바뀔 때만 다시 만든다.
+  // 고른 권이 0권이면 빈 목록을 넘긴다(그대로 넘기면 전체 66권으로 되돌아간다).
+  const goalScopeBooks = useMemo(
+    () => (goalKind === 'books' && goalBooks.length === 0 ? [] : scopeBooksOf(goalDraft, BIBLE_BOOKS)),
+    [goalKind, goalPreset, goalBooks], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const goalIncomplete = goalKind === 'books' && goalBooks.length === 0;
 
   const finish = async () => {
-    await updateSettings({
-      onboardingDone: true,
-      translation,
-      order,
-      reminderOn,
-      reminderTime,
-      reminderDays,
-      ...goalToSettings(goalDraft),
-    });
-    router.replace('/');
+    try {
+      await updateSettings({
+        onboardingDone: true,
+        translation,
+        order,
+        customOrder,
+        reminderOn,
+        reminderTime,
+        reminderDays,
+        ...goalToSettings(goalDraft),
+      });
+      router.replace('/');
+    } catch {
+      // 알림 예약까지 포함된 저장이라 실패할 수 있다. 조용히 멈추면 버튼이 죽은 것처럼 보인다.
+      Alert.alert('설정을 저장하지 못했습니다. 다시 시도해 주세요.');
+    }
   };
 
   const toggleBook = (bookOrder: number) =>
@@ -311,17 +324,14 @@ export default function Onboarding() {
           )}
 
           <Text style={styles.kicker2}>읽기 순서</Text>
-          <View style={styles.chips}>
-            {ORDERS.map((o) => {
-              const on = order === o.id;
-              return (
-                <Pressable key={o.id} style={[styles.chip, on && styles.chipOn]} onPress={() => setOrder(o.id)}>
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{o.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text style={styles.orderDesc}>{ORDER_DESC[order]}</Text>
+          <ReadingOrderPicker
+            value={order}
+            onChange={setOrder}
+            scopeBooks={goalScopeBooks}
+            customOrder={customOrder}
+            onCustomOrderChange={setCustomOrder}
+            locale={locale}
+          />
         </ScrollView>
 
         <Modal visible={bookPickerOpen} animationType="slide" onRequestClose={() => setBookPickerOpen(false)}>

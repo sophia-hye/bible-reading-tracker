@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookProgressBar } from '../../components/BookProgressBar';
@@ -9,6 +9,7 @@ import { goalFromSettings } from '../../lib/settings';
 import { useReadingStore } from '../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../src/data/bibleData';
 import { findGoalPreset, goalBooks, goalProgress } from '../../src/domain/goal';
+import { readingSequence } from '../../src/domain/readingOrder';
 import { recommendNext } from '../../src/domain/recommend';
 import { progressSummary } from '../../src/domain/progress';
 import { currentStreak } from '../../src/domain/streak';
@@ -57,7 +58,20 @@ export default function HomeScreen() {
   const goal = goalFromSettings(settings);
   const goalStats = goalProgress(goal, BIBLE_BOOKS, isRead, today);
   const dailyChapters = Math.min(10, Math.max(1, goalStats.chaptersPerDay));
-  const rec = recommendNext(goalBooks(goal, BIBLE_BOOKS), isRead, dailyChapters);
+  // 목표가 범위를, 읽기 순서가 그 범위를 지나는 차례를 정한다 (FR-04/FR-04a)
+  const sequence = useMemo(
+    () => readingSequence(BIBLE_BOOKS, goalBooks(goal, BIBLE_BOOKS), settings.order, settings.customOrder),
+    // 홈은 스토어 전체를 구독한다 — 체크 하나마다 66권을 다시 세우지 않도록 목표·순서가 바뀔 때만 계산한다
+    [
+      settings.goalKind,
+      settings.goalPreset,
+      settings.goalBooks,
+      settings.order,
+      settings.customOrder,
+      goal,
+    ],
+  );
+  const rec = recommendNext(sequence, isRead, dailyChapters);
 
   const scopeLabel =
     goal.kind === 'preset'

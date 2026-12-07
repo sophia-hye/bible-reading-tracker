@@ -120,6 +120,24 @@ describe('migrateSettings — 깨진 저장값 검역', () => {
   it('프리셋 아이디가 문자열이 아니면 비운다', () => {
     expect(migrateSettings({ goalKind: 'preset', goalPreset: 7 }).goalPreset).toBeNull();
   });
+
+  it('읽기 순서를 아는 값만 받는다', () => {
+    expect(migrateSettings({ goalKind: 'whole', order: 'genre' }).order).toBe('genre');
+    expect(migrateSettings({ goalKind: 'whole', order: 'nt-first' }).order).toBe('nt-first');
+    // 모르는 값·빠진 값은 정경 순서로 — 추천 경로가 비지 않게
+    expect(migrateSettings({ goalKind: 'whole', order: 'topical' }).order).toBe('canonical');
+    expect(migrateSettings({ goalKind: 'whole', order: 3 }).order).toBe('canonical');
+    expect(migrateSettings({ goalKind: 'whole' }).order).toBe('canonical');
+    expect(migrateSettings({ goalKind: 'whole', order: 'custom' }).order).toBe('custom');
+  });
+
+  it('사용자 지정 차례는 1..66 정수만, 중복 없이 적힌 순서대로', () => {
+    expect(migrateSettings({ goalKind: 'whole', customOrder: [40, 1, 19] }).customOrder).toEqual([40, 1, 19]);
+    expect(migrateSettings({ goalKind: 'whole', customOrder: [40, 40, 1] }).customOrder).toEqual([40, 1]);
+    expect(migrateSettings({ goalKind: 'whole', customOrder: [0, 67, 1.5, '3', null, 5] }).customOrder).toEqual([5]);
+    expect(migrateSettings({ goalKind: 'whole', customOrder: 'nope' }).customOrder).toEqual([]);
+    expect(migrateSettings({ goalKind: 'whole' }).customOrder).toEqual([]);
+  });
 });
 
 describe('loadSettings / saveSettings', () => {

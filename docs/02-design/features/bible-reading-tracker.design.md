@@ -1,6 +1,6 @@
 ---
 template: design
-version: 1.4
+version: 1.5
 feature: bible-reading-tracker
 date: 2026-06-20
 author: jhkim8
@@ -375,7 +375,33 @@ CREATE TABLE sync_meta (entity TEXT PRIMARY KEY, last_synced_at TEXT);
 
 **0.9.x 마이그레이션**: 0.9.x의 `planId`/`customStartOrder`/`customEndOrder`/`customDays`는 **저장만 되고 읽히지 않던 죽은 설정**이었다. `legacyPlanToGoal`로 목표로 옮긴다(`year-1`→완독 365, `days-90`→완독 90, `nt-90`→신약 90, `psalms-30`→시편·잠언 30, `custom`→고른 범위를 책 목록으로 펼침). 기본값은 완독 365일 + 절 단위 체크로, 기존 사용자의 체감 동작을 바꾸지 않는다.
 
-**홈 화면 반영**: 원형 게이지·오늘의 읽기 추천이 모두 목표 범위 기준이다(`recommendNext(goalBooks(goal), isRead, chaptersPerDay)`). 목표가 성경 완독이면 0.9.x와 수치가 같다.
+**홈 화면 반영**: 원형 게이지·오늘의 읽기 추천이 모두 목표 범위 기준이다. 추천은 범위를 읽기 순서(§3.6a)대로 지나며 첫 미독 장을 찾는다(`recommendNext(readingSequence(BIBLE_BOOKS, goalBooks(goal), order), isRead, chaptersPerDay)`). 목표가 성경 완독 + 성경순이면 0.9.x와 수치가 같다.
+
+---
+
+### 3.6a 통독 읽기 순서(order) 도메인 규칙 (Plan FR-04a)
+
+목표가 **범위**를 정하면, 읽기 순서는 그 범위를 **어떤 차례로** 지날지 정한다. 범위도 기간도 바꾸지 않으므로 총 분량·하루 분량·기한은 순서와 무관하다.
+
+| 값 | 차례 |
+|-----|------|
+| `canonical` | 창세기 → 요한계시록 (정경 순서) |
+| `nt-first` | 신약 27권을 먼저, 그다음 구약 39권. 각 진영 안에서는 정경 순서 |
+| `genre` | 같은 장르끼리 모아서: 오경 → 역사서 → 시가서 → 대선지서 → 소선지서 → 복음서 → 바울서신 → 일반서신 → 예언서. 사도행전이 역사서와 함께 오고 요한계시록이 끝에 오는 두 자리가 정경 순서와 다르다. 장르 안에서는 정경 순서 |
+| `custom` | 사용자가 짠 차례(`settings.customOrder`, 책 order 배열). 거기 없는 권은 뒤에 정경 순서로 붙어 한 권도 빠지지 않는다. 지정이 비면 정경 순서와 같다 |
+
+순수 함수(`src/domain/readingOrder.ts`):
+
+- `orderBooks(books, order, custom?)` — 받은 책들만 세운다. 입력 배열은 바꾸지 않는다. 장르 차례는 **받은 책들** 안에서 처음 나온 순서이므로, 일부 권만 넘기면 차례가 달라질 수 있다(사도행전만 든 역사서는 복음서 뒤로 간다).
+- `readingSequence(allBooks, selected, order, custom?)` — **전체 정경으로 순서를 먼저 세우고 고른 권만 남긴다.** 화면은 이 함수를 쓴다. 장르 차례가 어떤 권을 골랐는지에 따라 흔들리지 않게 하기 위해서다(FR-24로 몇 권만 골라도 "율법 → 역사 → …"라는 약속이 지켜진다).
+- `swapBookOrders(orders, a, b)` / `moveBookOrderToFront(orders, bookOrder)` — 차례 안에서 자리 옮기기. 인덱스 계산이 가장 틀리기 쉬운 자리이므로 화면이 아니라 도메인에 두고 경계(맨 앞에서 위로, 목록에 없는 권, 빈 목록)를 테스트로 고정했다.
+- `isReadingOrder(value)` — 타입 가드. `lib/settings.ts`의 검역이 이것으로 모르는 값을 `canonical`로 되돌린다. 0.9.x가 검역 없이 저장해 둔 값이 그대로 추천 경로에 들어오기 때문이다.
+
+**0.9.x 마이그레이션**: `settings.order`는 온보딩이 저장만 하고 아무도 읽지 않던 설정이었다(FR-04의 `planId`와 같은 처지). 값의 의미(`canonical`/`nt-first`/`genre`)는 그대로 쓰므로 변환이 필요 없고, 타입만 `string` → `ReadingOrder`로 좁혔다. 기본값은 `canonical`로, 기존 사용자의 추천 결과가 바뀌지 않는다.
+
+**UI**: 목표 설정 화면(`app/goal.tsx`)의 기간 아래와 온보딩 2단계가 `components/ReadingOrderPicker.tsx`를 공유한다. 목표 화면에서 순서만 바꿨을 때는 `setReadingOrder`로 따로 저장해 `goalStartedOn`을 건드리지 않는다 — 차례를 바꾼 것은 목표를 다시 세운 것이 아니므로 기한이 밀리지 않아야 한다.
+
+**사용자 지정 편집**: `custom`을 고르면 선택기가 고른 범위의 권 목록(`components/BookOrderList.tsx`)을 펼친다. 목록은 홈과 같은 `readingSequence`로 세워 "보이는 차례"와 "읽는 차례"가 어긋나지 않게 한다. 드래그가 아니라 위·아래·맨 위 버튼으로 옮긴다(완독 목표에서 맨 아래 권을 한 칸씩 올리면 65번을 눌러야 한다) — 화면이 이미 세로로 스크롤되므로 세로 드래그를 겹치면 두 제스처가 서로를 빼앗는다(§5.2의 드래그 체크와 같은 이유로 가로 드래그만 격자에 맡겼다). "정경 순서로 되돌리기"는 지정을 비우는 것이고, 비면 정경 순서로 동작한다 — 그 상태에서는 "아직 옮긴 권이 없어 정경 순서와 같아요"를 띄워, 사용자 지정으로 보이는데 순서가 안 먹는 것처럼 느끼지 않게 한다. 고른 권이 0권이면(직접 고르기 직후) 목록을 아예 펼치지 않는다: 그때 `goalBooks`는 전체 66권으로 되돌리므로, 고르지도 않은 권을 배열하게 된다. 한 권을 옮길 때는 **66권 전체 차례**를 저장한다 — 범위를 좁힌 채 옮겨도 예전에 짜 둔 범위 밖 권의 자리가 사라지지 않아야 한다. 범위(FR-04/FR-24)를 나중에 바꿔도 목록이 따라온다: 빠진 권은 `orderBooks`가 뒤에 정경 순서로 붙이고, 범위 밖의 권은 무시한다.
 
 ---
 
@@ -656,7 +682,7 @@ bible-reading-tracker/
 |---------|---------------|
 | FR-01/02/03 장 체크·진행률·시각화 | §3.3 reading_log, §5.2 DotMatrix, §4.2 진행률 |
 | FR-04/24 통독 목표(범위·기간)·맞춤 범위 | §3.6 goal 도메인, `src/domain/goal.ts`, 목표 설정 화면(`app/goal.tsx`) |
-| FR-04a 읽기 순서 | **미구현** — `settings.order`를 저장만 하고 읽지 않는다. 추천은 목표 범위 안의 정경 순서 고정 |
+| FR-04a 읽기 순서 | §3.6a order 도메인, `src/domain/readingOrder.ts`, `components/ReadingOrderPicker.tsx` + `BookOrderList.tsx` (목표 화면·온보딩 공용) |
 | FR-05 오늘 분량 | domain/recommend + 목표의 `chaptersPerDay` |
 | FR-42 절/장 체크 단위·드래그 | §5.2 체크 단위 전환·드래그, `src/domain/dotGrid.ts`, `setChapterUnitRead` |
 | FR-06 streak | §3.3 streak, domain/streak |
@@ -685,4 +711,5 @@ bible-reading-tracker/
 | 0.5 | 2026-06-20 | 데이터 정정 — `verse-counts.json` 시편 `name_en` 단수 "Psalm" → "Psalms"(정식 명칭)로 수정. 두 데이터셋 키가 정확 일치하게 되어 §3.2.1 정규화(Psalm→Psalms) 제거, 어댑터는 정확 일치만 허용 | jhkim8 |
 | 0.6 | 2026-06-21 | PDCA Check(Gap 분석, Match 96%) 반영 — §2.3 타이브레이커 명확화(불리언 read는 read=true 우선으로 결정론적 수렴, id 사전순은 비불리언 전용, D-1), sync_queue는 멱등 엔티티 미사용·비멱등 작업용 예약(D-2). 분석 리포트 docs/03-analysis/bible-reading-tracker.analysis.md | jhkim8 |
 | 1.3 | 2026-12-07 | **통독 목표 + 체크 단위 + 드래그 설계 반영**(code-reviewer 지적 반영: 드래그는 절대 좌표 측정 대신 눌린 셀 + 상대 이동량, 보간, 종료 시 1회 집계) — §3.6 goal 도메인(범위 3종·기간·진도 공식·0.9.x 죽은 설정 마이그레이션), §5.2 체크 단위(절/장) 전환과 장 단위 체크의 트랜잭션·soft-delete 규약, 드래그 체크·해제 규칙(의도 고정·세로는 스크롤 양보·시작마다 좌표 재측정), 추적성에 FR-04/04a/05/24/42 정정. 참고: 1.0~1.2는 이력 행이 누락된 채 frontmatter만 올라가 있었다 | jhkim8 |
+| 1.5 | 2026-12-07 | FR-04a 읽기 순서 설계 추가(§3.6a) — 성경순·신약 먼저·장르별 + 사용자 지정 4가지와 `readingSequence`(전체 정경으로 차례를 세운 뒤 고른 권만 남김), `settings.order`/`customOrder` 타입 좁힘·검역, 목표 화면·온보딩 공용 선택 UI(위·아래·맨 위 버튼 재배열, 자리 옮기기는 `swapBookOrders`/`moveBookOrderToFront` 순수 함수) | jhkim8 |
 | 1.4 | 2026-12-07 | 드래그 성능 설계 보강 — 장 단위 체크의 절 행 쓰기를 100행씩 한 문장으로(`setVersesRead`), 트래커 재렌더 범위를 책 한 줄로 좁힘(`BookDotRow` + `React.memo`, 책별 읽음 마스크) | jhkim8 |

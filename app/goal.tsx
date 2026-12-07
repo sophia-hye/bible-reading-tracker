@@ -3,18 +3,21 @@ import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ReadingOrderPicker } from '../components/ReadingOrderPicker';
 import { bookName, useLocale, useT } from '../lib/i18n';
 import { goalFromSettings, type Locale } from '../lib/settings';
 import { useReadingStore } from '../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
 import {
   GOAL_PRESETS,
+  goalBooks,
   goalChapterTotal,
   goalDeadline,
   goalProgress,
   type GoalScopeKind,
   type ReadingGoal,
 } from '../src/domain/goal';
+import type { ReadingOrder } from '../src/domain/readingOrder';
 import { LAST_OT_ORDER, TOTAL_BOOKS } from '../src/types/bible';
 
 const DAY_CHOICES = [30, 60, 90, 180, 365];
@@ -46,6 +49,8 @@ export default function GoalScreen() {
   const [preset, setPreset] = useState<string | null>(saved.kind === 'preset' ? saved.preset : null);
   const [books, setBooks] = useState<number[]>([...saved.books]);
   const [days, setDays] = useState(saved.days);
+  const [order, setOrder] = useState<ReadingOrder>(settings.order);
+  const [customOrder, setCustomOrder] = useState<number[]>([...settings.customOrder]);
   const [picking, setPicking] = useState(false);
 
   // 저장값은 고른 범위만 담는다 — 완독 목표에 쓰이지 않는 프리셋·책 목록이 남지 않게
@@ -58,6 +63,15 @@ export default function GoalScreen() {
       startedOn: saved.startedOn || todayISO(),
     }),
     [kind, preset, books, days, saved.startedOn],
+  );
+
+  // 사용자 지정 편집 대상은 "고른 범위"다 — 범위를 바꾸면 목록도 함께 따라온다
+  const scopeBooks = useMemo(
+    // 고른 권이 0권이면 goalBooks가 전체 66권으로 되돌린다. 아직 고르지 않은 상태에서
+    // 66권을 배열하게 하지 않으려고, 그때는 빈 목록을 넘긴다.
+    () => (kind === 'books' && books.length === 0 ? [] : goalBooks(draft, BIBLE_BOOKS)),
+    // 기간만 바뀌어도 다시 세지 않는다 — 범위를 정하는 값만 본다
+    [kind, preset, books], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const total = goalChapterTotal(draft, BIBLE_BOOKS);
@@ -82,9 +96,14 @@ export default function GoalScreen() {
       saved.preset === draft.preset &&
       saved.days === draft.days &&
       saved.books.length === draft.books.length &&
-      saved.books.every((order, i) => order === draft.books[i]);
+      saved.books.every((bookOrder, i) => bookOrder === draft.books[i]);
     try {
-      await setGoal({ ...draft, startedOn: unchanged && saved.startedOn ? saved.startedOn : todayISO() });
+      // 목표와 순서를 한 번에 — 절반만 저장된 채 "저장 실패"를 알리는 일이 없도록.
+      // 순서만 바꾼 경우는 unchanged가 참이라 시작일이 그대로 유지된다(기한이 밀리지 않는다).
+      await setGoal(
+        { ...draft, startedOn: unchanged && saved.startedOn ? saved.startedOn : todayISO() },
+        { order, customOrder },
+      );
       router.back();
     } catch {
       // 조용히 삼키면 저장된 줄 알게 된다 — 화면을 닫지 않고 이유를 알린다
@@ -179,6 +198,16 @@ export default function GoalScreen() {
             );
           })}
         </View>
+
+        <Text style={styles.kicker}>{t('goal.order')}</Text>
+        <ReadingOrderPicker
+          value={order}
+          onChange={setOrder}
+          scopeBooks={scopeBooks}
+          customOrder={customOrder}
+          onCustomOrderChange={setCustomOrder}
+          locale={locale}
+        />
 
         {emptyBooks ? <Text style={styles.warn}>{t('goal.emptyWarn')}</Text> : null}
 

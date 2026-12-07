@@ -2,6 +2,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { legacyPlanToGoal, type GoalScopeKind, type ReadingGoal } from '../src/domain/goal';
+import { isReadingOrder, type ReadingOrder } from '../src/domain/readingOrder';
 import { TOTAL_BOOKS } from '../src/types/bible';
 
 export type Locale = 'ko' | 'en';
@@ -13,7 +14,8 @@ export interface AppSettings {
   onboardingDone: boolean;
   locale: Locale;
   translation: string; // 번들 역본 — 'KRV' | 'WEB' (0.9.x의 'KJV'는 WEB으로 보정)
-  order: string; // 'canonical' | 'nt-first' | 'genre'
+  order: ReadingOrder; // 통독을 어떤 차례로 — src/domain/readingOrder.ts 참조
+  customOrder: number[]; // order === 'custom' — 사용자가 짠 책 order 차례
   // 통독 목표 — 무엇을(범위) 얼마 동안(기간) 읽을 것인가. src/domain/goal.ts 참조
   goalKind: GoalScopeKind;
   goalPreset: string | null; // goalKind === 'preset'
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   locale: 'ko',
   translation: 'KRV',
   order: 'canonical',
+  customOrder: [],
   goalKind: 'whole',
   goalPreset: null,
   goalBooks: [],
@@ -74,17 +77,24 @@ export function goalToSettings(goal: ReadingGoal): Partial<AppSettings> {
 const GOAL_KINDS: readonly GoalScopeKind[] = ['whole', 'preset', 'books'];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** 책 order 목록을 1..66 정수만, 중복 없이, 적힌 차례대로 */
+function bookOrderList(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<number>();
+  for (const value of raw) {
+    if (Number.isInteger(value) && value >= 1 && value <= TOTAL_BOOKS) seen.add(value as number);
+  }
+  return [...seen];
+}
+
 /**
- * 저장소에서 온 목표 값을 믿지 않고 모양을 맞춘다.
+ * 저장소에서 온 값을 믿지 않고 모양을 맞춘다 — 목표(범위·기간)와 읽기 방식(순서·체크 단위).
  * 깨진 값 하나가 진도 계산을 NaN으로 물들이거나(날짜) 홈 화면을 떨어뜨린다(책 목록이 배열이 아닐 때).
+ * 읽기 순서도 함께 — 0.9.x가 검역 없이 저장해 둔 값이 그대로 추천 경로에 들어오기 때문이다.
  */
-function sanitizeGoal(settings: AppSettings): AppSettings {
+function sanitizeSettings(settings: AppSettings): AppSettings {
   const rawDays = Number(settings.goalDays);
-  const books = Array.isArray(settings.goalBooks)
-    ? settings.goalBooks.filter(
-        (order): order is number => Number.isInteger(order) && order >= 1 && order <= TOTAL_BOOKS,
-      )
-    : [];
+  const books = bookOrderList(settings.goalBooks);
   return {
     ...settings,
     goalKind: GOAL_KINDS.includes(settings.goalKind) ? settings.goalKind : DEFAULT_SETTINGS.goalKind,
@@ -96,6 +106,8 @@ function sanitizeGoal(settings: AppSettings): AppSettings {
         ? settings.goalStartedOn
         : '',
     checkUnit: settings.checkUnit === 'chapter' ? 'chapter' : 'verse',
+    order: isReadingOrder(settings.order) ? settings.order : DEFAULT_SETTINGS.order,
+    customOrder: bookOrderList(settings.customOrder),
   };
 }
 
@@ -105,7 +117,7 @@ function sanitizeGoal(settings: AppSettings): AppSettings {
  */
 export function migrateSettings(raw: Record<string, unknown>): AppSettings {
   const { planId, customStartOrder, customEndOrder, customDays, ...rest } = raw;
-  const merged = sanitizeGoal({ ...DEFAULT_SETTINGS, ...rest } as AppSettings);
+  const merged = sanitizeSettings({ ...DEFAULT_SETTINGS, ...rest } as AppSettings);
   if (typeof raw.goalKind === 'string') return merged;
   const goal = legacyPlanToGoal({ planId, customStartOrder, customEndOrder, customDays });
   return { ...merged, ...goalToSettings({ ...goal, startedOn: merged.goalStartedOn }) };

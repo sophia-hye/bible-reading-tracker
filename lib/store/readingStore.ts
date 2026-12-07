@@ -22,6 +22,7 @@ import {
 import { sync as runSync } from '../../src/services/syncService';
 import { ReadingLogEntry } from '../../src/types/bible';
 import type { ReadingGoal } from '../../src/domain/goal';
+import type { ReadingOrder } from '../../src/domain/readingOrder';
 import {
   getUserEmail,
   getUserId,
@@ -73,8 +74,11 @@ interface ReadingStore {
   clearCompleted: () => void;
   clearBadge: () => void;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
-  /** 통독 목표(범위·기간) 저장 */
-  setGoal: (goal: ReadingGoal) => Promise<void>;
+  /**
+   * 통독 목표(범위·기간) 저장. 읽기 순서를 함께 넘기면 한 번의 쓰기로 묶는다 —
+   * 목표만 저장되고 순서가 빠지면 "저장 실패"를 알리면서 절반은 저장된 상태가 된다.
+   */
+  setGoal: (goal: ReadingGoal, reading?: { order: ReadingOrder; customOrder: number[] }) => Promise<void>;
   /** 읽음 체크 단위 전환 */
   setCheckUnit: (unit: CheckUnit) => Promise<void>;
   /** 현재 설정으로 OS 알림 스케줄을 재예약. requestPermission=true면 권한 팝업 허용 */
@@ -269,13 +273,17 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     }
   },
 
-  setGoal: async (goal) => {
-    await get().updateSettings(goalToSettings(goal));
+  setGoal: async (goal, reading) => {
+    await get().updateSettings({
+      ...goalToSettings(goal),
+      ...(reading ? { order: reading.order, customOrder: [...reading.customOrder] } : {}),
+    });
   },
 
   setCheckUnit: async (unit) => {
     await get().updateSettings({ checkUnit: unit });
   },
+
 
   setMission: async (target) => {
     await get().updateSettings({ missionTarget: target });
