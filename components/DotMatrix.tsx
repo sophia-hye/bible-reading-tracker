@@ -39,8 +39,17 @@ function diameter(step: SizeStep): number {
  * - 의도(체크/해제)는 그 첫 점에서 정해져 드래그가 끝날 때까지 유지된다 — 손이 되돌아와도
  *   깜빡이지 않는다.
  * - 좌표가 띄어 들어와도 사이를 보간해 지나간 점을 빠뜨리지 않는다.
+ *
+ * memo로 감싼다 — 호출하는 쪽이 `dots`와 콜백을 안정적으로 넘겨야 효과가 있다(BookDotRow 참고).
  */
-export function DotMatrix({ title, dots, onToggle, onSet, onSetEnd, cols = 10 }: Props) {
+export const DotMatrix = React.memo(function DotMatrix({
+  title,
+  dots,
+  onToggle,
+  onSet,
+  onSetEnd,
+  cols = 10,
+}: Props) {
   // 드래그 중에만 쓰는 값들 — 다시 렌더할 필요가 없어 ref에 둔다
   const startPosition = useRef<number | null>(null);
   const lastPosition = useRef<number | null>(null);
@@ -156,7 +165,7 @@ export function DotMatrix({ title, dots, onToggle, onSet, onSetEnd, cols = 10 }:
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   book: { marginBottom: 18 },

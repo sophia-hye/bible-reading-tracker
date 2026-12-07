@@ -1,26 +1,42 @@
-import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChapterDot, DotMatrix } from '../../components/DotMatrix';
-import { bookName, useLocale, useT } from '../../lib/i18n';
+import { BookDotRow } from '../../components/BookDotRow';
+import { useLocale, useT } from '../../lib/i18n';
 import type { CheckUnit } from '../../lib/settings';
 import { useReadingStore } from '../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../src/data/bibleData';
-import { chapterSizeStep, computeChapterSizeThresholds } from '../../src/domain/dotSize';
 
-const THRESHOLDS = computeChapterSizeThresholds(BIBLE_BOOKS);
 const GENRES = BIBLE_BOOKS.reduce<string[]>((acc, b) => {
   if (!acc.includes(b.genre)) acc.push(b.genre);
   return acc;
 }, []);
 
+function countRead(mask: string): number {
+  let read = 0;
+  for (const flag of mask) if (flag === '1') read += 1;
+  return read;
+}
+
 export default function TrackerScreen() {
-  const router = useRouter();
   const t = useT();
   const locale = useLocale();
-  const { cycle, isRead, settings, setCheckUnit, setChapterUnit, flushChapterWrites } = useReadingStore();
+  const { cycle, isRead, readKeys, settings, setCheckUnit } = useReadingStore();
   const byChapter = settings.checkUnit === 'chapter';
+
+  // 책별 읽음 상태를 문자열 하나로 — 상태가 바뀐 책만 다시 그리게 하는 열쇠(BookDotRow)
+  const masks = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const book of BIBLE_BOOKS) {
+      let mask = '';
+      for (let chapter = 1; chapter <= book.chapterCount; chapter += 1) {
+        mask += isRead(book.order, chapter) ? '1' : '0';
+      }
+      map.set(book.order, mask);
+    }
+    return map;
+    // readKeys가 바뀔 때만 다시 센다 (isRead는 그 Set을 읽는다)
+  }, [readKeys, isRead]);
 
   const changeUnit = (unit: CheckUnit) => {
     setCheckUnit(unit).catch(() => Alert.alert(t('common.saveFailed')));
@@ -56,11 +72,8 @@ export default function TrackerScreen() {
 
         {GENRES.map((genre) => {
           const books = BIBLE_BOOKS.filter((b) => b.genre === genre);
-          const total = books.reduce((s, b) => s + b.chapterCount, 0);
-          const read = books.reduce(
-            (s, b) => s + b.verses.reduce((n, _v, i) => (isRead(b.order, i + 1) ? n + 1 : n), 0),
-            0,
-          );
+          const total = books.reduce((sum, b) => sum + b.chapterCount, 0);
+          const read = books.reduce((sum, b) => sum + countRead(masks.get(b.order) ?? ''), 0);
           return (
             <View key={genre} style={styles.genre}>
               <View style={styles.genreHead}>
@@ -70,31 +83,15 @@ export default function TrackerScreen() {
                 </Text>
               </View>
 
-              {books.map((book) => {
-                const dots: ChapterDot[] = book.verses.map((vc, i) => ({
-                  chapter: i + 1,
-                  sizeStep: chapterSizeStep(vc, THRESHOLDS),
-                  fill: isRead(book.order, i + 1) ? '#111111' : null,
-                }));
-                const firstUnread = book.verses.findIndex((_v, i) => !isRead(book.order, i + 1)) + 1 || 1;
-                return (
-                  <View key={book.order} style={styles.book}>
-                    <Pressable onPress={() => router.push(`/book/${book.order}/${firstUnread}`)} hitSlop={6}>
-                      <Text style={styles.bookName}>{bookName(book, locale)} ›</Text>
-                    </Pressable>
-                    <DotMatrix
-                      dots={dots}
-                      onToggle={(ch) =>
-                        byChapter
-                          ? setChapterUnit(book.order, ch, !isRead(book.order, ch))
-                          : router.push(`/book/${book.order}/${ch}`)
-                      }
-                      onSet={byChapter ? (ch, read) => setChapterUnit(book.order, ch, read, true) : undefined}
-                      onSetEnd={byChapter ? flushChapterWrites : undefined}
-                    />
-                  </View>
-                );
-              })}
+              {books.map((book) => (
+                <BookDotRow
+                  key={book.order}
+                  book={book}
+                  readMask={masks.get(book.order) ?? ''}
+                  byChapter={byChapter}
+                  locale={locale}
+                />
+              ))}
             </View>
           );
         })}
@@ -119,6 +116,4 @@ const styles = StyleSheet.create({
   genreHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 },
   genreTitle: { fontSize: 13, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase' },
   genreCount: { fontSize: 12, color: '#A8A59E' },
-  book: { marginTop: 12 },
-  bookName: { fontSize: 15, fontWeight: '600', color: '#222', marginBottom: 2 },
 });

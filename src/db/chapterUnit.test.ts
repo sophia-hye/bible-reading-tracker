@@ -4,6 +4,7 @@ import {
   getReadingEntries,
   setChapterUnitRead,
   setVerseRead,
+  setVersesRead,
   withTransaction,
 } from './readingRepo';
 import { SqliteDriver } from './driver';
@@ -122,5 +123,53 @@ describe('장 해제의 soft-delete 규약', () => {
       expect(row.dirty).toBe(1);
       expect(row.read_at).toBeNull();
     }
+  });
+});
+
+describe('setVersesRead — 절 행 일괄 쓰기', () => {
+  const base = { userId: U, cycle: 1, bookOrder: 1, chapter: 1, read: true, now: 'T1' };
+
+  it('한 문장 한도를 넘는 길이도 모두 쓴다', () => {
+    // 시편 119편(176절)은 문장 한도(100행)를 넘겨 여러 문장으로 나뉘어야 한다
+    const verses = Array.from({ length: 176 }, (_v, i) => i + 1);
+    setVersesRead(driver, { ...base, bookOrder: 19, chapter: 119 }, verses);
+    expect(countVerseReads(driver, U, 1, 19, 119)).toBe(176);
+    expect(getReadVerses(driver, U, 1, 19, 119)).toEqual(verses);
+  });
+
+  it('빈 목록이면 아무것도 쓰지 않는다', () => {
+    setVersesRead(driver, base, []);
+    expect(countVerseReads(driver, U, 1, 1, 1)).toBe(0);
+  });
+
+  it('두 번 써도 행이 늘지 않고 시각만 갱신된다', () => {
+    setVersesRead(driver, base, [1, 2, 3]);
+    setVersesRead(driver, { ...base, now: 'T2' }, [1, 2, 3]);
+    expect(countVerseReads(driver, U, 1, 1, 1)).toBe(3);
+    const rows = driver.all<{ read_at: string }>(
+      'SELECT read_at FROM verse_log WHERE user_id = ? AND book_order = 1 AND chapter = 1',
+      [U],
+    );
+    expect(rows.every((row) => row.read_at === 'T2')).toBe(true);
+  });
+
+  it('해제도 한 번에 적는다', () => {
+    setVersesRead(driver, base, [1, 2, 3]);
+    setVersesRead(driver, { ...base, read: false, now: 'T2' }, [1, 2, 3]);
+    expect(countVerseReads(driver, U, 1, 1, 1)).toBe(0);
+  });
+
+  it('장 단위 체크가 긴 장도 한 번에 채운다', () => {
+    setChapterUnitRead(driver, {
+      userId: U,
+      cycle: 1,
+      bookOrder: 19,
+      chapter: 119,
+      verseCount: 176,
+      read: true,
+      now: 'T1',
+    });
+    expect(countVerseReads(driver, U, 1, 19, 119)).toBe(176);
+    expect(chapterRead(19, 119)).toBe(true);
   });
 });

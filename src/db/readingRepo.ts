@@ -150,20 +150,28 @@ export function verseKey(
   return `${userId}:${cycle}:${bookOrder}:${chapter}:${verse}`;
 }
 
-const VERSE_UPSERT_SQL = `
+const VERSE_INSERT_HEAD = `
 INSERT INTO verse_log (id, user_id, cycle, book_order, chapter, verse, read, read_at, updated_at, dirty)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+VALUES `;
+const VERSE_ROW = '(?, ?, ?, ?, ?, ?, ?, ?, ?, 1)';
+const VERSE_CONFLICT = `
 ON CONFLICT (user_id, cycle, book_order, chapter, verse) DO UPDATE SET
   read = excluded.read,
   read_at = excluded.read_at,
   updated_at = excluded.updated_at,
   dirty = 1
 `;
+const VERSE_UPSERT_SQL = VERSE_INSERT_HEAD + VERSE_ROW + VERSE_CONFLICT;
 
-/** 절 읽음/해제 (멱등, soft-delete) */
-export function setVerseRead(driver: SqliteDriver, input: SetVerseInput): void {
-  const { userId, cycle, bookOrder, chapter, verse, read, now } = input;
-  driver.run(VERSE_UPSERT_SQL, [
+/**
+ * 한 문장에 담는 절 수. 행마다 바인딩 9개를 쓰므로 100행이면 900개 —
+ * SQLite의 보수적인 바인딩 한도(999)에도 들어간다.
+ */
+const VERSE_ROWS_PER_STATEMENT = 100;
+
+function verseParams(input: Omit<SetVerseInput, 'verse'>, verse: number): SqlValue[] {
+  const { userId, cycle, bookOrder, chapter, read, now } = input;
+  return [
     verseKey(userId, cycle, bookOrder, chapter, verse),
     userId,
     cycle,
@@ -173,7 +181,26 @@ export function setVerseRead(driver: SqliteDriver, input: SetVerseInput): void {
     read ? 1 : 0,
     read ? now : null,
     now,
-  ]);
+  ];
+}
+
+/** 절 읽음/해제 (멱등, soft-delete) */
+export function setVerseRead(driver: SqliteDriver, input: SetVerseInput): void {
+  const { verse, ...rest } = input;
+  driver.run(VERSE_UPSERT_SQL, verseParams(rest, verse));
+}
+
+/**
+ * 여러 절을 한 문장으로 — 장 단위 체크는 절 행을 최대 176개(시편 119편) 쓴다.
+ * 한 절씩 돌면 드래그 중 점마다 수백 번의 왕복이 쌓여 제스처가 끊긴다.
+ * 절 번호는 중복이 없어야 한다(한 문장 안에서 같은 행을 두 번 UPSERT할 수 없다).
+ */
+export function setVersesRead(driver: SqliteDriver, input: Omit<SetVerseInput, 'verse'>, verses: number[]): void {
+  for (let start = 0; start < verses.length; start += VERSE_ROWS_PER_STATEMENT) {
+    const chunk = verses.slice(start, start + VERSE_ROWS_PER_STATEMENT);
+    const sql = VERSE_INSERT_HEAD + chunk.map(() => VERSE_ROW).join(', ') + VERSE_CONFLICT;
+    driver.run(sql, chunk.flatMap((verse) => verseParams(input, verse)));
+  }
 }
 
 /**
@@ -219,9 +246,11 @@ export function setChapterUnitRead(driver: SqliteDriver, input: SetChapterUnitIn
   withTransaction(driver, () => {
     setChapterRead(driver, { userId, cycle, bookOrder, chapter, read, now });
     if (read) {
-      for (let verse = 1; verse <= verseCount; verse += 1) {
-        setVerseRead(driver, { userId, cycle, bookOrder, chapter, verse, read: true, now });
-      }
+      setVersesRead(
+        driver,
+        { userId, cycle, bookOrder, chapter, read: true, now },
+        Array.from({ length: verseCount }, (_v, i) => i + 1),
+      );
     } else {
       // 기준을 넘는 절 번호까지 한 번에. verse_log는 soft-delete + dirty 전제이므로
       // 행을 지우지 않고 read=0으로 둔다. (verse_log는 아직 동기화 대상이 아니다 —

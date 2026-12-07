@@ -1,6 +1,6 @@
 ---
 template: design
-version: 1.3
+version: 1.4
 feature: bible-reading-tracker
 date: 2026-06-20
 author: jhkim8
@@ -467,6 +467,8 @@ $$;
 - 좌표가 띄어 들어와도 **사이를 보간**(`dotsBetween`)해 빠르게 쓸었을 때 지나간 점을 빠뜨리지 않는다.
 - **세로 움직임은 스크롤에 양보**한다(`shouldStartDrag`: 가로 변위 > 8px && 가로 > 세로). 점 격자가 긴 ScrollView 안에 있어, 세로를 가져가면 화면을 넘길 수 없다. 반대로 드래그가 시작된 뒤에는 JS·네이티브 양쪽에서 책임자를 넘기지 않는다(`onPanResponderTerminationRequest: false`, `onShouldBlockNativeResponder: true`) — 중간에 빼앗기면 절반만 체크된 상태로 남는다.
 - **무거운 뒷처리는 드래그 종료 시 1회**(`onSetEnd` → `flushChapterWrites`). 드래그 중에는 DB 쓰기와 읽음 키 갱신만 한다. 점마다 전체 집계(회차·배지·스트릭)와 동기화를 돌리면 JS 스레드가 막혀 제스처 샘플이 끊긴다.
+- **쓰기도 한 문장으로**: 장 단위 체크는 절 행을 최대 176개(시편 119편) 쓴다. `setVersesRead`가 100행씩 묶어 한 `INSERT ... ON CONFLICT`로 보낸다(행마다 바인딩 9개 → 900개로 SQLite의 보수적인 한도 999 안).
+- **다시 그리는 범위는 책 한 줄**: 트래커 한 화면에 점이 1,189개다. `BookDotRow`가 책별 읽음 상태를 `'1'/'0'` 문자열 하나로 받아 `React.memo`로 걸러내므로, 장 하나를 체크해도 그 책만 다시 그린다.
 
 ### 5.3 상태/접근성
 
@@ -683,3 +685,4 @@ bible-reading-tracker/
 | 0.5 | 2026-06-20 | 데이터 정정 — `verse-counts.json` 시편 `name_en` 단수 "Psalm" → "Psalms"(정식 명칭)로 수정. 두 데이터셋 키가 정확 일치하게 되어 §3.2.1 정규화(Psalm→Psalms) 제거, 어댑터는 정확 일치만 허용 | jhkim8 |
 | 0.6 | 2026-06-21 | PDCA Check(Gap 분석, Match 96%) 반영 — §2.3 타이브레이커 명확화(불리언 read는 read=true 우선으로 결정론적 수렴, id 사전순은 비불리언 전용, D-1), sync_queue는 멱등 엔티티 미사용·비멱등 작업용 예약(D-2). 분석 리포트 docs/03-analysis/bible-reading-tracker.analysis.md | jhkim8 |
 | 1.3 | 2026-12-07 | **통독 목표 + 체크 단위 + 드래그 설계 반영**(code-reviewer 지적 반영: 드래그는 절대 좌표 측정 대신 눌린 셀 + 상대 이동량, 보간, 종료 시 1회 집계) — §3.6 goal 도메인(범위 3종·기간·진도 공식·0.9.x 죽은 설정 마이그레이션), §5.2 체크 단위(절/장) 전환과 장 단위 체크의 트랜잭션·soft-delete 규약, 드래그 체크·해제 규칙(의도 고정·세로는 스크롤 양보·시작마다 좌표 재측정), 추적성에 FR-04/04a/05/24/42 정정. 참고: 1.0~1.2는 이력 행이 누락된 채 frontmatter만 올라가 있었다 | jhkim8 |
+| 1.4 | 2026-12-07 | 드래그 성능 설계 보강 — 장 단위 체크의 절 행 쓰기를 100행씩 한 문장으로(`setVersesRead`), 트래커 재렌더 범위를 책 한 줄로 좁힘(`BookDotRow` + `React.memo`, 책별 읽음 마스크) | jhkim8 |
