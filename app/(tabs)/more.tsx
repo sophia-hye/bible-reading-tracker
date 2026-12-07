@@ -5,6 +5,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TRANSLATIONS } from '../../lib/bibleText';
 import { useT } from '../../lib/i18n';
+import type { CheckUnit } from '../../lib/settings';
 import { useReadingStore } from '../../lib/store/readingStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 
@@ -21,12 +22,25 @@ function Item({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; la
 export default function MoreScreen() {
   const router = useRouter();
   const t = useT();
-  const { email, userId, syncing, settings, signOut, sync, updateSettings, reconcileChapters } = useReadingStore();
+  const { email, userId, syncing, settings, signOut, sync, updateSettings, setCheckUnit, reconcileChapters } =
+    useReadingStore();
   const signedIn = userId !== 'local';
 
   const onReconcile = () => {
     const n = reconcileChapters();
     Alert.alert(t('more.reconcile'), n > 0 ? `${n} chapters reset / ${n}개 장을 안읽음으로 되돌렸어요.` : 'Nothing to reset / 되돌릴 장이 없어요.');
+  };
+
+  const changeUnit = (unit: CheckUnit) => {
+    setCheckUnit(unit).catch(() => Alert.alert(t('common.saveFailed')));
+  };
+
+  const onCheckUnit = () => {
+    Alert.alert(t('more.checkUnit'), undefined, [
+      { text: t('tracker.unitVerse'), onPress: () => changeUnit('verse') },
+      { text: t('tracker.unitChapter'), onPress: () => changeUnit('chapter') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   };
 
   const onLanguage = () => {
@@ -66,6 +80,23 @@ export default function MoreScreen() {
             )}
           </View>
         )}
+
+        {/* 통독 목표 */}
+        <View style={styles.group}>
+          <Pressable style={styles.row} onPress={() => router.push('/goal')}>
+            <Ionicons name="golf-outline" size={20} color="#8A8780" style={{ width: 28 }} />
+            <Text style={styles.label}>{t('more.goal')}</Text>
+            <Ionicons name="chevron-forward" size={16} color="#C4C0B8" />
+          </Pressable>
+          <Pressable style={styles.row} onPress={onCheckUnit}>
+            <Ionicons name="checkmark-done-outline" size={20} color="#8A8780" style={{ width: 28 }} />
+            <Text style={styles.label}>{t('more.checkUnit')}</Text>
+            <Text style={styles.value}>
+              {settings.checkUnit === 'chapter' ? t('tracker.unitChapter') : t('tracker.unitVerse')}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color="#C4C0B8" style={{ marginLeft: 6 }} />
+          </Pressable>
+        </View>
 
         {/* 통계/성취 */}
         <View style={styles.group}>

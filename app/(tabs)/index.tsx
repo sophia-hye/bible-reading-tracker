@@ -5,8 +5,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookProgressBar } from '../../components/BookProgressBar';
 import { ProgressRing } from '../../components/ProgressRing';
 import { useLocale, useT } from '../../lib/i18n';
+import { goalFromSettings } from '../../lib/settings';
 import { useReadingStore } from '../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../src/data/bibleData';
+import { findGoalPreset, goalBooks, goalProgress } from '../../src/domain/goal';
 import { recommendNext } from '../../src/domain/recommend';
 import { progressSummary } from '../../src/domain/progress';
 import { currentStreak } from '../../src/domain/streak';
@@ -49,8 +51,37 @@ export default function HomeScreen() {
 
   const missionTarget = settings.missionTarget ?? defaultMissionTarget(cycle);
   const summary = progressSummary(entries, cycle);
-  const rec = recommendNext(BIBLE_BOOKS, isRead, 3);
   const today = utcToday();
+
+  // 목표 범위 안에서만 추천하고, 남은 기간에 맞춘 하루 분량을 쓴다
+  const goal = goalFromSettings(settings);
+  const goalStats = goalProgress(goal, BIBLE_BOOKS, isRead, today);
+  const dailyChapters = Math.min(10, Math.max(1, goalStats.chaptersPerDay));
+  const rec = recommendNext(goalBooks(goal, BIBLE_BOOKS), isRead, dailyChapters);
+
+  const scopeLabel =
+    goal.kind === 'preset'
+      ? (() => {
+          const preset = findGoalPreset(goal.preset);
+          if (!preset) return t('home.goalWhole');
+          return locale === 'en' ? preset.nameEn : preset.nameKo;
+        })()
+      : goal.kind === 'books' && goal.books.length > 0
+        ? t('home.goalBooks', { n: goal.books.length })
+        : t('home.goalWhole');
+  const goalStatus = goalStats.done
+    ? t('home.goalDone')
+    : goalStats.overdue
+      ? t('home.goalOverdue')
+      : goalStats.behind > 0
+        ? t('home.goalBehind', { n: goalStats.behind })
+        : t('home.goalOnTrack');
+  // 기간이 끝났거나 다 읽었으면 하루 분량은 뜻이 없다 — "하루 1189장 · 0일 남음"을 띄우지 않는다
+  const goalMeta =
+    goalStats.done || goalStats.overdue
+      ? `${goalStats.readChapters} / ${goalStats.totalChapters}`
+      : `${t('home.goalPace', { n: goalStats.chaptersPerDay })} · ${t('home.goalDaysLeft', { n: goalStats.daysLeft })}`;
+
   const streak = currentStreak(readDates, today);
   const readSet = new Set(readDates);
   const week = weekDates(today);
@@ -71,7 +102,11 @@ export default function HomeScreen() {
         </View>
 
         <Pressable style={styles.ringWrap} onPress={() => router.push('/overview')}>
-          <ProgressRing percent={ready ? summary.read / TOTAL_CHAPTERS : 0} read={summary.read} total={TOTAL_CHAPTERS} />
+          <ProgressRing
+            percent={ready ? goalStats.percent : 0}
+            read={goalStats.readChapters}
+            total={goalStats.totalChapters}
+          />
           <Text style={styles.ringHint}>{t('home.viewAll')}</Text>
         </Pressable>
 
@@ -91,6 +126,24 @@ export default function HomeScreen() {
             <BookProgressBar percent={summary.ntRead / NT_TOTAL} />
           </View>
         </View>
+
+        <Pressable
+          style={styles.goalRow}
+          onPress={() => router.push('/goal')}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('home.goal')}: ${scopeLabel} — ${goalStatus}`}
+        >
+          <View style={styles.goalLeft}>
+            <Text style={styles.goalLabel}>{t('home.goal')}</Text>
+            <Text style={styles.goalScope}>{scopeLabel} ›</Text>
+          </View>
+          <View style={styles.goalRight}>
+            <Text style={[styles.goalStatus, (goalStats.behind > 0 || goalStats.overdue) && styles.goalBehind]}>
+              {goalStatus}
+            </Text>
+            <Text style={styles.goalMeta}>{goalMeta}</Text>
+          </View>
+        </Pressable>
 
         <View style={styles.streakRow}>
           <Text style={styles.streakText}>{t('home.dayStreak', { n: streak })}</Text>
@@ -168,6 +221,14 @@ const styles = StyleSheet.create({
   barHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
   barLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, color: '#8A8780' },
   barPct: { fontSize: 12, color: '#444', fontWeight: '600' },
+  goalRow: { flexDirection: 'row', alignItems: 'center', marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
+  goalLeft: { flex: 1 },
+  goalRight: { alignItems: 'flex-end' },
+  goalLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, color: '#8A8780' },
+  goalScope: { fontSize: 16, fontWeight: '700', color: '#111', marginTop: 3 },
+  goalStatus: { fontSize: 14, fontWeight: '700', color: '#111' },
+  goalBehind: { color: '#B91C1C' },
+  goalMeta: { fontSize: 12, color: '#A8A59E', marginTop: 3 },
   streakRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
   streakText: { fontSize: 16, fontWeight: '700', color: '#111' },
   streakHint: { fontSize: 13, color: '#A8A59E' },

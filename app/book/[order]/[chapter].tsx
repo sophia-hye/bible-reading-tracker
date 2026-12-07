@@ -53,19 +53,21 @@ export default function VerseGridScreen() {
     if (allRead !== isRead(bookOrder, chapter)) toggleChapter(bookOrder, chapter);
   };
 
-  const toggleVerse = (verse: number) => {
+  // 탭과 드래그가 같은 경로를 쓴다 — 드래그는 지나간 절에 같은 값을 적는다
+  const setVerse = (verse: number, read: boolean) => {
     const driver = getDriver();
-    const willRead = !readVerses.has(verse);
-    setVerseRead(driver, { userId, cycle, bookOrder, chapter, verse, read: willRead, now: new Date().toISOString() });
+    setVerseRead(driver, { userId, cycle, bookOrder, chapter, verse, read, now: new Date().toISOString() });
     setReadVerses((prev) => {
       const next = new Set(prev);
-      if (willRead) next.add(verse);
+      if (read) next.add(verse);
       else next.delete(verse);
       return next;
     });
     // 완독 판정은 화면 상태가 아니라 방금 쓴 DB를 센다 — 연타로 상태가 밀려도 어긋나지 않는다
     syncChapter(isChapterComplete(countVerseReads(driver, userId, cycle, bookOrder, chapter), verseCount));
   };
+
+  const toggleVerse = (verse: number) => setVerse(verse, !readVerses.has(verse));
 
   const markAllVerses = () => {
     const target = !chapterRead; // 토글: 전체 읽음 ↔ 전체 해제
@@ -114,7 +116,7 @@ export default function VerseGridScreen() {
       </Pressable>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <DotMatrix dots={dots} onToggle={toggleVerse} />
+        <DotMatrix dots={dots} onToggle={toggleVerse} onSet={setVerse} />
         <Text style={styles.hint}>{t('verse.hint')}</Text>
       </ScrollView>
 

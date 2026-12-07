@@ -6,18 +6,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Modal } from 'react-native';
 import { type Translation } from '../lib/bibleText';
 import { useReadingStore } from '../lib/store/readingStore';
-import { dateToHhmm, formatKoTime, hhmmToDate } from '../lib/settings';
+import { dateToHhmm, formatKoTime, goalToSettings, hhmmToDate } from '../lib/settings';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
+import { GOAL_PRESETS, goalChapterTotal, type GoalScopeKind } from '../src/domain/goal';
+import { LAST_OT_ORDER } from '../src/types/bible';
 
 const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
 
-const PLANS = [
-  { id: 'year-1', name: '1년 통독', detail: '365일 · 하루 약 3~4장' },
-  { id: 'days-90', name: '90일 통독', detail: '집중 · 하루 약 13장' },
-  { id: 'nt-90', name: '신약 90일', detail: '하루 약 3장' },
-  { id: 'psalms-30', name: '시편·잠언 한 달', detail: '30일 · 하루 약 5장' },
-  { id: 'custom', name: '직접 설정', detail: '읽을 범위와 기간을 직접 정하기' },
-];
 const ORDERS = [
   { id: 'canonical', label: '정경 순서' },
   { id: 'nt-first', label: '신약 후 구약' },
@@ -28,7 +23,7 @@ const ORDER_DESC: Record<string, string> = {
   'nt-first': '신약 27권을 먼저 읽고, 그다음 구약 39권을 읽어요.',
   genre: '같은 종류끼리 모아서: 율법 → 역사 → 시가 → 예언 → 복음 → 서신 순서로 읽어요.',
 };
-const CUSTOM_DAYS = [30, 60, 90, 180, 365];
+const DAY_CHOICES = [30, 60, 90, 180, 365];
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
 // 시작 화면 "글자가 떨어지는" 아트 (Figma 00 Start) — 위 군집→가는 줄기→아래로 퍼짐.
@@ -84,38 +79,52 @@ function buildGlyphs(): Glyph[] {
 
 const FALLING_GLYPHS = buildGlyphs();
 
+function todayISO(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function chaptersOf(orders: readonly number[]): number {
+  return orders.reduce((sum, order) => sum + (BIBLE_BOOKS.find((b) => b.order === order)?.chapterCount ?? 0), 0);
+}
+
 export default function Onboarding() {
   const router = useRouter();
   const updateSettings = useReadingStore((s) => s.updateSettings);
 
   const [step, setStep] = useState(0);
   const [translation, setTranslation] = useState<Translation>('KRV');
-  const [planId, setPlanId] = useState('year-1');
   const [order, setOrder] = useState('canonical');
-  const [customStart, setCustomStart] = useState(1);
-  const [customEnd, setCustomEnd] = useState(66);
-  const [customDays, setCustomDays] = useState(90);
-  const [bookPickerFor, setBookPickerFor] = useState<'start' | 'end' | null>(null);
+  const [goalKind, setGoalKind] = useState<GoalScopeKind>('whole');
+  const [goalPreset, setGoalPreset] = useState<string | null>(null);
+  const [goalBooks, setGoalBooks] = useState<number[]>([]);
+  const [goalDays, setGoalDays] = useState(365);
+  const [bookPickerOpen, setBookPickerOpen] = useState(false);
   const [reminderOn, setReminderOn] = useState(true);
   const [reminderDays, setReminderDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
   const [reminderTime, setReminderTime] = useState('21:00');
   const [showTimePicker, setShowTimePicker] = useState(false);
 
+  const goalDraft = { kind: goalKind, preset: goalPreset, books: goalBooks, days: goalDays, startedOn: todayISO() };
+  const goalTotal = goalChapterTotal(goalDraft, BIBLE_BOOKS);
+  const goalIncomplete = goalKind === 'books' && goalBooks.length === 0;
+
   const finish = async () => {
     await updateSettings({
       onboardingDone: true,
       translation,
-      planId,
       order,
       reminderOn,
       reminderTime,
       reminderDays,
-      customStartOrder: customStart,
-      customEndOrder: customEnd,
-      customDays,
+      ...goalToSettings(goalDraft),
     });
     router.replace('/');
   };
+
+  const toggleBook = (bookOrder: number) =>
+    setGoalBooks((cur) =>
+      cur.includes(bookOrder) ? cur.filter((o) => o !== bookOrder) : [...cur, bookOrder].sort((a, b) => a - b),
+    );
 
   const toggleDay = (d: number) =>
     setReminderDays((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]));
@@ -220,106 +229,146 @@ export default function Onboarding() {
     );
   }
 
-  // ── Step 2: Plan ──
+  // ── Step 2: Goal ──
   if (step === 2) {
     return (
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <ScrollView contentContainerStyle={styles.body}>
           <Dots active={1} />
-          <Text style={styles.h1}>통독 계획 선택</Text>
-          <Text style={styles.sub}>어떻게 읽어 나갈까요?</Text>
+          <Text style={styles.h1}>통독 목표</Text>
+          <Text style={styles.sub}>무엇을 얼마 동안 읽을지 정하세요. 나중에 바꿀 수 있어요.</Text>
 
-          {PLANS.map((p) => {
-            const on = planId === p.id;
+          <Pressable
+            style={[styles.option, goalKind === 'whole' && styles.optionOn]}
+            onPress={() => {
+              setGoalKind('whole');
+              setGoalPreset(null);
+            }}
+          >
+            <View style={styles.optText}>
+              <Text style={styles.optTitle}>성경 완독</Text>
+              <Text style={styles.optSub}>66권 1,189장 전부</Text>
+            </View>
+            <View style={goalKind === 'whole' ? styles.radioOn : styles.radioOff} />
+          </Pressable>
+
+          {GOAL_PRESETS.map((preset) => {
+            const on = goalKind === 'preset' && goalPreset === preset.id;
             return (
-              <Pressable key={p.id} style={[styles.option, on && styles.optionOn]} onPress={() => setPlanId(p.id)}>
+              <Pressable
+                key={preset.id}
+                style={[styles.option, on && styles.optionOn]}
+                onPress={() => {
+                  setGoalKind('preset');
+                  setGoalPreset(preset.id);
+                }}
+              >
                 <View style={styles.optText}>
-                  <Text style={styles.optTitle}>{p.name}</Text>
-                  <Text style={styles.optSub}>{p.detail}</Text>
+                  <Text style={styles.optTitle}>{preset.nameKo} 통독</Text>
+                  <Text style={styles.optSub}>
+                    {preset.orders.length}권 {chaptersOf(preset.orders)}장
+                  </Text>
                 </View>
                 <View style={on ? styles.radioOn : styles.radioOff} />
               </Pressable>
             );
           })}
 
-          {planId === 'custom' ? (
-            <View style={styles.customBox}>
-              <Text style={styles.kicker2}>읽을 범위</Text>
-              <View style={styles.rangeRow}>
-                <Pressable style={styles.rangeBtn} onPress={() => setBookPickerFor('start')}>
-                  <Text style={styles.rangeLabel}>시작</Text>
-                  <Text style={styles.rangeValue}>{BIBLE_BOOKS.find((b) => b.order === customStart)?.nameKo}</Text>
-                </Pressable>
-                <Text style={styles.rangeDash}>~</Text>
-                <Pressable style={styles.rangeBtn} onPress={() => setBookPickerFor('end')}>
-                  <Text style={styles.rangeLabel}>끝</Text>
-                  <Text style={styles.rangeValue}>{BIBLE_BOOKS.find((b) => b.order === customEnd)?.nameKo}</Text>
-                </Pressable>
-              </View>
-
-              <Text style={styles.kicker2}>기간</Text>
-              <View style={styles.chips}>
-                {CUSTOM_DAYS.map((d) => {
-                  const on = customDays === d;
-                  return (
-                    <Pressable key={d} style={[styles.chip, on && styles.chipOn]} onPress={() => setCustomDays(d)}>
-                      <Text style={[styles.chipText, on && styles.chipTextOn]}>{d}일</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              {customEnd < customStart && (
-                <Text style={styles.warn}>끝 책이 시작 책보다 앞이에요. 다시 선택해 주세요.</Text>
-              )}
+          <Pressable
+            style={[styles.option, goalKind === 'books' && styles.optionOn]}
+            onPress={() => {
+              setGoalKind('books');
+              setGoalPreset(null);
+              setBookPickerOpen(true);
+            }}
+          >
+            <View style={styles.optText}>
+              <Text style={styles.optTitle}>직접 고르기</Text>
+              <Text style={styles.optSub}>
+                {goalBooks.length > 0 ? `${goalBooks.length}권 선택됨 · 탭하여 변경` : '읽고 싶은 권을 골라요'}
+              </Text>
             </View>
+            <View style={goalKind === 'books' ? styles.radioOn : styles.radioOff} />
+          </Pressable>
+
+          <Text style={styles.kicker2}>기간</Text>
+          <View style={styles.chips}>
+            {DAY_CHOICES.map((d) => {
+              const on = goalDays === d;
+              return (
+                <Pressable key={d} style={[styles.chip, on && styles.chipOn]} onPress={() => setGoalDays(d)}>
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{d}일</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {goalIncomplete ? (
+            <Text style={styles.warn}>읽을 권을 한 권 이상 골라 주세요.</Text>
           ) : (
-            <>
-              <Text style={styles.kicker2}>읽기 순서</Text>
-              <View style={styles.chips}>
-                {ORDERS.map((o) => {
-                  const on = order === o.id;
-                  return (
-                    <Pressable key={o.id} style={[styles.chip, on && styles.chipOn]} onPress={() => setOrder(o.id)}>
-                      <Text style={[styles.chipText, on && styles.chipTextOn]}>{o.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Text style={styles.orderDesc}>{ORDER_DESC[order]}</Text>
-            </>
+            <Text style={styles.orderDesc}>
+              총 {goalTotal}장 · 하루 약 {Math.ceil(goalTotal / Math.max(1, goalDays))}장
+            </Text>
           )}
+
+          <Text style={styles.kicker2}>읽기 순서</Text>
+          <View style={styles.chips}>
+            {ORDERS.map((o) => {
+              const on = order === o.id;
+              return (
+                <Pressable key={o.id} style={[styles.chip, on && styles.chipOn]} onPress={() => setOrder(o.id)}>
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{o.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={styles.orderDesc}>{ORDER_DESC[order]}</Text>
         </ScrollView>
 
-        <Modal visible={bookPickerFor !== null} animationType="slide" onRequestClose={() => setBookPickerFor(null)}>
+        <Modal visible={bookPickerOpen} animationType="slide" onRequestClose={() => setBookPickerOpen(false)}>
           <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
             <View style={styles.pickerHead}>
-              <Text style={styles.pickerTitle}>{bookPickerFor === 'start' ? '시작 책' : '끝 책'}</Text>
-              <Pressable onPress={() => setBookPickerFor(null)} hitSlop={10}>
-                <Text style={styles.pickerClose}>닫기</Text>
+              <Text style={styles.pickerTitle}>읽을 권 선택 ({goalBooks.length})</Text>
+              <Pressable onPress={() => setBookPickerOpen(false)} hitSlop={10}>
+                <Text style={styles.pickerClose}>완료</Text>
+              </Pressable>
+            </View>
+            <View style={styles.shortcuts}>
+              <Pressable
+                style={styles.shortcut}
+                onPress={() => setGoalBooks(Array.from({ length: LAST_OT_ORDER }, (_v, i) => i + 1))}
+              >
+                <Text style={styles.shortcutText}>구약 전체</Text>
+              </Pressable>
+              <Pressable
+                style={styles.shortcut}
+                onPress={() => setGoalBooks(Array.from({ length: 66 - LAST_OT_ORDER }, (_v, i) => LAST_OT_ORDER + 1 + i))}
+              >
+                <Text style={styles.shortcutText}>신약 전체</Text>
+              </Pressable>
+              <Pressable style={styles.shortcut} onPress={() => setGoalBooks([])}>
+                <Text style={styles.shortcutText}>비우기</Text>
               </Pressable>
             </View>
             <ScrollView>
-              {BIBLE_BOOKS.map((b) => (
-                <Pressable
-                  key={b.order}
-                  style={styles.bookRow}
-                  onPress={() => {
-                    if (bookPickerFor === 'start') setCustomStart(b.order);
-                    else setCustomEnd(b.order);
-                    setBookPickerFor(null);
-                  }}
-                >
-                  <Text style={styles.bookRowName}>{b.nameKo}</Text>
-                  <Text style={styles.bookRowMeta}>{b.chapterCount}장</Text>
-                </Pressable>
-              ))}
+              {BIBLE_BOOKS.map((b) => {
+                const on = goalBooks.includes(b.order);
+                return (
+                  <Pressable key={b.order} style={styles.bookRow} onPress={() => toggleBook(b.order)}>
+                    <Text style={[styles.bookRowName, on && styles.bookRowNameOn]}>
+                      {on ? '\u2713 ' : ''}
+                      {b.nameKo}
+                    </Text>
+                    <Text style={styles.bookRowMeta}>{b.chapterCount}장</Text>
+                  </Pressable>
+                );
+              })}
             </ScrollView>
           </SafeAreaView>
         </Modal>
         <View style={styles.footer}>
           <Pressable
-            style={[styles.primary, planId === 'custom' && customEnd < customStart && styles.primaryDisabled]}
-            disabled={planId === 'custom' && customEnd < customStart}
+            style={[styles.primary, goalIncomplete && styles.primaryDisabled]}
+            disabled={goalIncomplete}
             onPress={() => setStep(3)}
           >
             <Text style={styles.primaryText}>계속</Text>
@@ -422,12 +471,9 @@ const styles = StyleSheet.create({
   radioOff: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#CBC9C4' },
   quote: { fontSize: 16, fontStyle: 'italic', color: '#444', marginTop: 28, lineHeight: 24 },
   quoteRef: { fontSize: 11, letterSpacing: 1, color: '#9A968E', marginTop: 8 },
-  customBox: { marginTop: 8 },
-  rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  rangeBtn: { flex: 1, backgroundColor: '#FFF', borderRadius: 12, borderWidth: 1.5, borderColor: '#E5E3DE', padding: 14 },
-  rangeLabel: { fontSize: 12, color: '#8A8780' },
-  rangeValue: { fontSize: 16, fontWeight: '600', color: '#111', marginTop: 2 },
-  rangeDash: { fontSize: 18, color: '#8A8780' },
+  shortcuts: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 12 },
+  shortcut: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, borderWidth: 1.5, borderColor: '#E5E3DE', backgroundColor: '#FFF' },
+  shortcutText: { fontSize: 13, fontWeight: '600', color: '#444' },
   warn: { fontSize: 12, color: '#B91C1C', marginTop: 10 },
   orderDesc: { fontSize: 13, color: '#8A8780', marginTop: 10, lineHeight: 19 },
   pickerHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#ECEAE4' },
@@ -435,6 +481,7 @@ const styles = StyleSheet.create({
   pickerClose: { fontSize: 15, color: '#B91C1C', fontWeight: '600' },
   bookRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: '#F2F0EB' },
   bookRowName: { fontSize: 16, color: '#222' },
+  bookRowNameOn: { color: '#B91C1C', fontWeight: '600' },
   bookRowMeta: { fontSize: 13, color: '#A8A59E' },
   chips: { flexDirection: 'row', gap: 8 },
   chip: { flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: '#EEECE6', alignItems: 'center' },

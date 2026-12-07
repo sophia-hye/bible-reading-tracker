@@ -1,24 +1,31 @@
 // 앱 설정 (온보딩 선택값 등) — AsyncStorage에 로컬 저장.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { legacyPlanToGoal, type GoalScopeKind, type ReadingGoal } from '../src/domain/goal';
+import { TOTAL_BOOKS } from '../src/types/bible';
 
 export type Locale = 'ko' | 'en';
+
+/** 읽음 체크 단위 — 절 하나하나 체크할지, 장 단위로 체크할지 */
+export type CheckUnit = 'verse' | 'chapter';
 
 export interface AppSettings {
   onboardingDone: boolean;
   locale: Locale;
   translation: string; // 번들 역본 — 'KRV' | 'WEB' (0.9.x의 'KJV'는 WEB으로 보정)
-  planId: string; // 'year-1' | 'days-90' | 'nt-90' | 'psalms-30' | 'custom'
   order: string; // 'canonical' | 'nt-first' | 'genre'
+  // 통독 목표 — 무엇을(범위) 얼마 동안(기간) 읽을 것인가. src/domain/goal.ts 참조
+  goalKind: GoalScopeKind;
+  goalPreset: string | null; // goalKind === 'preset'
+  goalBooks: number[]; // goalKind === 'books' — 고른 책 order
+  goalDays: number;
+  goalStartedOn: string; // 'YYYY-MM-DD'. 빈 값이면 아직 시작일이 정해지지 않음
+  checkUnit: CheckUnit;
   reminderOn: boolean;
   reminderTime: string; // 'HH:MM'
   reminderDays: number[]; // 0(월)..6(일)
   missionTarget: number | null; // null = 자동(사다리 추천)
   verseCacheVersion: number; // 본문 캐시 무효화용
-  // 직접 설정(custom) 통독: 읽을 범위(책 order)와 기간(일)
-  customStartOrder: number; // 1..66
-  customEndOrder: number; // 1..66
-  customDays: number;
 }
 
 const KEY = 'brt_settings';
@@ -27,17 +34,82 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onboardingDone: false,
   locale: 'ko',
   translation: 'KRV',
-  planId: 'year-1',
   order: 'canonical',
+  goalKind: 'whole',
+  goalPreset: null,
+  goalBooks: [],
+  goalDays: 365,
+  goalStartedOn: '',
+  // 기존 사용자의 동작을 유지한다 — 절 단위가 0.9.x까지의 유일한 체크 방식이었다
+  checkUnit: 'verse',
   reminderOn: true,
   reminderTime: '21:00',
   reminderDays: [0, 1, 2, 3, 4, 5, 6],
   missionTarget: null,
   verseCacheVersion: 0,
-  customStartOrder: 1,
-  customEndOrder: 66,
-  customDays: 90,
 };
+
+/** 설정에 저장된 목표를 도메인 모델로 */
+export function goalFromSettings(settings: AppSettings): ReadingGoal {
+  return {
+    kind: settings.goalKind,
+    preset: settings.goalPreset,
+    books: settings.goalBooks,
+    days: settings.goalDays,
+    startedOn: settings.goalStartedOn,
+  };
+}
+
+/** 목표를 설정 패치로 — 시작일을 함께 못박아 기한이 날마다 밀리지 않게 한다 */
+export function goalToSettings(goal: ReadingGoal): Partial<AppSettings> {
+  return {
+    goalKind: goal.kind,
+    goalPreset: goal.preset,
+    goalBooks: [...goal.books],
+    goalDays: goal.days,
+    goalStartedOn: goal.startedOn,
+  };
+}
+
+const GOAL_KINDS: readonly GoalScopeKind[] = ['whole', 'preset', 'books'];
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 저장소에서 온 목표 값을 믿지 않고 모양을 맞춘다.
+ * 깨진 값 하나가 진도 계산을 NaN으로 물들이거나(날짜) 홈 화면을 떨어뜨린다(책 목록이 배열이 아닐 때).
+ */
+function sanitizeGoal(settings: AppSettings): AppSettings {
+  const rawDays = Number(settings.goalDays);
+  const books = Array.isArray(settings.goalBooks)
+    ? settings.goalBooks.filter(
+        (order): order is number => Number.isInteger(order) && order >= 1 && order <= TOTAL_BOOKS,
+      )
+    : [];
+  return {
+    ...settings,
+    goalKind: GOAL_KINDS.includes(settings.goalKind) ? settings.goalKind : DEFAULT_SETTINGS.goalKind,
+    goalPreset: typeof settings.goalPreset === 'string' ? settings.goalPreset : null,
+    goalBooks: books,
+    goalDays: Number.isFinite(rawDays) && rawDays > 0 ? Math.floor(rawDays) : DEFAULT_SETTINGS.goalDays,
+    goalStartedOn:
+      typeof settings.goalStartedOn === 'string' && ISO_DATE.test(settings.goalStartedOn)
+        ? settings.goalStartedOn
+        : '',
+    checkUnit: settings.checkUnit === 'chapter' ? 'chapter' : 'verse',
+  };
+}
+
+/**
+ * 저장된 설정을 현재 모양으로 맞춘다.
+ * 0.9.x는 통독 계획(planId·custom 범위)을 저장만 하고 읽지 않았다 — 그 선택을 목표로 옮긴다.
+ */
+export function migrateSettings(raw: Record<string, unknown>): AppSettings {
+  const { planId, customStartOrder, customEndOrder, customDays, ...rest } = raw;
+  const merged = sanitizeGoal({ ...DEFAULT_SETTINGS, ...rest } as AppSettings);
+  if (typeof raw.goalKind === 'string') return merged;
+  const goal = legacyPlanToGoal({ planId, customStartOrder, customEndOrder, customDays });
+  return { ...merged, ...goalToSettings({ ...goal, startedOn: merged.goalStartedOn }) };
+}
 
 /**
  * 본문 캐시 버전 — 올리면 기존 캐시가 1회 비워진다.
@@ -48,7 +120,7 @@ export const VERSE_CACHE_VERSION = 2;
 export async function loadSettings(): Promise<AppSettings> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
+    return raw ? migrateSettings(JSON.parse(raw) as Record<string, unknown>) : { ...DEFAULT_SETTINGS };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -56,7 +128,7 @@ export async function loadSettings(): Promise<AppSettings> {
 
 export async function saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
   const current = await loadSettings();
-  const next = { ...current, ...patch };
+  const next: AppSettings = { ...current, ...patch };
   await AsyncStorage.setItem(KEY, JSON.stringify(next));
   return next;
 }

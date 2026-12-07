@@ -176,6 +176,65 @@ export function setVerseRead(driver: SqliteDriver, input: SetVerseInput): void {
   ]);
 }
 
+/**
+ * 여러 쓰기를 한 트랜잭션으로 묶는다. 실패하면 되돌린다.
+ * 장 단위 체크처럼 절 행을 수십 개 쓰는 경로에서 중간 상태가 남지 않게 한다.
+ */
+export function withTransaction<T>(driver: SqliteDriver, fn: () => T): T {
+  driver.exec('BEGIN');
+  try {
+    const result = fn();
+    driver.exec('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      driver.exec('ROLLBACK');
+    } catch {
+      // 롤백 자체가 실패해도 원래 원인을 가리지 않는다 (예: 연결이 이미 끊긴 경우)
+    }
+    throw error;
+  }
+}
+
+export interface SetChapterUnitInput {
+  userId: string;
+  cycle: number;
+  bookOrder: number;
+  chapter: number;
+  /** 이 장의 기준 절 수 (verse-counts) */
+  verseCount: number;
+  read: boolean;
+  now: string;
+}
+
+/**
+ * 장 단위로 읽음을 기록한다 — 장 행과 그 장의 절 행을 함께 맞춘다.
+ *
+ * "장 읽음 = 그 장의 절을 모두 읽음"이 앱의 불변식이고 reconcileChapters가 이를 강제하므로,
+ * 장만 체크하고 절을 비워 두면 다음 실행에서 체크가 지워진다. 그래서 절 행까지 쓴다.
+ * 해제할 때는 기준 절 수를 넘는 절 번호(역본에 따라 더 많을 수 있다)도 함께 지운다.
+ */
+export function setChapterUnitRead(driver: SqliteDriver, input: SetChapterUnitInput): void {
+  const { userId, cycle, bookOrder, chapter, verseCount, read, now } = input;
+  withTransaction(driver, () => {
+    setChapterRead(driver, { userId, cycle, bookOrder, chapter, read, now });
+    if (read) {
+      for (let verse = 1; verse <= verseCount; verse += 1) {
+        setVerseRead(driver, { userId, cycle, bookOrder, chapter, verse, read: true, now });
+      }
+    } else {
+      // 기준을 넘는 절 번호까지 한 번에. verse_log는 soft-delete + dirty 전제이므로
+      // 행을 지우지 않고 read=0으로 둔다. (verse_log는 아직 동기화 대상이 아니다 —
+      // 동기화에 올릴 때 해제가 전파되도록 dirty를 미리 세워 둔다.)
+      driver.run(
+        `UPDATE verse_log SET read = 0, read_at = NULL, updated_at = ?, dirty = 1
+         WHERE user_id = ? AND cycle = ? AND book_order = ? AND chapter = ? AND read = 1`,
+        [now, userId, cycle, bookOrder, chapter],
+      );
+    }
+  });
+}
+
 /** 한 장에서 읽은 절 번호 목록 (현재 회차) */
 export function getReadVerses(
   driver: SqliteDriver,
