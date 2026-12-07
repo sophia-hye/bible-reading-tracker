@@ -4,6 +4,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Modal } from 'react-native';
+import { type Translation } from '../lib/bibleText';
 import { useReadingStore } from '../lib/store/readingStore';
 import { dateToHhmm, formatKoTime, hhmmToDate } from '../lib/settings';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
@@ -88,7 +89,7 @@ export default function Onboarding() {
   const updateSettings = useReadingStore((s) => s.updateSettings);
 
   const [step, setStep] = useState(0);
-  const [translation, setTranslation] = useState<'KRV' | 'KJV'>('KRV');
+  const [translation, setTranslation] = useState<Translation>('KRV');
   const [planId, setPlanId] = useState('year-1');
   const [order, setOrder] = useState('canonical');
   const [customStart, setCustomStart] = useState(1);
@@ -183,25 +184,25 @@ export default function Onboarding() {
           >
             <View style={styles.optText}>
               <Text style={styles.optTitle}>개역한글</Text>
-              <Text style={styles.optSub}>Korean Revised Version · 준비됨</Text>
+              <Text style={styles.optSub}>성경전서 개역한글판 · 오프라인 열람</Text>
             </View>
             <View style={translation === 'KRV' ? styles.radioOn : styles.radioOff} />
           </Pressable>
           <Pressable
-            style={[styles.option, translation === 'KJV' && styles.optionOn]}
-            onPress={() => setTranslation('KJV')}
+            style={[styles.option, translation === 'WEB' && styles.optionOn]}
+            onPress={() => setTranslation('WEB')}
           >
             <View style={styles.optText}>
-              <Text style={styles.optTitle}>KJV</Text>
-              <Text style={styles.optSub}>King James Version · 준비됨</Text>
+              <Text style={styles.optTitle}>WEB (English)</Text>
+              <Text style={styles.optSub}>World English Bible · 오프라인 열람</Text>
             </View>
-            <View style={translation === 'KJV' ? styles.radioOn : styles.radioOff} />
+            <View style={translation === 'WEB' ? styles.radioOn : styles.radioOff} />
           </Pressable>
 
-          {translation === 'KJV' ? (
+          {translation === 'WEB' ? (
             <>
-              <Text style={styles.quote}>“Thy word is a lamp unto my feet, and a light unto my path.”</Text>
-              <Text style={styles.quoteRef}>PSALM 119:105 · KJV</Text>
+              <Text style={styles.quote}>“Your word is a lamp to my feet, and a light for my path.”</Text>
+              <Text style={styles.quoteRef}>PSALM 119:105 · WEB</Text>
             </>
           ) : (
             <>

@@ -7,7 +7,7 @@ export type Locale = 'ko' | 'en';
 export interface AppSettings {
   onboardingDone: boolean;
   locale: Locale;
-  translation: string; // 'KRV' | 'KJV'
+  translation: string; // 번들 역본 — 'KRV' | 'WEB' (0.9.x의 'KJV'는 WEB으로 보정)
   planId: string; // 'year-1' | 'days-90' | 'nt-90' | 'psalms-30' | 'custom'
   order: string; // 'canonical' | 'nt-first' | 'genre'
   reminderOn: boolean;
@@ -39,8 +39,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customDays: 90,
 };
 
-/** 현재 본문 정리 로직 버전 — 올리면 기존 캐시가 1회 무효화됨 */
-export const VERSE_CACHE_VERSION = 1;
+/**
+ * 본문 캐시 버전 — 올리면 기존 캐시가 1회 비워진다.
+ * 2: 본문을 앱에 번들하면서, 더 이상 쓰지 않는 외부 API 캐시를 한 번 비운다.
+ */
+export const VERSE_CACHE_VERSION = 2;
 
 export async function loadSettings(): Promise<AppSettings> {
   try {

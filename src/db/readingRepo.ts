@@ -243,42 +243,12 @@ export function upsertCycleState(
 }
 
 // ---- 본문 캐시 (verse_cache) ----
-
-export interface VerseText {
-  verse: number;
-  text: string;
-}
-
-export function getCachedChapter(
-  driver: SqliteDriver,
-  version: string,
-  bookOrder: number,
-  chapter: number,
-): VerseText[] {
-  return driver.all<VerseText>(
-    'SELECT verse, text FROM verse_cache WHERE version = ? AND book_order = ? AND chapter = ? ORDER BY verse',
-    [version, bookOrder, chapter],
-  );
-}
+// 번들 역본은 캐시를 쓰지 않는다. 테이블과 정리 함수는 낡은 캐시 청소와
+// 유료 역본(FR-50, 서버 전달분) 대비로 남겨 둔다.
 
 /** 본문 캐시 전체 삭제 (정리 로직 변경 등으로 무효화 시) */
 export function clearVerseCache(driver: SqliteDriver): void {
   driver.run('DELETE FROM verse_cache');
-}
-
-export function cacheChapter(
-  driver: SqliteDriver,
-  version: string,
-  bookOrder: number,
-  chapter: number,
-  verses: VerseText[],
-): void {
-  for (const v of verses) {
-    driver.run(
-      'INSERT OR REPLACE INTO verse_cache (version, book_order, chapter, verse, text) VALUES (?, ?, ?, ?, ?)',
-      [version, bookOrder, chapter, v.verse, v.text],
-    );
-  }
 }
 
 // ---- 게스트 → 계정 데이터 이관 ----

@@ -11,7 +11,8 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "typecheck": "tsc -p tsconfig.jest.json --noEmit",
-    "typecheck:app": "tsc --noEmit"
+    "typecheck:app": "tsc --noEmit",
+    "build:bible": "node scripts/build-bible-text.mjs"
   },
   "devDependencies": {
     "@types/jest": "^29.5.12",

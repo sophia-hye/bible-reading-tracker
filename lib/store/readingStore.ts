@@ -28,6 +28,7 @@ import {
   signUp as authSignUp,
 } from '../auth';
 import { getDriver } from '../db/database';
+import { isBundledTranslation, toTranslation } from '../bibleText';
 import { syncRemindersFromSettings, type ReminderSyncResult } from '../notifications';
 import { createSupabaseRemote } from '../remote/supabaseRemote';
 import { AppSettings, DEFAULT_SETTINGS, loadSettings, saveSettings, VERSE_CACHE_VERSION } from '../settings';
@@ -176,6 +177,10 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     if ((settings.verseCacheVersion ?? 0) < VERSE_CACHE_VERSION) {
       clearVerseCache(getDriver());
       settings = await saveSettings({ verseCacheVersion: VERSE_CACHE_VERSION });
+    }
+    // 0.9.x의 'KJV' 등 번들에 없는 역본 설정을 저장소에서도 한 번 정리한다
+    if (!isBundledTranslation(settings.translation)) {
+      settings = await saveSettings({ translation: toTranslation(settings.translation) });
     }
     let userId = GUEST;
     let email: string | null = null;

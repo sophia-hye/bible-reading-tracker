@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS sync_meta (
   last_synced_at TEXT
 );
 
--- 본문 캐시 (로컬 전용, 동기화 안 함). version: KRV | KJV
+-- 본문 캐시 (로컬 전용, 동기화 안 함). 번들 역본은 캐시를 쓰지 않고, 유료 역본(FR-50) 대비로 남겨 둔다.
 CREATE TABLE IF NOT EXISTS verse_cache (
   version TEXT NOT NULL,
   book_order INTEGER NOT NULL,

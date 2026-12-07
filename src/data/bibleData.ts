@@ -73,7 +73,7 @@ export interface IntegrityResult {
  * 정적 데이터 무결성 검증 (빌드/로드 게이트, 설계 §3.2.1).
  * ① 66권 ② 장합 1189 ③ verses.length===chapterCount
  * ④ steps 문자열 길이===totalVerses ⑤ 두 JSON 키 1:1 매칭(시편 정규화)
- * ⑥ 절합 31102
+ * ⑥ 절합 TOTAL_VERSES
  */
 export function validateBibleData(): IntegrityResult {
   const errors: string[] = [];

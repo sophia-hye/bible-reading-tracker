@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { TRANSLATIONS } from '../../lib/bibleText';
 import { useT } from '../../lib/i18n';
 import { useReadingStore } from '../../lib/store/readingStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
@@ -120,6 +121,14 @@ export default function MoreScreen() {
             <Ionicons name="chevron-forward" size={16} color="#C4C0B8" />
           </Pressable>
         </View>
+
+        {/* 성명표시권 이행 — 번들 역본의 출처를 앱 안에 항상 밝혀 둔다 */}
+        <Text style={styles.sourceTitle}>{t('more.textSource')}</Text>
+        {TRANSLATIONS.map((item) => (
+          <Text key={item.id} style={styles.sourceLine}>
+            {item.label} — {item.attribution}
+          </Text>
+        ))}
       </ScrollView>
     </SafeAreaView>
   );
@@ -134,4 +143,6 @@ const styles = StyleSheet.create({
   label: { flex: 1, fontSize: 15, color: '#333' },
   value: { fontSize: 14, color: '#8A8780' },
   note: { marginTop: 4, fontSize: 13, color: '#A8A59E', lineHeight: 19 },
+  sourceTitle: { marginTop: 4, marginBottom: 6, fontSize: 12, fontWeight: '600', color: '#A8A59E' },
+  sourceLine: { fontSize: 12, color: '#B3B0A9', lineHeight: 18 },
 });

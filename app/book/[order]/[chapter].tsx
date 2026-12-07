@@ -8,7 +8,8 @@ import { getDriver } from '../../../lib/db/database';
 import { bookName, useLocale, useT } from '../../../lib/i18n';
 import { useReadingStore } from '../../../lib/store/readingStore';
 import { BIBLE_BOOKS, getVerseStepsString } from '../../../src/data/bibleData';
-import { getReadVerses, setVerseRead } from '../../../src/db/readingRepo';
+import { countVerseReads, getReadVerses, setVerseRead } from '../../../src/db/readingRepo';
+import { isChapterComplete } from '../../../src/domain/chapterCompletion';
 import { verseSizeSteps } from '../../../src/domain/dotSize';
 
 export default function VerseGridScreen() {
@@ -38,7 +39,7 @@ export default function VerseGridScreen() {
   if (!book || !valid) {
     return (
       <SafeAreaView style={styles.safe}>
-        <Text style={styles.missing}>장을 찾을 수 없습니다.</Text>
+        <Text style={styles.missing}>{t('reader.notFound')}</Text>
       </SafeAreaView>
     );
   }
@@ -53,20 +54,28 @@ export default function VerseGridScreen() {
   };
 
   const toggleVerse = (verse: number) => {
+    const driver = getDriver();
     const willRead = !readVerses.has(verse);
-    setVerseRead(getDriver(), { userId, cycle, bookOrder, chapter, verse, read: willRead, now: new Date().toISOString() });
-    const next = new Set(readVerses);
-    if (willRead) next.add(verse);
-    else next.delete(verse);
-    setReadVerses(next);
-    syncChapter(next.size === verseCount);
+    setVerseRead(driver, { userId, cycle, bookOrder, chapter, verse, read: willRead, now: new Date().toISOString() });
+    setReadVerses((prev) => {
+      const next = new Set(prev);
+      if (willRead) next.add(verse);
+      else next.delete(verse);
+      return next;
+    });
+    // 완독 판정은 화면 상태가 아니라 방금 쓴 DB를 센다 — 연타로 상태가 밀려도 어긋나지 않는다
+    syncChapter(isChapterComplete(countVerseReads(driver, userId, cycle, bookOrder, chapter), verseCount));
   };
 
   const markAllVerses = () => {
     const target = !chapterRead; // 토글: 전체 읽음 ↔ 전체 해제
     const now = new Date().toISOString();
     const driver = getDriver();
-    for (let v = 1; v <= verseCount; v++) {
+    // 해제할 때는 기준(verseCount)을 넘는 절 번호가 기록돼 있을 수 있어 기록된 절까지 끈다.
+    // 읽음 처리는 기준까지만 — 화면에 없는 절을 임의로 만들지 않는다.
+    const recorded = getReadVerses(driver, userId, cycle, bookOrder, chapter);
+    const upper = target ? verseCount : Math.max(verseCount, ...recorded);
+    for (let v = 1; v <= upper; v++) {
       setVerseRead(driver, { userId, cycle, bookOrder, chapter, verse: v, read: target, now });
     }
     setReadVerses(target ? new Set(Array.from({ length: verseCount }, (_v, i) => i + 1)) : new Set());
@@ -92,7 +101,7 @@ export default function VerseGridScreen() {
           <Ionicons name="book-outline" size={22} color="#B91C1C" />
         </Pressable>
       </View>
-      <Text style={styles.count}>{t('verse.tracker', { read: readVerses.size, total: verseCount })}</Text>
+      <Text style={styles.count}>{t('verse.tracker', { read: Math.min(readVerses.size, verseCount), total: verseCount })}</Text>
 
       <Pressable
         style={[styles.chapterBtn, chapterRead && styles.chapterBtnOn]}

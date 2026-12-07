@@ -28,6 +28,11 @@ export interface ReadingLogEntry {
 
 export const TOTAL_BOOKS = 66;
 export const TOTAL_CHAPTERS = 1189;
-export const TOTAL_VERSES = 31102;
+/**
+ * 번들 역본(개역한글·WEB) 기준 장 완독 절 수 합.
+ * scripts/build-bible-text.mjs 가 verse-counts.json과 함께 이 값을 다시 쓴다 — 손으로 고치지 말 것.
+ * validateBibleData가 이 상수와 책별 합계를 대조하므로, 둘이 어긋나면 테스트에서 걸린다.
+ */
+export const TOTAL_VERSES = 31094;
 /** 구약 = order 1..39, 신약 = order 40..66 */
 export const LAST_OT_ORDER = 39;
