@@ -1,6 +1,6 @@
 ---
 template: design
-version: 1.2
+version: 1.3
 feature: bible-reading-tracker
 date: 2026-06-20
 author: jhkim8
@@ -353,6 +353,32 @@ CREATE TABLE sync_meta (entity TEXT PRIMARY KEY, last_synced_at TEXT);
 
 ---
 
+### 3.6 통독 목표(goal) 도메인 규칙 (Plan FR-04/FR-24)
+
+목표는 **무엇을(범위) 얼마 동안(기간)** 읽을 것인가이며, 회독(N독) 축과는 별개다. 회독은 "몇 번 읽었나", 목표는 "이번에 어디까지를 며칠 안에"를 가리킨다.
+
+| 개념 | 값 | 비고 |
+|------|-----|------|
+| `kind` | `whole` \| `preset` \| `books` | 범위의 종류 |
+| `preset` | `ot` \| `nt` \| `psalms-proverbs` \| `pentateuch` \| `gospels` | `kind === 'preset'`일 때만 |
+| `books` | 책 order 배열 | `kind === 'books'`일 때만. 비면 성경 전체로 되돌아간다 |
+| `days` | 일 수 | 30/60/90/180/365 중 선택 |
+| `startedOn` | `YYYY-MM-DD` | 목표를 세운 날. 비어 있으면 기한이 날마다 밀리므로 최초 실행 시 못박는다 |
+
+진도 계산(`goalProgress`, 순수 함수):
+
+- `elapsedDays = max(1, 시작일~오늘 + 1)` — 세운 날이 1일째다.
+- `daysLeft = max(0, days - elapsedDays + 1)`
+- `chaptersPerDay = 남은 장이 0이면 0, 남은 기간이 있으면 ceil(남은 장 / daysLeft), 기간이 끝났으면 남은 장 전부`
+- `expectedByToday = min(총 장, round(총 장 x elapsedDays / days))`, `behind = expectedByToday - 읽은 장` (부호 있음 — 음수는 앞서가는 중)
+- `overdue = 미완 && daysLeft === 0`
+
+**0.9.x 마이그레이션**: 0.9.x의 `planId`/`customStartOrder`/`customEndOrder`/`customDays`는 **저장만 되고 읽히지 않던 죽은 설정**이었다. `legacyPlanToGoal`로 목표로 옮긴다(`year-1`→완독 365, `days-90`→완독 90, `nt-90`→신약 90, `psalms-30`→시편·잠언 30, `custom`→고른 범위를 책 목록으로 펼침). 기본값은 완독 365일 + 절 단위 체크로, 기존 사용자의 체감 동작을 바꾸지 않는다.
+
+**홈 화면 반영**: 원형 게이지·오늘의 읽기 추천이 모두 목표 범위 기준이다(`recommendNext(goalBooks(goal), isRead, chaptersPerDay)`). 목표가 성경 완독이면 0.9.x와 수치가 같다.
+
+---
+
 ## 4. API 명세 (API Specification)
 
 > Supabase는 테이블 생성 시 **REST + Realtime을 자동 제공**하므로 별도 서버 구현 없음. 클라이언트는 `@supabase/supabase-js`로 접근하고, 복잡 집계는 **RPC(Postgres 함수)** 로 처리.
@@ -431,6 +457,16 @@ $$;
 **렌더 규칙**(결정론적): 모바일 기본 **10열 wrap**(시편 등 가로 스크롤 방지), 태블릿 15~20열. 점 반지름은 `sizeStep`(0/1/2)→`{r0,r1,r2}` 상수 매핑. 배경은 종이색(off-white) 고정.
 
 **회독 누적 렌더 (Plan §4.4, §3.5)**: 점 채움은 읽음/안읽음 이진이 아니라 **누적 회독 깊이(depth = 그 장을 읽은 회차 수)** 를 무채색 농담/링으로 표현 → 깊을수록 진한 잉크. `DepthByChapter`를 입력으로 받아 `depthToInkStep`으로 단계화. "현재 회차만 보기 / 전체 누적 보기" 토글(추후). 회차 완성 시 Completed·Badge 모달 연출.
+
+**체크 단위(절/장) 전환 (Plan FR-42)**: `settings.checkUnit`이 `verse`면 점 탭은 절 그리드로 들어가고, `chapter`면 점 탭이 그 장을 바로 체크한다. 장 단위 체크는 `setChapterUnitRead`가 **한 트랜잭션에서 장 행과 그 장의 절 행을 함께** 맞춘다 — 그렇지 않으면 "장 읽음 ⇒ 절 전부 읽음"을 강제하는 `reconcileChapters`가 체크를 되돌린다. 해제는 행 삭제가 아니라 `read=0, dirty=1` soft-delete로 두어 동기화에 실린다.
+
+**드래그 체크·해제 (Plan FR-42)**: 점을 좌우로 끌면 지나간 점을 한 번에 체크·해제한다. 히트 테스트는 순수 함수로 분리(`src/domain/dotGrid.ts`: `dotFromDelta`, `dotsBetween`, `shouldStartDrag`)해 테스트 가능하게 두고, 컴포넌트는 PanResponder와 ref 상태만 맡는다.
+
+- **기준은 손가락을 내려놓은 셀**이다. 그 셀의 `Pressable`이 `onPressIn`에서 자기 번호를 적고, 이후에는 **거기서부터의 상대 이동량**(`gestureState.dx/dy`)만으로 위치를 계산한다. 격자의 화면 좌표를 재지 않으므로(의도적으로 `measureInWindow`를 쓰지 않는다) 스크롤 위치, 상태바 높이, 플랫폼별 `pageY` 기준 차이에 흔들리지 않고, 비동기 측정 콜백이 제스처보다 늦게 도착해 엉뚱한 점을 건드리는 경로도 없다.
+- **의도(체크/해제)는 눌린 첫 점에서 정해져 드래그 끝까지 유지**된다 — 미독 점에서 시작하면 끝까지 체크, 읽은 점에서 시작하면 끝까지 해제. 되돌아와도 깜빡이지 않는다. 첫 점이 실제로 누른 점과 늘 일치해야 하는 이유: 장 단위 해제는 그 장의 절 기록까지 되돌리므로 한 칸만 어긋나도 손실이 크다.
+- 좌표가 띄어 들어와도 **사이를 보간**(`dotsBetween`)해 빠르게 쓸었을 때 지나간 점을 빠뜨리지 않는다.
+- **세로 움직임은 스크롤에 양보**한다(`shouldStartDrag`: 가로 변위 > 8px && 가로 > 세로). 점 격자가 긴 ScrollView 안에 있어, 세로를 가져가면 화면을 넘길 수 없다. 반대로 드래그가 시작된 뒤에는 JS·네이티브 양쪽에서 책임자를 넘기지 않는다(`onPanResponderTerminationRequest: false`, `onShouldBlockNativeResponder: true`) — 중간에 빼앗기면 절반만 체크된 상태로 남는다.
+- **무거운 뒷처리는 드래그 종료 시 1회**(`onSetEnd` → `flushChapterWrites`). 드래그 중에는 DB 쓰기와 읽음 키 갱신만 한다. 점마다 전체 집계(회차·배지·스트릭)와 동기화를 돌리면 JS 스레드가 막혀 제스처 샘플이 끊긴다.
 
 ### 5.3 상태/접근성
 
@@ -617,7 +653,10 @@ bible-reading-tracker/
 | Plan FR | 설계 반영 위치 |
 |---------|---------------|
 | FR-01/02/03 장 체크·진행률·시각화 | §3.3 reading_log, §5.2 DotMatrix, §4.2 진행률 |
-| FR-04/04a/05 계획·순서·오늘분량 | §3.3 reading_plan/user_plan, domain/recommend |
+| FR-04/24 통독 목표(범위·기간)·맞춤 범위 | §3.6 goal 도메인, `src/domain/goal.ts`, 목표 설정 화면(`app/goal.tsx`) |
+| FR-04a 읽기 순서 | **미구현** — `settings.order`를 저장만 하고 읽지 않는다. 추천은 목표 범위 안의 정경 순서 고정 |
+| FR-05 오늘 분량 | domain/recommend + 목표의 `chaptersPerDay` |
+| FR-42 절/장 체크 단위·드래그 | §5.2 체크 단위 전환·드래그, `src/domain/dotGrid.ts`, `setChapterUnitRead` |
 | FR-06 streak | §3.3 streak, domain/streak |
 | FR-07 통계 | §4.2 RPC, Stats 화면 |
 | FR-08 배지 | §3.3 achievement, BadgeShelf |
@@ -643,3 +682,4 @@ bible-reading-tracker/
 | 0.4 | 2026-06-20 | Plan v2.0 커뮤니티 전환 범위노트 + 재검토 DM-6 반영 — progress_summary RPC를 current_cycle 기준으로 수정(2독+ 진행률 100% 초과 버그 방지), 진행률은 현재 회차 기준·전체 누적과 분리 명시. 커뮤니티 상세 설계는 *-community.design.md로 분리 | jhkim8 |
 | 0.5 | 2026-06-20 | 데이터 정정 — `verse-counts.json` 시편 `name_en` 단수 "Psalm" → "Psalms"(정식 명칭)로 수정. 두 데이터셋 키가 정확 일치하게 되어 §3.2.1 정규화(Psalm→Psalms) 제거, 어댑터는 정확 일치만 허용 | jhkim8 |
 | 0.6 | 2026-06-21 | PDCA Check(Gap 분석, Match 96%) 반영 — §2.3 타이브레이커 명확화(불리언 read는 read=true 우선으로 결정론적 수렴, id 사전순은 비불리언 전용, D-1), sync_queue는 멱등 엔티티 미사용·비멱등 작업용 예약(D-2). 분석 리포트 docs/03-analysis/bible-reading-tracker.analysis.md | jhkim8 |
+| 1.3 | 2026-12-07 | **통독 목표 + 체크 단위 + 드래그 설계 반영**(code-reviewer 지적 반영: 드래그는 절대 좌표 측정 대신 눌린 셀 + 상대 이동량, 보간, 종료 시 1회 집계) — §3.6 goal 도메인(범위 3종·기간·진도 공식·0.9.x 죽은 설정 마이그레이션), §5.2 체크 단위(절/장) 전환과 장 단위 체크의 트랜잭션·soft-delete 규약, 드래그 체크·해제 규칙(의도 고정·세로는 스크롤 양보·시작마다 좌표 재측정), 추적성에 FR-04/04a/05/24/42 정정. 참고: 1.0~1.2는 이력 행이 누락된 채 frontmatter만 올라가 있었다 | jhkim8 |
