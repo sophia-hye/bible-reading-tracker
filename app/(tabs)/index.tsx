@@ -7,9 +7,10 @@ import { ProgressRing } from '../../components/ProgressRing';
 import { labelFor } from '../../lib/bibleText';
 import { useLocale, useT } from '../../lib/i18n';
 import { goalFromSettings } from '../../lib/settings';
+import { usePremiumStore } from '../../lib/store/premiumStore';
 import { useReadingStore } from '../../lib/store/readingStore';
 import { BIBLE_BOOKS, NT_TOTAL_CHAPTERS, OT_TOTAL_CHAPTERS } from '../../src/data/bibleData';
-import { findGoalPreset, goalBooks, goalProgress } from '../../src/domain/goal';
+import { effectiveGoal, findGoalPreset, goalBooks, goalProgress } from '../../src/domain/goal';
 import { readingSequence } from '../../src/domain/readingOrder';
 import { recommendNext } from '../../src/domain/recommend';
 import { progressSummary } from '../../src/domain/progress';
@@ -45,17 +46,21 @@ export default function HomeScreen() {
   const missionTarget = settings.missionTarget ?? defaultMissionTarget(completed + 1);
   const summary = progressSummary(entries, cycle);
   const today = utcToday();
+  const canCustomGoal = usePremiumStore((s) => s.can('customGoal'));
 
   // 목표 범위 안에서만 추천하고, 남은 기간에 맞춘 하루 분량을 쓴다.
   // 목표 객체를 고정해 둔다 — 렌더마다 새로 만들면 아래 읽기 순서 memo가 매번 깨진다.
+  // 맞춤 계획(직접 고른 권)은 프리미엄이라, 권한이 없으면 성경 완독으로 되돌려 적용한다 —
+  // 저장된 값은 건드리지 않으므로 구독하면 짜 둔 계획이 그대로 돌아온다(FR-24·49).
   const goal = useMemo(
-    () => goalFromSettings(settings),
+    () => effectiveGoal(goalFromSettings(settings), canCustomGoal),
     [
       settings.goalKind,
       settings.goalPreset,
       settings.goalBooks,
       settings.goalDays,
       settings.goalStartedOn,
+      canCustomGoal,
     ],
   );
   const goalStats = goalProgress(goal, BIBLE_BOOKS, isRead, today);

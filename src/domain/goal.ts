@@ -200,3 +200,15 @@ export function goalProgress(
     overdue: !done && daysLeft === 0,
   };
 }
+
+/**
+ * 프리미엄이 없는 사용자에게 실제로 적용되는 목표 (FR-24·49).
+ *
+ * 책을 직접 고르는 맞춤 계획은 프리미엄 전용이다. 저장된 값은 그대로 두고 판정만 덮는다 —
+ * 지우면 구독한 뒤에도 예전에 짜 둔 계획이 돌아오지 않는다(체크 단위와 같은 방식).
+ * 0.9.x의 `planId: 'custom'` 사용자도 마이그레이션으로 `kind: 'books'`가 되므로 여기서 걸린다.
+ */
+export function effectiveGoal(goal: ReadingGoal, canCustomGoal: boolean): ReadingGoal {
+  if (canCustomGoal || goal.kind !== 'books') return goal;
+  return { ...goal, kind: 'whole', preset: null, books: [] };
+}

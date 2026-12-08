@@ -1,0 +1,171 @@
+// 프리미엄 권한 상태 (Zustand) — 화면들이 같은 판정을 보도록 한곳에 둔다. FR-49.
+//
+// readingStore와 따로 두는 이유: 읽기 기록과 결제는 수명이 다르다. 결제는 로그아웃해도
+// 기기(스토어 계정)에 남고, 읽기 기록은 사용자 계정에 붙는다.
+
+import { create } from 'zustand';
+import { FREE, allows, type Entitlement, type PremiumFeature } from '../../src/domain/entitlement';
+import type { BillingApi, BillingProduct } from '../../src/services/billing';
+import {
+  buyPremium,
+  cachedEntitlement,
+  premiumProducts,
+  refreshEntitlement,
+} from '../../src/services/premiumService';
+import { asyncKeyValue } from '../asyncKeyValue';
+
+const now = (): string => new Date().toISOString();
+
+/**
+ * 스토어 결제는 네이티브 모듈이라 Expo Go에서는 모듈을 불러오는 것 자체가 터진다.
+ * 그래서 정적으로 import하지 않고 처음 쓸 때 받아 오며, 실패하면 null로 두어
+ * 결제만 빠지고 앱은 계속 돌아가게 한다 — 실기기 검증은 EAS 개발 빌드에서 한다.
+ */
+let billing: BillingApi | null = null;
+let billingMissing = false;
+
+function getBilling(): BillingApi | null {
+  if (billing !== null || billingMissing) return billing;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const adapter = require('../billing/storeBilling') as typeof import('../billing/storeBilling');
+    billing = adapter.createStoreBilling();
+  } catch (error) {
+    console.warn('스토어 결제를 쓸 수 없습니다(개발 빌드가 필요합니다):', error);
+    billingMissing = true;
+  }
+  return billing;
+}
+
+/**
+ * 권한을 바꾼 횟수. 느린 조회가 뒤늦게 끝나 **더 새로운 결과를 덮어쓰는 것**을 막는다.
+ *
+ * 실패 경로: 앱 시작의 `refreshEntitlement`가 느린 네트워크에서 20초를 끌고, 그 사이
+ * 사용자가 결제를 끝낸다. 늦게 도착한 조회 결과는 구매 이전 시점의 목록이므로, 그대로
+ * set하면 방금 결제한 프리미엄이 사라진다.
+ */
+let generation = 0;
+
+interface PremiumStore {
+  /** 캐시를 읽어 첫 판정을 내렸는가 — 그 전에는 화면이 잠금 상태를 깜빡이지 않게 기다린다 */
+  ready: boolean;
+  entitlement: Entitlement;
+  products: BillingProduct[];
+  /** 구매·복원이 진행 중 */
+  busy: boolean;
+  /** 사용자에게 보여 줄 마지막 오류 */
+  error: string | null;
+  /** 캐시로 즉시 판정하고, 이어서 스토어에 다시 물어본다 */
+  init: () => Promise<void>;
+  loadProducts: () => Promise<void>;
+  /** 구매. 성공하면 true */
+  buy: (productId: string) => Promise<boolean>;
+  /** 구매 복원 (Apple 심사 3.1.1). 복원 후 프리미엄이면 true */
+  restore: () => Promise<boolean>;
+  clearError: () => void;
+  /** 이 기능을 쓸 수 있는가 */
+  can: (feature: PremiumFeature) => boolean;
+}
+
+export const usePremiumStore = create<PremiumStore>((set, get) => ({
+  ready: false,
+  entitlement: FREE,
+  products: [],
+  busy: false,
+  error: null,
+
+  async init(): Promise<void> {
+    const mine = generation;
+    try {
+      // 1) 기기에 저장해 둔 보유 목록으로 즉시 판정 — 오프라인에서도 프리미엄이 유지된다
+      const cached = await cachedEntitlement(asyncKeyValue, now());
+      if (generation === mine) set({ entitlement: cached });
+    } catch (error) {
+      console.warn('프리미엄 캐시 조회 실패:', error);
+    } finally {
+      // 어떤 경우에도 ready를 세운다. 여기서 막히면 잠금 판정이 영구히 열린 채로 남아
+      // 절 단위 체크와 "광고 없음"이 모두 무료로 풀린다
+      set({ ready: true });
+    }
+
+    // 2) 스토어에 다시 물어 환불·해지·갱신을 반영한다
+    const api = getBilling();
+    if (api === null) return;
+    try {
+      const fresh = await refreshEntitlement(api, asyncKeyValue, now());
+      // 그 사이 구매·복원이 있었으면 이 결과는 낡았다 — 버린다
+      if (generation === mine) set({ entitlement: fresh });
+    } catch (error) {
+      console.warn('프리미엄 상태 갱신 실패:', error);
+    }
+  },
+
+  async loadProducts(): Promise<void> {
+    const api = getBilling();
+    if (api === null) {
+      set({ products: [] });
+      return;
+    }
+    set({ products: await premiumProducts(api) });
+  },
+
+  async buy(productId: string): Promise<boolean> {
+    const api = getBilling();
+    if (api === null) {
+      set({ error: '이 기기에서는 결제를 쓸 수 없습니다.' });
+      return false;
+    }
+    if (get().busy) return false;
+    generation += 1;
+    set({ busy: true, error: null });
+    try {
+      const entitlement = await buyPremium(api, asyncKeyValue, productId, now());
+      generation += 1;
+      set({ entitlement });
+      return entitlement.premium;
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : '결제를 끝내지 못했습니다.' });
+      return false;
+    } finally {
+      // finally로 풀지 않으면 한 번 터진 뒤 모든 결제·복원이 조용히 거부된다
+      set({ busy: false });
+    }
+  },
+
+  async restore(): Promise<boolean> {
+    const api = getBilling();
+    if (api === null) {
+      set({ error: '이 기기에서는 결제를 쓸 수 없습니다.' });
+      return false;
+    }
+    if (get().busy) return false;
+    generation += 1;
+    set({ busy: true, error: null });
+    try {
+      const entitlement = await refreshEntitlement(api, asyncKeyValue, now());
+      generation += 1;
+      set({ entitlement });
+      if (!entitlement.premium) set({ error: '복원할 구매 내역이 없습니다.' });
+      return entitlement.premium;
+    } catch (error) {
+      console.warn('구매 복원 실패:', error);
+      set({ error: '구매 내역을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  clearError(): void {
+    set({ error: null });
+  },
+
+  can(feature: PremiumFeature): boolean {
+    return allows(get().entitlement, feature);
+  },
+}));
+
+/** 광고를 띄워야 하는 사용자인가 — 판정이 끝나기 전에는 띄우지 않는다 */
+export function useShowsAds(): boolean {
+  return usePremiumStore((s) => s.ready && !s.entitlement.premium);
+}

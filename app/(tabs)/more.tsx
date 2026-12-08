@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { TRANSLATIONS } from '../../lib/bibleText';
 import { useT } from '../../lib/i18n';
 import type { CheckUnit } from '../../lib/settings';
+import { usePremiumStore } from '../../lib/store/premiumStore';
 import { useReadingStore } from '../../lib/store/readingStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 
@@ -25,6 +26,8 @@ export default function MoreScreen() {
   const { email, userId, syncing, settings, signOut, sync, updateSettings, setCheckUnit, reconcileChapters } =
     useReadingStore();
   const signedIn = userId !== 'local';
+  const canVerseUnit = usePremiumStore((s) => s.can('verseUnit'));
+  const premium = usePremiumStore((s) => s.entitlement.premium);
 
   const onReconcile = () => {
     const n = reconcileChapters();
@@ -32,6 +35,11 @@ export default function MoreScreen() {
   };
 
   const changeUnit = (unit: CheckUnit) => {
+    // 절 단위는 프리미엄이다(FR-42·49) — 막는 대신 무엇이 무료로 남는지 보여 주는 화면으로
+    if (unit === 'verse' && !canVerseUnit) {
+      router.push({ pathname: '/premium', params: { reason: 'verseUnit' } });
+      return;
+    }
     setCheckUnit(unit).catch(() => Alert.alert(t('common.saveFailed')));
   };
 
@@ -81,6 +89,16 @@ export default function MoreScreen() {
           </View>
         )}
 
+        {/* 프리미엄 (FR-49) */}
+        <View style={styles.group}>
+          <Pressable style={styles.row} onPress={() => router.push('/premium')}>
+            <Ionicons name="star-outline" size={20} color="#8A8780" style={{ width: 28 }} />
+            <Text style={styles.label}>{t('more.premium')}</Text>
+            {premium && <Text style={styles.value}>{t('premium.active')}</Text>}
+            <Ionicons name="chevron-forward" size={16} color="#C4C0B8" style={{ marginLeft: 6 }} />
+          </Pressable>
+        </View>
+
         {/* 통독 목표 */}
         <View style={styles.group}>
           <Pressable style={styles.row} onPress={() => router.push('/goal')}>
@@ -92,7 +110,9 @@ export default function MoreScreen() {
             <Ionicons name="checkmark-done-outline" size={20} color="#8A8780" style={{ width: 28 }} />
             <Text style={styles.label}>{t('more.checkUnit')}</Text>
             <Text style={styles.value}>
-              {settings.checkUnit === 'chapter' ? t('tracker.unitChapter') : t('tracker.unitVerse')}
+              {settings.checkUnit === 'chapter' || !canVerseUnit
+                ? t('tracker.unitChapter')
+                : t('tracker.unitVerse')}
             </Text>
             <Ionicons name="chevron-forward" size={16} color="#C4C0B8" style={{ marginLeft: 6 }} />
           </Pressable>

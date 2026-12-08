@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { NativeAdSlot } from '../components/NativeAdSlot';
 import { labelFor } from '../lib/bibleText';
 import { useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
@@ -59,6 +60,9 @@ export default function StatsScreen() {
           <StatRow label={t('stats.currentCycle')} value={`${cycle}`} />
           <StatRow label={t('stats.nextMission')} value={missionTarget != null ? `${missionTarget}` : t('home.setGoal')} />
         </View>
+
+        {/* 무료 사용자에게만 — 통계 화면 하단 네이티브 광고 (FR-47) */}
+        <NativeAdSlot placement="stats" />
       </ScrollView>
     </SafeAreaView>
   );

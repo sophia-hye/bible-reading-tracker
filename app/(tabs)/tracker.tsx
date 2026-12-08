@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -5,6 +6,7 @@ import { BookDotRow, type RangeStart } from '../../components/BookDotRow';
 import { labelFor } from '../../lib/bibleText';
 import { useLocale, useT } from '../../lib/i18n';
 import type { CheckUnit } from '../../lib/settings';
+import { usePremiumStore } from '../../lib/store/premiumStore';
 import { useReadingStore } from '../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../src/data/bibleData';
 
@@ -21,9 +23,13 @@ function countRead(mask: string): number {
 
 export default function TrackerScreen() {
   const t = useT();
+  const router = useRouter();
   const locale = useLocale();
   const { cycle, isRead, readKeys, settings, version, setCheckUnit } = useReadingStore();
-  const byChapter = settings.checkUnit === 'chapter';
+  const canVerseUnit = usePremiumStore((s) => s.can('verseUnit'));
+  // 절 단위는 프리미엄이다(FR-42·49). 고른 값을 덮어쓰지 않고 판정만 덮어 — 구독하면
+  // 예전에 고른 단위가 그대로 돌아온다.
+  const byChapter = settings.checkUnit === 'chapter' || !canVerseUnit;
   // 범위 선택 모드 — 끌지 않고 두 번 눌러 범위를 적용한다(화면을 떠나면 꺼진다)
   const [rangeMode, setRangeMode] = useState(false);
   // 잡아 둔 시작 점은 트래커 전체에서 하나다 — 책마다 따로 쥐면 다른 책에 남은 점이
@@ -50,6 +56,10 @@ export default function TrackerScreen() {
   }, [readKeys, isRead]);
 
   const changeUnit = (unit: CheckUnit) => {
+    if (unit === 'verse' && !canVerseUnit) {
+      router.push({ pathname: '/premium', params: { reason: 'verseUnit' } });
+      return;
+    }
     // 절 단위에서는 점을 눌러 절 그리드로 들어간다 — 잡아 둔 범위는 뜻을 잃는다
     setRange(null);
     setCheckUnit(unit).catch(() => Alert.alert(t('common.saveFailed')));

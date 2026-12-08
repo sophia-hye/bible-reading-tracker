@@ -3,7 +3,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
+import { initAds } from '../lib/ads/ads';
+import { rememberCelebrationOrigin } from '../lib/ads/celebrationOrigin';
 import { configureNotificationHandler } from '../lib/notifications';
+import { usePremiumStore } from '../lib/store/premiumStore';
 import { useReadingStore } from '../lib/store/readingStore';
 
 // 앱이 열려 있을 때도 리마인더 배너가 보이도록 — 모듈 로드 시 1회
@@ -18,10 +21,23 @@ export default function RootLayout() {
   const justCompleted = useReadingStore((s) => s.justCompleted);
   const clearCompleted = useReadingStore((s) => s.clearCompleted);
   const newBadge = useReadingStore((s) => s.newBadge);
+  const initPremium = usePremiumStore((s) => s.init);
+  const showsAds = usePremiumStore((s) => s.ready && !s.entitlement.premium);
 
   useEffect(() => {
     init();
   }, [init]);
+
+  // 결제 상태를 먼저 읽는다 — 캐시로 즉시 판정하므로 화면이 광고를 깜빡이지 않는다
+  useEffect(() => {
+    void initPremium();
+  }, [initPremium]);
+
+  // 광고 SDK는 무료 사용자일 때만, 그리고 앱 시작을 붙들지 않도록 기다리지 않고 띄운다.
+  // 앱 로드 시점 전면광고는 AdMob 정책 위반이라 여기서 광고를 "띄우지는" 않는다(FR-47).
+  useEffect(() => {
+    if (showsAds) void initAds();
+  }, [showsAds]);
 
   useEffect(() => {
     if (!ready) return;
@@ -38,7 +54,12 @@ export default function RootLayout() {
   }, [justCompleted, clearCompleted, router]);
 
   useEffect(() => {
-    if (newBadge) router.push('/badge');
+    if (!newBadge) return;
+    // 닫으면 돌아갈 화면을 적어 둔다 — 본문·QT 위에는 전면광고를 띄우지 않는다(FR-47)
+    rememberCelebrationOrigin(segments[0]);
+    router.push('/badge');
+    // segments는 의도적으로 의존성에서 뺀다 — 화면이 바뀔 때마다 모달을 다시 띄우면 안 된다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newBadge, router]);
 
   return (

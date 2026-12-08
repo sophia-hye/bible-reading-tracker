@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReadingOrderPicker } from '../components/ReadingOrderPicker';
 import { bookName, useLocale, useT } from '../lib/i18n';
 import { goalFromSettings, type Locale } from '../lib/settings';
+import { usePremiumStore } from '../lib/store/premiumStore';
 import { useReadingStore } from '../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
 import {
@@ -41,6 +42,7 @@ function chaptersOf(orders: readonly number[]): number {
 export default function GoalScreen() {
   const router = useRouter();
   const t = useT();
+  const canCustomGoal = usePremiumStore((s) => s.can('customGoal'));
   const locale = useLocale();
   const { settings, setGoal, isRead } = useReadingStore();
   const saved = goalFromSettings(settings);
@@ -97,6 +99,12 @@ export default function GoalScreen() {
       saved.days === draft.days &&
       saved.books.length === draft.books.length &&
       saved.books.every((bookOrder, i) => bookOrder === draft.books[i]);
+    // 맞춤 계획은 프리미엄이다 — 기간만 바꿔 다시 저장하는 길로 'books'가 유지되지 않게
+    // 저장 시점에도 막는다(FR-24·49)
+    if (draft.kind === 'books' && !canCustomGoal) {
+      router.push({ pathname: '/premium', params: { reason: 'customGoal' } });
+      return;
+    }
     try {
       // 목표와 순서를 한 번에 — 절반만 저장된 채 "저장 실패"를 알리는 일이 없도록.
       // 순서만 바꾼 경우는 unchanged가 참이라 시작일이 그대로 유지된다(기한이 밀리지 않는다).
@@ -166,6 +174,12 @@ export default function GoalScreen() {
         <Pressable
           style={[styles.row, kind === 'books' && styles.rowOn]}
           onPress={() => {
+            // 책을 직접 고르는 맞춤 계획은 프리미엄이다(FR-24·49).
+            // 성경 완독과 추천 계획(preset)은 그대로 무료다.
+            if (!canCustomGoal) {
+              router.push({ pathname: '/premium', params: { reason: 'customGoal' } });
+              return;
+            }
             setKind('books');
             setPicking(true);
           }}
@@ -178,7 +192,10 @@ export default function GoalScreen() {
               {books.length > 0 ? t('goal.pickCount', { n: books.length }) : t('goal.pickEmpty')}
             </Text>
           </View>
-          {kind === 'books' && <Ionicons name="checkmark-circle" size={22} color="#B91C1C" />}
+          {!canCustomGoal && <Ionicons name="lock-closed-outline" size={18} color="#B91C1C" />}
+          {canCustomGoal && kind === 'books' && (
+            <Ionicons name="checkmark-circle" size={22} color="#B91C1C" />
+          )}
         </Pressable>
 
         <Text style={styles.kicker}>{t('goal.period')}</Text>

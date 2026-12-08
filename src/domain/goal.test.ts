@@ -1,5 +1,6 @@
 import { BIBLE_BOOKS } from '../data/bibleData';
 import {
+  effectiveGoal,
   findGoalPreset,
   GOAL_PRESETS,
   goalBookOrders,
@@ -219,5 +220,48 @@ describe('legacyPlanToGoal', () => {
     expect(legacyPlanToGoal({})).toMatchObject({ kind: 'whole', days: 365 });
     expect(legacyPlanToGoal({ planId: 42 })).toMatchObject({ kind: 'whole', days: 365 });
     expect(legacyPlanToGoal({ planId: 'custom', customDays: -5 })).toMatchObject({ days: 90 });
+  });
+});
+
+describe('effectiveGoal', () => {
+  const books: ReadingGoal = {
+    kind: 'books',
+    preset: null,
+    books: [1, 2, 3],
+    days: 90,
+    startedOn: '2026-12-01',
+  };
+
+  it('leaves the goal alone for a premium user', () => {
+    expect(effectiveGoal(books, true)).toBe(books);
+  });
+
+  it('falls back to the whole Bible for a free user', () => {
+    expect(effectiveGoal(books, false)).toEqual({
+      kind: 'whole',
+      preset: null,
+      books: [],
+      days: 90,
+      startedOn: '2026-12-01',
+    });
+  });
+
+  it('keeps the period and start date — 기한이 밀리지 않는다', () => {
+    const result = effectiveGoal(books, false);
+    expect(result.days).toBe(90);
+    expect(result.startedOn).toBe('2026-12-01');
+  });
+
+  it('does not touch the goals that stay free', () => {
+    const whole: ReadingGoal = { kind: 'whole', preset: null, books: [], days: 365, startedOn: '' };
+    const preset: ReadingGoal = { kind: 'preset', preset: 'nt', books: [], days: 90, startedOn: '' };
+    expect(effectiveGoal(whole, false)).toBe(whole);
+    expect(effectiveGoal(preset, false)).toBe(preset);
+  });
+
+  it('does not mutate the goal it is given', () => {
+    const snapshot = JSON.stringify(books);
+    effectiveGoal(books, false);
+    expect(JSON.stringify(books)).toBe(snapshot);
   });
 });

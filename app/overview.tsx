@@ -4,6 +4,7 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChapterDot, DotMatrix, useDotGridWidth } from '../components/DotMatrix';
+import { NativeAdSlot } from '../components/NativeAdSlot';
 import { bookName, useLocale, useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
@@ -62,6 +63,9 @@ export default function OverviewScreen() {
         {BIBLE_BOOKS.filter((b) => b.order <= LAST_OT_ORDER).map(renderBook)}
         <Text style={styles.section}>{t('home.nt')}</Text>
         {BIBLE_BOOKS.filter((b) => b.order > LAST_OT_ORDER).map(renderBook)}
+
+        {/* 무료 사용자에게만 — 개요 화면 하단 네이티브 광고 (FR-47) */}
+        <NativeAdSlot placement="overview" />
       </ScrollView>
     </SafeAreaView>
   );

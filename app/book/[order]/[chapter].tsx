@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChapterDot, DotMatrix } from '../../../components/DotMatrix';
+import { PremiumGate } from '../../../components/PremiumGate';
 import { getDriver } from '../../../lib/db/database';
 import { bookName, useLocale, useT } from '../../../lib/i18n';
+import { usePremiumStore } from '../../../lib/store/premiumStore';
 import { useReadingStore } from '../../../lib/store/readingStore';
 import { BIBLE_BOOKS, getVerseStepsString } from '../../../src/data/bibleData';
 import { countVerseReads, getReadVerses, setVerseRead } from '../../../src/db/readingRepo';
@@ -28,6 +30,10 @@ export default function VerseGridScreen() {
   const isRead = useReadingStore((s) => s.isRead);
   const toggleChapter = useReadingStore((s) => s.toggle);
 
+  // 절 단위 체크는 프리미엄이다(FR-42·49)
+  const premiumReady = usePremiumStore((s) => s.ready);
+  const canVerseUnit = usePremiumStore((s) => s.can('verseUnit'));
+
   const [chapter, setChapter] = useState(Number(params.chapter) || 1);
   const [readVerses, setReadVerses] = useState<Set<number>>(new Set());
   const [rangeMode, setRangeMode] = useState(false);
@@ -43,6 +49,25 @@ export default function VerseGridScreen() {
     return (
       <SafeAreaView style={styles.safe}>
         <Text style={styles.missing}>{t('reader.notFound')}</Text>
+      </SafeAreaView>
+    );
+  }
+
+  // 판정이 끝나기 전에는 잠금 화면을 깜빡이지 않는다(결제한 사용자에게 무례하다). 다만
+  // 그 사이 절 체크를 열어 주지도 않는다 — 기다리는 표시를 띄운다.
+  if (!premiumReady || !canVerseUnit) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <View style={styles.gateHeader}>
+          <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
+            <Ionicons name="chevron-back" size={26} color="#222" />
+          </Pressable>
+        </View>
+        {premiumReady ? (
+          <PremiumGate reason="verseUnit" onDismiss={() => router.back()} />
+        ) : (
+          <ActivityIndicator style={styles.gateWait} color="#B91C1C" />
+        )}
       </SafeAreaView>
     );
   }
@@ -157,6 +182,8 @@ export default function VerseGridScreen() {
 }
 
 const styles = StyleSheet.create({
+  gateHeader: { paddingHorizontal: 16, paddingVertical: 10 },
+  gateWait: { marginTop: 48 },
   safe: { flex: 1, backgroundColor: '#FAF9F6' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4 },
   title: { fontSize: 20, fontWeight: '700', color: '#111' },

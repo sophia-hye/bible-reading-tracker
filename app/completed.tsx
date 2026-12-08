@@ -1,7 +1,9 @@
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useRef } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { showCelebrationAd } from '../lib/ads/ads';
+import { useShowsAds } from '../lib/store/premiumStore';
 import { useReadingStore } from '../lib/store/readingStore';
 import { TOTAL_CHAPTERS } from '../src/types/bible';
 
@@ -49,6 +51,17 @@ const MOUNTAIN = buildMountain();
 
 export default function CompletedScreen() {
   const router = useRouter();
+  const showsAds = useShowsAds();
+  const leaving = useRef(false);
+
+  const leave = () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    // 홈으로 보내므로 본문·QT 위에 광고가 겹칠 일이 없다 — 축하 자리로 본다
+    router.replace('/');
+    // 상한·쿨다운은 정책 모듈이 지킨다(FR-47)
+    void showCelebrationAd({ placement: 'celebration', showsAds });
+  };
   const completed = useReadingStore((s) => s.completed);
   const round = completed > 0 ? completed : 1;
 
@@ -95,7 +108,7 @@ export default function CompletedScreen() {
         >
           <Text style={styles.primaryText}>완독 공유하기</Text>
         </Pressable>
-        <Pressable onPress={() => router.replace('/')}>
+        <Pressable onPress={leave}>
           <Text style={styles.ghost}>다시 시작</Text>
         </Pressable>
       </View>

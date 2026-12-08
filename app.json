@@ -16,7 +16,17 @@
           "color": "#B91C1C"
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511",
+          "delayAppMeasurementInit": true,
+          "optimizeInitialization": true,
+          "optimizeAdLoading": true
+        }
+      ]
     ],
     "ios": {
       "supportsTablet": true
@@ -24,6 +34,16 @@
     "android": {},
     "web": {
       "bundler": "metro"
+    },
+    "extra": {
+      "admob": {
+        "interstitial": "",
+        "native": ""
+      },
+      "legal": {
+        "termsUrl": "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
+        "privacyUrl": ""
+      }
     }
   }
 }

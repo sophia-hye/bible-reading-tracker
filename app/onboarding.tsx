@@ -7,6 +7,7 @@ import { Modal } from 'react-native';
 import { ReadingOrderPicker } from '../components/ReadingOrderPicker';
 import { useLocale } from '../lib/i18n';
 import { type Translation } from '../lib/bibleText';
+import { usePremiumStore } from '../lib/store/premiumStore';
 import { useReadingStore } from '../lib/store/readingStore';
 import { dateToHhmm, formatKoTime, goalToSettings, hhmmToDate } from '../lib/settings';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
@@ -88,6 +89,7 @@ function chaptersOf(orders: readonly number[]): number {
 
 export default function Onboarding() {
   const router = useRouter();
+  const canCustomGoal = usePremiumStore((s) => s.can('customGoal'));
   const updateSettings = useReadingStore((s) => s.updateSettings);
   const locale = useLocale();
 
@@ -290,13 +292,19 @@ export default function Onboarding() {
           <Pressable
             style={[styles.option, goalKind === 'books' && styles.optionOn]}
             onPress={() => {
+              // 맞춤 통독 계획은 프리미엄이다(FR-24·49). 온보딩에서도 같이 막는다 —
+              // 여기만 열려 있으면 신규 사용자가 영구히 무료로 쓰게 된다.
+              if (!canCustomGoal) {
+                router.push({ pathname: '/premium', params: { reason: 'customGoal' } });
+                return;
+              }
               setGoalKind('books');
               setGoalPreset(null);
               setBookPickerOpen(true);
             }}
           >
             <View style={styles.optText}>
-              <Text style={styles.optTitle}>직접 고르기</Text>
+              <Text style={styles.optTitle}>직접 고르기{canCustomGoal ? '' : ' (프리미엄)'}</Text>
               <Text style={styles.optSub}>
                 {goalBooks.length > 0 ? `${goalBooks.length}권 선택됨 · 탭하여 변경` : '읽고 싶은 권을 골라요'}
               </Text>
