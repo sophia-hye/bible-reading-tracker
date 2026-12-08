@@ -28,10 +28,14 @@ import type { ReadingOrder } from '../../src/domain/readingOrder';
 import {
   getUserEmail,
   getUserId,
+  getUserPhone,
+  sendPhoneOtp,
   signIn as authSignIn,
   signOut as authSignOut,
   signUp as authSignUp,
+  verifyPhoneOtp,
 } from '../auth';
+import { normalizePhone } from '../../src/domain/phone';
 import { getDriver } from '../db/database';
 import { isBundledTranslation, toTranslation } from '../bibleText';
 import { syncRemindersFromSettings, type ReminderSyncResult } from '../notifications';
@@ -47,7 +51,8 @@ import {
 } from '../settings';
 import { isSupabaseConfigured } from '../supabase';
 
-const GUEST = 'local';
+/** 로그인하지 않은 사용자의 user_id. 화면에서도 "게스트인가"를 이 값으로 판정한다 */
+export const GUEST = 'local';
 const remote = isSupabaseConfigured ? createSupabaseRemote() : null;
 const now = () => new Date().toISOString();
 
@@ -58,6 +63,8 @@ interface ReadingStore {
   ready: boolean;
   userId: string;
   email: string | null;
+  /** 전화번호로 만든 계정의 번호 (E.164). 이메일 계정·게스트는 null */
+  phone: string | null;
   syncing: boolean;
   /** 지금 읽고 있는 역본 — 읽음 기록은 역본별이므로 아래 파생 상태는 모두 이 역본 것이다 */
   version: BibleVersion;
@@ -103,6 +110,15 @@ interface ReadingStore {
   flushChapterWrites: () => void;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
+  /**
+   * 인증번호(SMS)를 보낸다. 모아 둔 E.164 번호를 돌려주므로 화면이 그 값으로 확인을 건다 —
+   * 사용자가 입력창을 고쳐도 보낸 번호와 확인할 번호가 어긋나지 않는다.
+   *
+   * allowSignUp=false면 없는 번호로는 들어갈 수 없다 (로그인 길).
+   */
+  requestPhoneCode: (phone: string, allowSignUp: boolean) => Promise<string>;
+  /** 인증번호 확인 → 게스트 기록을 계정으로 이관하고 동기화 */
+  confirmPhoneCode: (phone: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
   sync: () => Promise<void>;
 }
@@ -197,6 +213,35 @@ function loadFor(userId: string, version: BibleVersion) {
  * 장 읽음 기록이 바뀐 뒤의 공통 뒷처리: 회차 승급, 파생 상태 재계산, 새 배지 감지, 백그라운드 동기화.
  * 절 단위 경로(toggle)와 장 단위 경로(setChapterUnit)가 같은 규칙을 쓰도록 한곳에 둔다.
  */
+/**
+ * 로그인한 계정의 전화번호. Supabase는 번호를 `+` 없이 돌려주기도 하므로 다시 모은다 —
+ * 그대로 화면에 넣으면 '821062918111'이 보인다.
+ */
+async function accountPhone(): Promise<string | null> {
+  const raw = await getUserPhone();
+  return raw === null ? null : normalizePhone(raw);
+}
+
+/**
+ * 방금 생긴 세션을 이 기기의 주인으로 삼는다 — 게스트로 쌓은 기록을 계정으로 옮기고,
+ * 그 계정의 기록을 다시 읽고 동기화한다. 세 가지 로그인 길이 모두 이 뒷처리를 쓴다.
+ *
+ * 세션이 없으면(이메일 확인 대기 등) 아무것도 옮기지 않고 그 사정을 그대로 알린다 —
+ * 이관을 먼저 해 버리면 들어가지도 못한 계정으로 기록이 넘어가 게스트에게 빈 화면이 남는다.
+ */
+async function adoptSession(
+  get: () => ReadingStore,
+  set: (partial: Partial<ReadingStore>) => void,
+  noSessionMessage: string,
+): Promise<void> {
+  const uid = await getUserId();
+  if (!uid) throw new Error(noSessionMessage);
+  reassignUser(getDriver(), GUEST, uid);
+  const [email, phone] = await Promise.all([getUserEmail(), accountPhone()]);
+  set({ email, phone, ...loadFor(uid, get().version) });
+  await get().sync();
+}
+
 function afterChapterWrite(
   get: () => ReadingStore,
   set: (partial: Partial<ReadingStore>) => void,
@@ -228,6 +273,7 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   ready: false,
   userId: GUEST,
   email: null,
+  phone: null,
   syncing: false,
   version: 'KRV',
   cycle: 1,
@@ -266,14 +312,15 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     }
     let userId = GUEST;
     let email: string | null = null;
+    let phone: string | null = null;
     if (remote) {
       const uid = await getUserId();
       if (uid) {
         userId = uid;
-        email = await getUserEmail();
+        [email, phone] = await Promise.all([getUserEmail(), accountPhone()]);
       }
     }
-    set({ ready: true, settings, email, ...loadFor(userId, version) });
+    set({ ready: true, settings, email, phone, ...loadFor(userId, version) });
     // 저장된 리마인더 설정을 OS 스케줄에 재반영 (권한 팝업은 띄우지 않음)
     // 이미 syncReminders 내부에서 로깅하므로 여기서는 미처리 거부만 막는다
     void get().syncReminders().catch(() => undefined);
@@ -412,27 +459,31 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
 
   signIn: async (email, password) => {
     await authSignIn(email, password);
-    const uid = await getUserId();
-    if (!uid) throw new Error('로그인 세션을 가져오지 못했습니다.');
-    reassignUser(getDriver(), GUEST, uid);
-    set({ email: await getUserEmail(), ...loadFor(uid, get().version) });
-    await get().sync();
+    await adoptSession(get, set, '로그인 세션을 가져오지 못했습니다.');
   },
 
   signUp: async (email, password) => {
     await authSignUp(email, password);
-    const uid = await getUserId();
-    if (!uid) {
-      // 이메일 확인이 필요한 설정인 경우 세션이 없음
-      throw new Error('확인 메일을 보냈습니다. 메일 인증 후 로그인해 주세요.');
-    }
-    reassignUser(getDriver(), GUEST, uid);
-    set({ email: await getUserEmail(), ...loadFor(uid, get().version) });
-    await get().sync();
+    // 이메일 확인이 필요한 설정인 경우 세션이 없다
+    await adoptSession(get, set, '확인 메일을 보냈습니다. 메일 인증 후 로그인해 주세요.');
+  },
+
+  requestPhoneCode: async (phone, allowSignUp) => {
+    const e164 = normalizePhone(phone);
+    if (e164 === null) throw new Error('전화번호를 다시 확인해 주세요.');
+    await sendPhoneOtp(e164, allowSignUp);
+    return e164;
+  },
+
+  confirmPhoneCode: async (phone, code) => {
+    const e164 = normalizePhone(phone);
+    if (e164 === null) throw new Error('전화번호를 다시 확인해 주세요.');
+    await verifyPhoneOtp(e164, code);
+    await adoptSession(get, set, '인증을 끝내지 못했습니다. 다시 시도해 주세요.');
   },
 
   signOut: async () => {
     await authSignOut();
-    set({ email: null, ...loadFor(GUEST, get().version) });
+    set({ email: null, phone: null, ...loadFor(GUEST, get().version) });
   },
 }));
