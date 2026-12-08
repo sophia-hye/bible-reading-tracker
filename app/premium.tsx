@@ -57,6 +57,7 @@ const REASON_KEYS: Record<string, string> = {
   verseUnit: 'premium.lockedVerseUnit',
   customGoal: 'premium.lockedCustomGoal',
   notes: 'premium.lockedNotes',
+  yearReport: 'premium.lockedYearReport',
 };
 
 export default function PremiumScreen() {

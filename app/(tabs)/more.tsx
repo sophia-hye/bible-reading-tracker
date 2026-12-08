@@ -89,7 +89,7 @@ export default function MoreScreen() {
           </View>
         )}
 
-        {/* 프리미엄 (FR-49) + 프리미엄 기능으로 가는 길 (FR-22) */}
+        {/* 프리미엄 (FR-49) + 프리미엄 기능으로 가는 길 (FR-22·연말 리포트) */}
         <View style={styles.group}>
           <Pressable style={styles.row} onPress={() => router.push('/premium')}>
             <Ionicons name="star-outline" size={20} color="#8A8780" style={{ width: 28 }} />
@@ -100,6 +100,11 @@ export default function MoreScreen() {
           <Pressable style={styles.row} onPress={() => router.push('/notes')}>
             <Ionicons name="document-text-outline" size={20} color="#8A8780" style={{ width: 28 }} />
             <Text style={styles.label}>{t('more.notes')}</Text>
+            <Ionicons name="chevron-forward" size={16} color="#C4C0B8" style={{ marginLeft: 6 }} />
+          </Pressable>
+          <Pressable style={styles.row} onPress={() => router.push('/year-report')}>
+            <Ionicons name="sparkles-outline" size={20} color="#8A8780" style={{ width: 28 }} />
+            <Text style={styles.label}>{t('more.yearReport')}</Text>
             <Ionicons name="chevron-forward" size={16} color="#C4C0B8" style={{ marginLeft: 6 }} />
           </Pressable>
         </View>

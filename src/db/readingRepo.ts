@@ -463,3 +463,26 @@ export function mergeRemoteReadingLog(driver: SqliteDriver, remote: RemoteReadin
   }
   return 'skipped';
 }
+
+/**
+ * 한 해에 읽은 장들 — 연말 리포트용 (프리미엄).
+ *
+ * 역본을 가리지 않고, 읽은 날짜(read_at)가 그 해인 행만 돌려준다. 해제한 행(read=0)은
+ * 읽지 않은 것이므로 빠진다. 날짜 비교는 문자열 접두사로 한다 — read_at은 ISO라서
+ * 사전식 비교가 시간순 비교와 같고, 인덱스 없이도 한 해 분량(최대 수천 행)은 가볍다.
+ */
+export function getReadEventsInYear(
+  driver: SqliteDriver,
+  userId: string,
+  year: number,
+): Array<{ date: string; version: string; bookOrder: number; chapter: number }> {
+  return driver
+    .all<{ date: string; version: string; book_order: number; chapter: number }>(
+      `SELECT substr(read_at, 1, 10) AS date, version, book_order, chapter
+       FROM reading_log
+       WHERE user_id = ? AND read = 1 AND read_at IS NOT NULL AND substr(read_at, 1, 4) = ?
+       ORDER BY read_at`,
+      [userId, String(year)],
+    )
+    .map((r) => ({ date: r.date, version: r.version, bookOrder: r.book_order, chapter: r.chapter }));
+}
