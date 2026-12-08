@@ -5,7 +5,8 @@
 // 보유 목록을 저장해 두고 그것으로 판정한다. 구독 만료는 캐시에서도 그대로 흐른다.
 
 import { Entitlement, FREE, OwnedPurchase, entitlementOf, planOfProduct } from '../domain/entitlement';
-import { BillingApi, BillingProduct } from './billing';
+import { ownedVersionIds, paidVersionOfProduct } from '../domain/versionCatalog';
+import { BillingApi, BillingProduct, VersionProduct } from './billing';
 import { KeyValueStore } from './keyValue';
 
 const PURCHASES_KEY = 'brt_purchases';
@@ -175,6 +176,59 @@ export async function buyPremium(
   const purchases = merge(cache.purchases, [...bought]);
   await writeCache(store, { purchases, emptySince: null });
   return entitlementOf(purchases, nowISO);
+}
+
+/**
+ * 보유한 역본 식별자 — 기기에 저장해 둔 목록으로 판정한다(프리미엄과 같은 캐시).
+ *
+ * 역본은 저작권 사용료가 걸린 상품이라 **출시 전에 서버 측 영수증 검증이 필요하다**.
+ * 지금은 기기 판정뿐이므로 팔 수 있는 역본이 아직 없다(versionCatalog).
+ */
+export async function cachedOwnedVersions(store: KeyValueStore, nowISO: string): Promise<string[]> {
+  const cache = await readCache(store);
+  return ownedVersionIds(cache.purchases, nowISO);
+}
+
+/**
+ * 역본 단품 구매. 보유 목록 캐시는 프리미엄과 한 벌을 쓰고, 상품 검증만 따로 한다.
+ *
+ * **팔 수 없는 역본은 여기서 막는다.** 화면이 실수로 잠긴 역본의 구매를 불러도 돈이
+ * 오가지 않아야 한다 — 받을 수 없는 본문에 받은 돈은 환불과 심사 거부로 돌아온다.
+ */
+export async function buyVersion(
+  billing: BillingApi,
+  store: KeyValueStore,
+  productId: string,
+  nowISO: string,
+): Promise<string[]> {
+  const version = paidVersionOfProduct(productId);
+  if (version === null) throw new Error(`역본 상품이 아닙니다: ${productId}`);
+  if (version.blocked !== null) throw new Error('아직 판매하지 않는 역본입니다.');
+
+  let bought: readonly OwnedPurchase[];
+  try {
+    await billing.connect();
+    bought = await billing.buy(productId);
+  } catch (error) {
+    console.error('역본 결제 실패:', error);
+    throw new Error('결제를 끝내지 못했습니다. 잠시 후 다시 시도해 주세요.');
+  }
+
+  const cache = await readCache(store);
+  const purchases = merge(cache.purchases, [...bought]);
+  await writeCache(store, { purchases, emptySince: null });
+  return ownedVersionIds(purchases, nowISO);
+}
+
+/** 역본 가격표. 팔 수 있는 역본이 없거나 스토어에 닿지 못하면 빈 목록 */
+export async function versionPrices(billing: BillingApi): Promise<VersionProduct[]> {
+  try {
+    await billing.connect();
+    return [...(await billing.versionProducts())];
+  } catch (error) {
+    console.warn('역본 상품 조회 실패:', error);
+    return [];
+  }
 }
 
 /** 가격표에 보여 줄 상품 목록. 스토어에 닿지 못하면 빈 목록 — 화면은 안내만 띄운다 */

@@ -31,16 +31,34 @@ import {
   type PremiumPlan,
 } from '../../src/domain/entitlement';
 import { expiryOf } from '../../src/domain/subscriptionExpiry';
-import type { BillingApi, BillingProduct } from '../../src/services/billing';
+import {
+  isVersionProduct,
+  paidVersionOfProduct,
+  sellableVersions,
+} from '../../src/domain/versionCatalog';
+import type { BillingApi, BillingProduct, VersionProduct } from '../../src/services/billing';
 
 const SUBSCRIPTION_SKUS = [PREMIUM_PRODUCTS.monthly, PREMIUM_PRODUCTS.yearly];
 const ONE_TIME_SKUS = [PREMIUM_PRODUCTS.lifetime];
+
+/** 팔 수 있는 역본의 상품 ID. 지금은 빈 목록이다 (versionCatalog) */
+function versionSkus(): string[] {
+  return sellableVersions().map((version) => version.productId);
+}
 
 /** 구매 흐름을 이만큼 기다린다 — 사용자가 결제창을 열어 둔 채 둔 경우를 끊는다 */
 const PURCHASE_TIMEOUT_MS = 5 * 60 * 1000;
 
 function isPremiumSku(productId: string): boolean {
   return planOfProduct(productId) !== null;
+}
+
+/**
+ * 이 앱이 아는 상품인가. 복원에서 역본 구매를 함께 걷어 와야 한다 —
+ * 프리미엄만 걸러내면 역본을 산 사용자가 기기를 바꾼 뒤 그 역본을 잃는다(Apple 3.1.1).
+ */
+function isKnownSku(productId: string): boolean {
+  return isPremiumSku(productId) || isVersionProduct(productId);
 }
 
 /** 안드로이드 구독 구매에 필요한 offerToken — iOS에서는 빈 목록이면 된다 */
@@ -135,9 +153,10 @@ export function createStoreBilling(): BillingApi {
 
     const purchases = await getAvailablePurchases();
     for (const purchase of purchases) {
-      if (!isPremiumSku(purchase.productId)) continue;
+      if (!isKnownSku(purchase.productId)) continue;
       await settle(purchase);
-      if (purchase.productId === PREMIUM_PRODUCTS.lifetime) {
+      // 일회성 구매(평생·역본 단품)는 만료가 없다. 구독은 아래에서 따로 센다
+      if (purchase.productId === PREMIUM_PRODUCTS.lifetime || isVersionProduct(purchase.productId)) {
         owned.push({ productId: purchase.productId, expiresAt: null });
       }
     }
@@ -165,6 +184,21 @@ export function createStoreBilling(): BillingApi {
       open = false;
     },
 
+    async versionProducts(): Promise<VersionProduct[]> {
+      const skus = versionSkus();
+      // 빈 목록으로 조회하면 스토어 SDK가 오류를 던진다 — 팔 역본이 없으면 묻지 않는다
+      if (skus.length === 0) return [];
+      await ensureOpen();
+      const products = (await fetchProducts({ skus, type: 'in-app' })) ?? [];
+      const found: VersionProduct[] = [];
+      for (const product of products) {
+        const version = paidVersionOfProduct(product.id);
+        if (version === null) continue;
+        found.push({ productId: product.id, versionId: version.id, priceLabel: product.displayPrice });
+      }
+      return found;
+    },
+
     async products(): Promise<BillingProduct[]> {
       await ensureOpen();
       const [subs, oneTime] = await Promise.all([
@@ -182,11 +216,14 @@ export function createStoreBilling(): BillingApi {
 
     async buy(productId: string): Promise<OwnedPurchase[]> {
       const plan: PremiumPlan | null = planOfProduct(productId);
-      if (plan === null) throw new Error(`프리미엄 상품이 아닙니다: ${productId}`);
+      // 역본 단품은 구독이 아니라 일회성 상품이다 — 평생 상품과 같은 길로 보낸다
+      if (plan === null && !isVersionProduct(productId)) {
+        throw new Error(`이 앱의 상품이 아닙니다: ${productId}`);
+      }
       await ensureOpen();
 
       const purchase =
-        plan === 'lifetime'
+        plan === null || plan === 'lifetime'
           ? await awaitPurchase(productId, () =>
               requestPurchase({
                 request: { apple: { sku: productId }, google: { skus: [productId] } },

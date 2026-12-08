@@ -5,12 +5,15 @@
 
 import { create } from 'zustand';
 import { FREE, allows, type Entitlement, type PremiumFeature } from '../../src/domain/entitlement';
-import type { BillingApi, BillingProduct } from '../../src/services/billing';
+import type { BillingApi, BillingProduct, VersionProduct } from '../../src/services/billing';
 import {
   buyPremium,
+  buyVersion,
   cachedEntitlement,
+  cachedOwnedVersions,
   premiumProducts,
   refreshEntitlement,
+  versionPrices,
 } from '../../src/services/premiumService';
 import { asyncKeyValue } from '../asyncKeyValue';
 
@@ -51,6 +54,10 @@ interface PremiumStore {
   ready: boolean;
   entitlement: Entitlement;
   products: BillingProduct[];
+  /** 보유한 유료 역본 식별자 (src/domain/versionCatalog.ts의 PaidVersion.id) */
+  ownedVersions: string[];
+  /** 판매 중인 역본 단품 가격표. 팔 수 있는 역본이 없으면 비어 있다 */
+  versionProducts: VersionProduct[];
   /** 구매·복원이 진행 중 */
   busy: boolean;
   /** 사용자에게 보여 줄 마지막 오류 */
@@ -58,8 +65,13 @@ interface PremiumStore {
   /** 캐시로 즉시 판정하고, 이어서 스토어에 다시 물어본다 */
   init: () => Promise<void>;
   loadProducts: () => Promise<void>;
+  loadVersionProducts: () => Promise<void>;
   /** 구매. 성공하면 true */
   buy: (productId: string) => Promise<boolean>;
+  /** 역본 단품 구매. 성공하면 true */
+  buyVersion: (productId: string) => Promise<boolean>;
+  /** 이 역본을 쓸 수 있는가 — 무료 역본은 이 판정을 거치지 않는다 */
+  ownsVersion: (versionId: string) => boolean;
   /** 구매 복원 (Apple 심사 3.1.1). 복원 후 프리미엄이면 true */
   restore: () => Promise<boolean>;
   clearError: () => void;
@@ -71,6 +83,8 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
   ready: false,
   entitlement: FREE,
   products: [],
+  ownedVersions: [],
+  versionProducts: [],
   busy: false,
   error: null,
 
@@ -78,8 +92,12 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
     const mine = generation;
     try {
       // 1) 기기에 저장해 둔 보유 목록으로 즉시 판정 — 오프라인에서도 프리미엄이 유지된다
-      const cached = await cachedEntitlement(asyncKeyValue, now());
-      if (generation === mine) set({ entitlement: cached });
+      const stamp = now();
+      const [cached, versions] = await Promise.all([
+        cachedEntitlement(asyncKeyValue, stamp),
+        cachedOwnedVersions(asyncKeyValue, stamp),
+      ]);
+      if (generation === mine) set({ entitlement: cached, ownedVersions: versions });
     } catch (error) {
       console.warn('프리미엄 캐시 조회 실패:', error);
     } finally {
@@ -92,9 +110,12 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
     const api = getBilling();
     if (api === null) return;
     try {
-      const fresh = await refreshEntitlement(api, asyncKeyValue, now());
+      const stamp = now();
+      const fresh = await refreshEntitlement(api, asyncKeyValue, stamp);
+      // refreshEntitlement가 방금 캐시를 새로 썼으므로 역본도 그 캐시에서 다시 읽는다
+      const versions = await cachedOwnedVersions(asyncKeyValue, stamp);
       // 그 사이 구매·복원이 있었으면 이 결과는 낡았다 — 버린다
-      if (generation === mine) set({ entitlement: fresh });
+      if (generation === mine) set({ entitlement: fresh, ownedVersions: versions });
     } catch (error) {
       console.warn('프리미엄 상태 갱신 실패:', error);
     }
@@ -107,6 +128,15 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
       return;
     }
     set({ products: await premiumProducts(api) });
+  },
+
+  async loadVersionProducts(): Promise<void> {
+    const api = getBilling();
+    if (api === null) {
+      set({ versionProducts: [] });
+      return;
+    }
+    set({ versionProducts: await versionPrices(api) });
   },
 
   async buy(productId: string): Promise<boolean> {
@@ -132,6 +162,28 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
     }
   },
 
+  async buyVersion(productId: string): Promise<boolean> {
+    const api = getBilling();
+    if (api === null) {
+      set({ error: '이 기기에서는 결제를 쓸 수 없습니다.' });
+      return false;
+    }
+    if (get().busy) return false;
+    generation += 1;
+    set({ busy: true, error: null });
+    try {
+      const versions = await buyVersion(api, asyncKeyValue, productId, now());
+      generation += 1;
+      set({ ownedVersions: versions });
+      return true;
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : '결제를 끝내지 못했습니다.' });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
   async restore(): Promise<boolean> {
     const api = getBilling();
     if (api === null) {
@@ -142,10 +194,15 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
     generation += 1;
     set({ busy: true, error: null });
     try {
-      const entitlement = await refreshEntitlement(api, asyncKeyValue, now());
+      const stamp = now();
+      const entitlement = await refreshEntitlement(api, asyncKeyValue, stamp);
+      const versions = await cachedOwnedVersions(asyncKeyValue, stamp);
       generation += 1;
-      set({ entitlement });
-      if (!entitlement.premium) set({ error: '복원할 구매 내역이 없습니다.' });
+      set({ entitlement, ownedVersions: versions });
+      // 역본만 산 사용자에게 "복원할 내역이 없다"고 하면 안 된다 — 복원은 성공했다
+      if (!entitlement.premium && versions.length === 0) {
+        set({ error: '복원할 구매 내역이 없습니다.' });
+      }
       return entitlement.premium;
     } catch (error) {
       console.warn('구매 복원 실패:', error);
@@ -158,6 +215,10 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
 
   clearError(): void {
     set({ error: null });
+  },
+
+  ownsVersion(versionId: string): boolean {
+    return get().ownedVersions.includes(versionId);
   },
 
   can(feature: PremiumFeature): boolean {

@@ -10,12 +10,25 @@ export interface BillingProduct {
   priceLabel: string;
 }
 
+/**
+ * 역본 단품의 가격표. `plan`이 없다 — 역본은 구독 묶음이 아니라 한 종씩 사는 상품이다.
+ * 프리미엄 상품과 한 타입으로 합치지 않는 이유는 그 구분이 정산(FR-53)의 전제이기 때문이다.
+ */
+export interface VersionProduct {
+  productId: string;
+  /** src/domain/versionCatalog.ts의 PaidVersion.id */
+  versionId: string;
+  priceLabel: string;
+}
+
 export interface BillingApi {
   /** 스토어 연결. 이미 연결되어 있으면 아무 일도 하지 않는다 */
   connect(): Promise<void>;
   disconnect(): Promise<void>;
   /** 판매 중인 프리미엄 상품 목록 */
   products(): Promise<BillingProduct[]>;
+  /** 판매 중인 역본 단품 목록. 팔 수 있는 역본이 없으면 빈 목록 (FR-50) */
+  versionProducts(): Promise<VersionProduct[]>;
   /** 구매 흐름을 띄우고, 끝난 뒤의 보유 목록을 돌려준다 */
   buy(productId: string): Promise<OwnedPurchase[]>;
   /** 구매 복원 — 기기를 바꾼 사용자를 위해 필수다(Apple 심사 3.1.1) */

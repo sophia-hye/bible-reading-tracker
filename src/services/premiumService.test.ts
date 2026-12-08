@@ -1,5 +1,14 @@
 import { FREE, PREMIUM_PRODUCTS } from '../domain/entitlement';
-import { buyPremium, cachedEntitlement, premiumProducts, refreshEntitlement } from './premiumService';
+import { PAID_VERSIONS, sellableVersions } from '../domain/versionCatalog';
+import {
+  buyPremium,
+  buyVersion,
+  cachedEntitlement,
+  cachedOwnedVersions,
+  premiumProducts,
+  refreshEntitlement,
+  versionPrices,
+} from './premiumService';
 import { createFakeBilling } from './testing/fakeBilling';
 import { createMemoryStore } from './testing/memoryStore';
 
@@ -222,5 +231,74 @@ describe('premiumProducts', () => {
     const billing = createFakeBilling();
     billing.fail();
     await expect(premiumProducts(billing)).resolves.toEqual([]);
+  });
+});
+
+// ── 역본 단품 (FR-50~53) ───────────────────────────────────────────────────────
+//
+// 지금은 팔 수 있는 역본이 없다(저작권 답을 기다리는 중). 그래서 이 묶음이 지키는 것은
+// "팔리지 않는다"가 아니라 **돈이 오가지 않는다**는 것이다 — 화면이 실수로 잠긴 역본의
+// 구매를 불러도 스토어 창이 열리지 않아야 한다.
+
+describe('buyVersion', () => {
+  it('refuses a product that is not a translation', async () => {
+    const billing = createFakeBilling();
+    await expect(
+      buyVersion(billing, createMemoryStore(), PREMIUM_PRODUCTS.monthly, NOW),
+    ).rejects.toThrow('역본 상품이 아닙니다');
+    expect(billing.calls()).not.toContain('buy');
+  });
+
+  it('refuses a translation that is not on sale yet, without reaching the store', async () => {
+    const billing = createFakeBilling();
+    const locked = PAID_VERSIONS.find((version) => version.blocked !== null);
+    expect(locked).toBeDefined();
+
+    await expect(buyVersion(billing, createMemoryStore(), locked!.productId, NOW)).rejects.toThrow(
+      '아직 판매하지 않는 역본입니다.',
+    );
+    expect(billing.calls()).not.toContain('buy');
+  });
+
+  it('keeps every paid translation locked while the copyright reply is pending', () => {
+    // 이 단정이 깨지는 날이 곧 "팔아도 되는 날"이다. 그때 서버 영수증 검증(§9.1)을 함께 켠다
+    expect(sellableVersions()).toEqual([]);
+  });
+});
+
+describe('cachedOwnedVersions', () => {
+  it('is empty when nothing was ever bought', async () => {
+    await expect(cachedOwnedVersions(createMemoryStore(), NOW)).resolves.toEqual([]);
+  });
+
+  it('does not turn a premium subscription into an owned translation', async () => {
+    const billing = createFakeBilling({ expiresAt: NEXT_MONTH });
+    const store = createMemoryStore();
+    await buyPremium(billing, store, PREMIUM_PRODUCTS.monthly, NOW);
+
+    await expect(cachedOwnedVersions(store, NOW)).resolves.toEqual([]);
+  });
+
+  it('reads a translation bought earlier back from the same cache as premium', async () => {
+    const store = createMemoryStore({
+      brt_purchases: JSON.stringify({
+        purchases: [{ productId: PAID_VERSIONS[0]!.productId, expiresAt: null }],
+        emptySince: null,
+      }),
+    });
+
+    await expect(cachedOwnedVersions(store, NOW)).resolves.toEqual([PAID_VERSIONS[0]!.id]);
+  });
+});
+
+describe('versionPrices', () => {
+  it('is empty while no translation is on sale', async () => {
+    await expect(versionPrices(createFakeBilling())).resolves.toEqual([]);
+  });
+
+  it('answers with an empty list instead of throwing when the store is unreachable', async () => {
+    const billing = createFakeBilling();
+    billing.fail();
+    await expect(versionPrices(billing)).resolves.toEqual([]);
   });
 });
