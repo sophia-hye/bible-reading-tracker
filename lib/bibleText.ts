@@ -33,6 +33,11 @@ export function loadChapterText(
   return getBundledChapter(version, bookOrder, chapter);
 }
 
+/** 역본 표시 이름 (개역한글 / WEB (English)) — 어느 역본의 기록인지 화면에 알린다 */
+export function labelFor(version: Translation): string {
+  return TRANSLATIONS.find((t) => t.id === version)?.label ?? version;
+}
+
 /** 성명표시권 이행용 출처 문구 — 본문 화면에 표시한다 */
 export function attributionFor(version: Translation): string {
   return TRANSLATIONS.find((t) => t.id === version)?.attribution ?? '';

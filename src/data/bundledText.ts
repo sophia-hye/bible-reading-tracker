@@ -1,11 +1,13 @@
 // 번들 본문 접근 (Data) — 앱에 함께 배포되는 무료 역본을 읽는다. 네트워크를 쓰지 않는다.
 // 책별 JSON은 scripts/build-bible-text.mjs 가 만들고, 출처·무결성은 bible/MANIFEST.json에 적힌다.
 
+import { isBibleVersion, type BibleVersion } from '../types/bible';
 import type { BundledBook, VerseLine } from '../types/bundledBible';
 import { KRV_BOOKS } from './bible/krv/index';
 import { WEB_BOOKS } from './bible/web/index';
 
-export type BundledTranslation = 'KRV' | 'WEB';
+/** 번들 역본 = 읽음 기록의 역본 차원과 같은 식별자를 쓴다 (src/types/bible.ts) */
+export type BundledTranslation = BibleVersion;
 
 export interface BundledTranslationMeta {
   id: BundledTranslation;
@@ -31,7 +33,7 @@ const LOADERS: Record<BundledTranslation, Record<number, () => BundledBook>> = {
 };
 
 export function isBundledTranslation(value: string): value is BundledTranslation {
-  return value === 'KRV' || value === 'WEB';
+  return isBibleVersion(value);
 }
 
 function chapterOf(version: BundledTranslation, bookOrder: number, chapter: number) {

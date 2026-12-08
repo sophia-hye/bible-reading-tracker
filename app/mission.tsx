@@ -8,8 +8,12 @@ import { defaultMissionTarget, MISSION_LADDER } from '../src/domain/cycle';
 
 export default function MissionScreen() {
   const router = useRouter();
-  const { cycle, completed, settings, setMission } = useReadingStore();
-  const auto = defaultMissionTarget(cycle);
+  const { completed, settings, setMission } = useReadingStore();
+  // 목표는 역본을 합친 완독 횟수를 따른다 — 역본별 회차(cycle)를 넣으면
+  // 역본을 바꾼 사람에게 이미 지난 목표가 추천된다.
+  // 자동 추천은 지금 하고 있는 회독 **다음** 칸이다(2독 완료·3독 중 → 5독):
+  // 아래 선택지(v > completed)에는 3독도 있지만, 추천은 진행 중인 칸을 건너뛴다.
+  const auto = defaultMissionTarget(completed + 1);
   const current = settings.missionTarget;
 
   const options = MISSION_LADDER.filter((v) => v > completed);

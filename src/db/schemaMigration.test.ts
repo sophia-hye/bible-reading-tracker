@@ -1,0 +1,273 @@
+// 스키마 마이그레이션 — 역본 차원을 들여올 때 기존 기록이 사라지지 않아야 한다.
+
+import { claimLegacyVersion, initSchema, schemaVersion } from './schema';
+import { createNodeSqliteDriver } from './testing/nodeSqliteDriver';
+import {
+  countReadInCycle,
+  countVerseReads,
+  getCycleState,
+  getReadingEntries,
+  getReadVerses,
+  setChapterRead,
+} from './readingRepo';
+import { BIBLE_BOOKS } from '../data/bibleData';
+import { progressSummary } from '../domain/progress';
+import { SqliteDriver } from './driver';
+
+/**
+ * 1.0.x까지 설치본에 있던 스키마 — 역본 차원이 없다.
+ * 마이그레이션이 실제 구형 DB를 다루는지 보려면 이 모양에서 출발해야 한다.
+ */
+const V1_SQL = `
+CREATE TABLE reading_log (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  cycle INTEGER NOT NULL DEFAULT 1,
+  book_order INTEGER NOT NULL,
+  chapter INTEGER NOT NULL,
+  read INTEGER NOT NULL DEFAULT 1,
+  read_at TEXT,
+  source TEXT NOT NULL DEFAULT 'manual',
+  updated_at TEXT NOT NULL,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (user_id, cycle, book_order, chapter)
+);
+CREATE TABLE verse_log (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  cycle INTEGER NOT NULL DEFAULT 1,
+  book_order INTEGER NOT NULL,
+  chapter INTEGER NOT NULL,
+  verse INTEGER NOT NULL,
+  read INTEGER NOT NULL DEFAULT 1,
+  read_at TEXT,
+  updated_at TEXT NOT NULL,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (user_id, cycle, book_order, chapter, verse)
+);
+CREATE TABLE reading_cycle (
+  user_id TEXT PRIMARY KEY,
+  current_cycle INTEGER NOT NULL DEFAULT 1,
+  completed_cycles INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  dirty INTEGER NOT NULL DEFAULT 1
+);
+`;
+
+const U = 'user-1';
+
+let driver: SqliteDriver & { close(): void };
+
+/** 구형 DB에 기록이 들어 있는 상태를 만든다 */
+function legacyDb(): void {
+  driver.exec(V1_SQL);
+  driver.run(
+    `INSERT INTO reading_log (id, user_id, cycle, book_order, chapter, read, read_at, source, updated_at, dirty)
+     VALUES ('user-1:1:1:1', 'user-1', 1, 1, 1, 1, '2026-06-20T08:00:00Z', 'manual', '2026-06-20T08:00:00Z', 0)`,
+  );
+  driver.run(
+    `INSERT INTO verse_log (id, user_id, cycle, book_order, chapter, verse, read, read_at, updated_at, dirty)
+     VALUES ('user-1:1:1:1:1', 'user-1', 1, 1, 1, 1, 1, '2026-06-20T08:00:00Z', '2026-06-20T08:00:00Z', 0)`,
+  );
+  driver.run(
+    `INSERT INTO reading_cycle (user_id, current_cycle, completed_cycles, updated_at, dirty)
+     VALUES ('user-1', 2, 1, '2026-06-20T08:00:00Z', 0)`,
+  );
+}
+
+beforeEach(() => {
+  driver = createNodeSqliteDriver();
+});
+afterEach(() => driver.close());
+
+describe('새 설치', () => {
+  it('최신 스키마 버전으로 시작한다', () => {
+    initSchema(driver);
+    expect(schemaVersion(driver)).toBe(2);
+  });
+
+  it('두 번 호출해도 안전하다 (멱등)', () => {
+    initSchema(driver);
+    initSchema(driver);
+    expect(schemaVersion(driver)).toBe(2);
+  });
+});
+
+describe('구형 DB 마이그레이션', () => {
+  it('기존 행을 잃지 않고 역본 미정(공백)으로 넘긴다', () => {
+    legacyDb();
+    initSchema(driver);
+
+    expect(schemaVersion(driver)).toBe(2);
+    const logs = driver.all<{ version: string; dirty: number }>('SELECT version, dirty FROM reading_log');
+    expect(logs).toHaveLength(1);
+    expect(logs[0]!.version).toBe('');
+    // 이미 서버에 올라간 행을 다시 dirty로 만들지 않는다 (불필요한 재업로드)
+    expect(logs[0]!.dirty).toBe(0);
+    expect(driver.all('SELECT * FROM verse_log')).toHaveLength(1);
+    expect(driver.all('SELECT * FROM reading_cycle')).toHaveLength(1);
+  });
+
+  it('claimLegacyVersion이 그 기록을 고른 역본 것으로 확정한다', () => {
+    legacyDb();
+    initSchema(driver);
+
+    expect(claimLegacyVersion(driver, 'WEB')).toBe(3);
+
+    expect(getReadingEntries(driver, U, 'WEB')).toHaveLength(1);
+    expect(getReadingEntries(driver, U, 'KRV')).toHaveLength(0);
+    expect(getReadVerses(driver, { userId: U, version: 'WEB', cycle: 1, bookOrder: 1, chapter: 1 })).toEqual([1]);
+    expect(getCycleState(driver, U, 'WEB')).toEqual({ currentCycle: 2, completedCycles: 1 });
+    expect(getCycleState(driver, U, 'KRV')).toEqual({ currentCycle: 1, completedCycles: 0 });
+  });
+
+  it('확정한 행은 다시 올려 보낸다 — 서버도 이 기록이 어느 역본인지 알아야 한다', () => {
+    legacyDb();
+    initSchema(driver);
+    claimLegacyVersion(driver, 'WEB');
+
+    const dirty = driver.all<{ n: number }>('SELECT COUNT(*) AS n FROM reading_log WHERE dirty = 1');
+    expect(dirty[0]!.n).toBe(1);
+  });
+
+  it('확정 후 id가 새 자연 키 모양이 된다 — 같은 장을 다시 체크해도 행이 늘지 않는다', () => {
+    legacyDb();
+    initSchema(driver);
+    claimLegacyVersion(driver, 'KRV');
+
+    const ids = driver.all<{ id: string }>('SELECT id FROM reading_log');
+    expect(ids[0]!.id).toBe('user-1:KRV:1:1:1');
+  });
+
+  it('확정할 기록이 없으면 0을 반환한다 (새 설치·두 번째 호출)', () => {
+    initSchema(driver);
+    expect(claimLegacyVersion(driver, 'KRV')).toBe(0);
+    expect(claimLegacyVersion(driver, 'WEB')).toBe(0);
+  });
+});
+
+describe('실제 크기의 기록으로 업그레이드하기', () => {
+  /** 창세기 50장을 절까지 다 읽어 둔 구형 DB — 업데이트 전후로 진도가 같아야 한다 */
+  function legacyGenesis(): { chapters: number; verses: number } {
+    driver.exec(V1_SQL);
+    const genesis = BIBLE_BOOKS.find((b) => b.order === 1)!;
+    let verses = 0;
+    for (let ch = 1; ch <= genesis.chapterCount; ch += 1) {
+      driver.run(
+        `INSERT INTO reading_log (id, user_id, cycle, book_order, chapter, read, read_at, source, updated_at, dirty)
+         VALUES (?, 'user-1', 1, 1, ?, 1, '2026-06-20T08:00:00Z', 'manual', '2026-06-20T08:00:00Z', 0)`,
+        [`user-1:1:1:${ch}`, ch],
+      );
+      for (let v = 1; v <= (genesis.verses[ch - 1] ?? 0); v += 1) {
+        driver.run(
+          `INSERT INTO verse_log (id, user_id, cycle, book_order, chapter, verse, read, read_at, updated_at, dirty)
+           VALUES (?, 'user-1', 1, 1, ?, ?, 1, '2026-06-20T08:00:00Z', '2026-06-20T08:00:00Z', 0)`,
+          [`user-1:1:1:${ch}:${v}`, ch, v],
+        );
+        verses += 1;
+      }
+    }
+    return { chapters: genesis.chapterCount, verses };
+  }
+
+  it('읽은 장·절 수가 하나도 줄지 않는다', () => {
+    const before = legacyGenesis();
+
+    initSchema(driver);
+    expect(claimLegacyVersion(driver, 'KRV')).toBe(before.chapters + before.verses);
+
+    const scope = { userId: U, version: 'KRV', cycle: 1 } as const;
+    expect(countReadInCycle(driver, scope)).toBe(before.chapters);
+    const versesAfter = BIBLE_BOOKS[0]!.verses.reduce(
+      (sum, _v, i) => sum + countVerseReads(driver, { ...scope, bookOrder: 1, chapter: i + 1 }),
+      0,
+    );
+    expect(versesAfter).toBe(before.verses);
+    // 진도도 그대로다 (창세기 50장)
+    expect(progressSummary(getReadingEntries(driver, U, 'KRV'), 1).read).toBe(before.chapters);
+    // 다른 역본은 아직 한 장도 읽지 않은 상태다
+    expect(countReadInCycle(driver, { ...scope, version: 'WEB' })).toBe(0);
+  });
+
+  it('두 번 올려도(업데이트 후 재실행) 기록이 늘거나 줄지 않는다', () => {
+    const before = legacyGenesis();
+    initSchema(driver);
+    claimLegacyVersion(driver, 'KRV');
+
+    initSchema(driver);
+    expect(claimLegacyVersion(driver, 'KRV')).toBe(0);
+
+    expect(countReadInCycle(driver, { userId: U, version: 'KRV', cycle: 1 })).toBe(before.chapters);
+    expect(driver.all('SELECT * FROM verse_log')).toHaveLength(before.verses);
+  });
+});
+
+describe('이전 중간에 앱이 죽었을 때', () => {
+  it('rename만 끝난 상태에서 다시 시작해도 기록을 되찾는다', () => {
+    legacyDb();
+    // 테이블 이름만 바꾼 채 끊긴 상태 — user_version도 아직 올라가지 않았다
+    driver.exec('ALTER TABLE reading_log RENAME TO reading_log_v1');
+
+    initSchema(driver);
+
+    expect(schemaVersion(driver)).toBe(2);
+    expect(driver.all('SELECT * FROM reading_log')).toHaveLength(1);
+    expect(driver.all("SELECT name FROM sqlite_master WHERE name = 'reading_log_v1'")).toHaveLength(0);
+    expect(claimLegacyVersion(driver, 'KRV')).toBe(3);
+    expect(getReadingEntries(driver, U, 'KRV')).toHaveLength(1);
+  });
+
+  it('복사까지 끝나고 끊긴 상태에서도 행이 늘지 않는다', () => {
+    legacyDb();
+    driver.exec('ALTER TABLE verse_log RENAME TO verse_log_v1');
+    driver.exec(`
+      CREATE TABLE verse_log (
+        id TEXT PRIMARY KEY, user_id TEXT NOT NULL, version TEXT NOT NULL DEFAULT 'KRV',
+        cycle INTEGER NOT NULL DEFAULT 1, book_order INTEGER NOT NULL, chapter INTEGER NOT NULL,
+        verse INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 1, read_at TEXT,
+        updated_at TEXT NOT NULL, dirty INTEGER NOT NULL DEFAULT 1,
+        UNIQUE (user_id, version, cycle, book_order, chapter, verse)
+      )`);
+    driver.exec(`
+      INSERT INTO verse_log (version, id, user_id, cycle, book_order, chapter, verse, read, read_at, updated_at, dirty)
+      SELECT '', id, user_id, cycle, book_order, chapter, verse, read, read_at, updated_at, dirty FROM verse_log_v1`);
+
+    initSchema(driver);
+
+    expect(driver.all('SELECT * FROM verse_log')).toHaveLength(1);
+    expect(driver.all("SELECT name FROM sqlite_master WHERE name = 'verse_log_v1'")).toHaveLength(0);
+  });
+});
+
+describe('이전 판정은 유일 키를 본다', () => {
+  it('version 칸만 더해지고 제약은 옛 모양인 DB도 다시 세운다', () => {
+    legacyDb();
+    // 칸만 추가된 상태 — 유일 키는 아직 (user, cycle, book, chapter)다
+    driver.exec("ALTER TABLE reading_log ADD COLUMN version TEXT NOT NULL DEFAULT ''");
+
+    initSchema(driver);
+
+    // 역본이 든 유일 키가 생겼으므로 같은 장을 두 역본에서 쓸 수 있다
+    claimLegacyVersion(driver, 'KRV');
+    setChapterRead(driver, { userId: U, version: 'WEB', cycle: 1, bookOrder: 1, chapter: 1, read: true, now: 'T3' });
+    expect(getReadingEntries(driver, U, 'KRV')).toHaveLength(1);
+    expect(getReadingEntries(driver, U, 'WEB')).toHaveLength(1);
+  });
+});
+
+describe('확정 중 충돌', () => {
+  it('이미 그 역본에 같은 장이 있으면 기존 행을 남기고, 센 수에도 넣지 않는다', () => {
+    legacyDb();
+    initSchema(driver);
+    // 업그레이드 후 사용자가 같은 장을 KRV로 다시 체크해 둔 상태
+    setChapterRead(driver, { userId: U, version: 'KRV', cycle: 1, bookOrder: 1, chapter: 1, read: false, now: 'T3' });
+
+    // 장 1건은 충돌로 버려지고, 절·회차 2건만 확정된다
+    expect(claimLegacyVersion(driver, 'KRV')).toBe(2);
+
+    const entries = getReadingEntries(driver, U, 'KRV');
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.read).toBe(false); // 업그레이드 후의 선택이 남는다
+    expect(driver.all("SELECT * FROM reading_log WHERE version = ''")).toHaveLength(0);
+  });
+});

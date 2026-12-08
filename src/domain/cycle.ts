@@ -60,6 +60,18 @@ export function depthByChapter(entries: ReadingLogEntry[]): Map<string, number> 
 }
 
 /**
+ * 역본별 깊이 맵을 하나로 합친다 — 같은 장을 개역한글로도 WEB으로도 읽었다면 두 번 지나간 것이다.
+ * 읽음 기록은 역본별로 쌓이므로, 누적 깊이를 보여줄 때는 그 조각들을 더해야 한다.
+ */
+export function mergeDepthMaps(maps: readonly Map<string, number>[]): Map<string, number> {
+  const merged = new Map<string, number>();
+  for (const map of maps) {
+    for (const [key, depth] of map) merged.set(key, (merged.get(key) ?? 0) + depth);
+  }
+  return merged;
+}
+
+/**
  * 다음 미션 목표 회차.
  * 사다리와 커스텀 목표를 합쳐, 완독 회차보다 큰 것 중 가장 가까운 값.
  * 사다리를 모두 초과하면 null (커스텀이 없으면 더 이상 자동 목표 없음).

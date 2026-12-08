@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { attributionFor, loadChapterText, toTranslation, Translation, TRANSLATIONS } from '../../../lib/bibleText';
+import { attributionFor, loadChapterText, TRANSLATIONS } from '../../../lib/bibleText';
 import { getDriver } from '../../../lib/db/database';
 import { bookName, useLocale, useT } from '../../../lib/i18n';
 import { useReadingStore } from '../../../lib/store/readingStore';
@@ -21,8 +21,8 @@ export default function ReaderScreen() {
   const t = useT();
   const locale = useLocale();
   const ch = (n: number) => (locale === 'en' ? `${n}` : `${n}장`);
-  const { settings, userId, cycle, isRead, toggle, updateSettings } = useReadingStore();
-  const [version, setVersion] = useState<Translation>(toTranslation(settings.translation));
+  // 역본은 스토어 한 곳에서만 고른다 — 읽음 기록이 역본별이므로 본문과 점이 어긋나면 안 된다
+  const { userId, version, cycle, isRead, toggle, updateSettings } = useReadingStore();
   const [bookOrder, setBookOrder] = useState(Number(params.order) || 1);
   const [chapter, setChapter] = useState(Number(params.chapter) || 1);
   const [verses, setVerses] = useState<VerseLine[]>([]);
@@ -51,13 +51,8 @@ export default function ReaderScreen() {
   }, [valid, version, bookOrder, chapter]);
 
   useEffect(() => {
-    setReadVerses(new Set(getReadVerses(getDriver(), userId, cycle, bookOrder, chapter)));
-  }, [userId, cycle, bookOrder, chapter]);
-
-  // 설정이 늦게 올라오는 경로(콜드 스타트 딥링크)에서도 저장된 역본을 따라간다
-  useEffect(() => {
-    setVersion(toTranslation(settings.translation));
-  }, [settings.translation]);
+    setReadVerses(new Set(getReadVerses(getDriver(), { userId, version, cycle, bookOrder, chapter })));
+  }, [userId, version, cycle, bookOrder, chapter]);
 
   if (!book || !valid) {
     return (
@@ -74,8 +69,9 @@ export default function ReaderScreen() {
 
   const toggleVerse = (verse: number) => {
     const driver = getDriver();
+    const ref = { userId, version, cycle, bookOrder, chapter };
     const willRead = !readVerses.has(verse);
-    setVerseRead(driver, { userId, cycle, bookOrder, chapter, verse, read: willRead, now: new Date().toISOString() });
+    setVerseRead(driver, { ...ref, verse, read: willRead, now: new Date().toISOString() });
     setReadVerses((prev) => {
       const next = new Set(prev);
       if (willRead) next.add(verse);
@@ -84,7 +80,7 @@ export default function ReaderScreen() {
     });
     // 장 읽음 = 절 전부 읽음 (양방향 동기화).
     // 판정은 방금 쓴 DB를 세어 연타로 화면 상태가 밀려도 어긋나지 않게 한다.
-    const allRead = isChapterComplete(countVerseReads(driver, userId, cycle, bookOrder, chapter), verseCount);
+    const allRead = isChapterComplete(countVerseReads(driver, ref), verseCount);
     if (allRead !== isRead(bookOrder, chapter)) toggle(bookOrder, chapter);
   };
 
@@ -124,7 +120,6 @@ export default function ReaderScreen() {
             <Pressable
               key={item.id}
               onPress={() => {
-                setVersion(item.id);
                 // 저장 실패는 화면을 막을 일이 아니다 (다음 진입에 이전 역본으로 보일 뿐)
                 void updateSettings({ translation: item.id }).catch(() => undefined);
               }}

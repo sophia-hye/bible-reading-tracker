@@ -22,6 +22,8 @@ export default function VerseGridScreen() {
   const locale = useLocale();
   const ch = (n: number) => (locale === 'en' ? `${n}` : `${n}장`);
   const cycle = useReadingStore((s) => s.cycle);
+  // 읽음 기록은 역본별이다 — 지금 고른 역본의 절만 읽고 쓴다
+  const version = useReadingStore((s) => s.version);
   const userId = useReadingStore((s) => s.userId);
   const isRead = useReadingStore((s) => s.isRead);
   const toggleChapter = useReadingStore((s) => s.toggle);
@@ -33,8 +35,8 @@ export default function VerseGridScreen() {
 
   useEffect(() => {
     if (!valid) return;
-    setReadVerses(new Set(getReadVerses(getDriver(), userId, cycle, bookOrder, chapter)));
-  }, [valid, userId, bookOrder, chapter, cycle]);
+    setReadVerses(new Set(getReadVerses(getDriver(), { userId, version, cycle, bookOrder, chapter })));
+  }, [valid, userId, version, bookOrder, chapter, cycle]);
 
   if (!book || !valid) {
     return (
@@ -43,6 +45,9 @@ export default function VerseGridScreen() {
       </SafeAreaView>
     );
   }
+
+  // 절 기록을 가리키는 좌표 — 역본까지 포함한다
+  const ref = { userId, version, cycle, bookOrder, chapter };
 
   const verseCount = book.verses[chapter - 1]!;
   const steps = verseSizeSteps(getVerseStepsString(book.order), book.verses, chapter);
@@ -56,7 +61,7 @@ export default function VerseGridScreen() {
   // 탭과 드래그가 같은 경로를 쓴다 — 드래그는 지나간 절에 같은 값을 적는다
   const setVerse = (verse: number, read: boolean) => {
     const driver = getDriver();
-    setVerseRead(driver, { userId, cycle, bookOrder, chapter, verse, read, now: new Date().toISOString() });
+    setVerseRead(driver, { ...ref, verse, read, now: new Date().toISOString() });
     setReadVerses((prev) => {
       const next = new Set(prev);
       if (read) next.add(verse);
@@ -64,7 +69,7 @@ export default function VerseGridScreen() {
       return next;
     });
     // 완독 판정은 화면 상태가 아니라 방금 쓴 DB를 센다 — 연타로 상태가 밀려도 어긋나지 않는다
-    syncChapter(isChapterComplete(countVerseReads(driver, userId, cycle, bookOrder, chapter), verseCount));
+    syncChapter(isChapterComplete(countVerseReads(driver, ref), verseCount));
   };
 
   const toggleVerse = (verse: number) => setVerse(verse, !readVerses.has(verse));
@@ -75,10 +80,10 @@ export default function VerseGridScreen() {
     const driver = getDriver();
     // 해제할 때는 기준(verseCount)을 넘는 절 번호가 기록돼 있을 수 있어 기록된 절까지 끈다.
     // 읽음 처리는 기준까지만 — 화면에 없는 절을 임의로 만들지 않는다.
-    const recorded = getReadVerses(driver, userId, cycle, bookOrder, chapter);
+    const recorded = getReadVerses(driver, ref);
     const upper = target ? verseCount : Math.max(verseCount, ...recorded);
     for (let v = 1; v <= upper; v++) {
-      setVerseRead(driver, { userId, cycle, bookOrder, chapter, verse: v, read: target, now });
+      setVerseRead(driver, { ...ref, verse: v, read: target, now });
     }
     setReadVerses(target ? new Set(Array.from({ length: verseCount }, (_v, i) => i + 1)) : new Set());
     syncChapter(target);

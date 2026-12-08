@@ -18,6 +18,19 @@ export interface BibleBook {
   verses: number[]; // 장별 절 수, length === chapterCount
 }
 
+/**
+ * 역본 식별자 — 읽음 기록의 한 차원이다.
+ * 개역한글을 읽은 것과 WEB을 읽은 것은 서로 다른 읽음이므로, 장·절 기록은 역본별로 따로 쌓인다.
+ * 유료 역본(FR-50)이 붙으면 이 유니온에 더한다 (DB는 TEXT라 마이그레이션이 필요 없다).
+ */
+export type BibleVersion = 'KRV' | 'WEB';
+
+export const BIBLE_VERSIONS: readonly BibleVersion[] = ['KRV', 'WEB'];
+
+export function isBibleVersion(value: unknown): value is BibleVersion {
+  return value === 'KRV' || value === 'WEB';
+}
+
 /** 한 장(chapter)의 읽음 기록 — 회독(cycle) 차원 포함 */
 export interface ReadingLogEntry {
   bookOrder: number; // 1..66
