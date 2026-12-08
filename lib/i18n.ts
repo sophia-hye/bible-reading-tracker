@@ -206,6 +206,11 @@ const KO: Dict = {
   'notes.empty': '아직 적어 둔 메모가 없어요. 본문 화면 오른쪽 위 메모 버튼으로 적을 수 있습니다.',
   'notes.count': '메모 {n}개',
 
+  // 홈 위젯 (FR-25) — 위젯은 번역표를 들출 수 없어 앱이 만들어 넘긴다
+  'widget.title': '성경 통독',
+  'widget.empty': '앱에서 통독을 시작해 보세요',
+  'widget.count': '{read} / {total}장',
+  'widget.streak': '연속 {n}일',
   'premium.lockedYearReport': '연말 리포트는 프리미엄이 필요해요. 통계 화면은 그대로 무료예요.',
   'premium.see': '프리미엄 보기',
   'premium.later': '나중에',
@@ -411,6 +416,11 @@ const EN: Dict = {
   'notes.empty': 'No notes yet. Use the note button at the top right of a chapter.',
   'notes.count': '{n} notes',
 
+  // 홈 위젯 (FR-25)
+  'widget.title': 'Bible reading',
+  'widget.empty': 'Start reading in the app',
+  'widget.count': '{read} / {total}',
+  'widget.streak': '{n}-day streak',
   'premium.lockedYearReport': 'The year in review needs premium. The stats screen stays free.',
   'premium.see': 'See premium',
   'premium.later': 'Not now',

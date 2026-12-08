@@ -26,6 +26,30 @@
           "optimizeInitialization": true,
           "optimizeAdLoading": true
         }
+      ],
+      [
+        "expo-widgets",
+        {
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "ReadingProgress",
+              "displayName": "성경 통독",
+              "description": "오늘까지 읽은 진도와 연속 기록",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              },
+              "android": {
+                "targetCellWidth": 2,
+                "targetCellHeight": 2,
+                "resizeMode": "none"
+              }
+            }
+          ]
+        }
       ]
     ],
     "ios": {

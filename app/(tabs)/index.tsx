@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookProgressBar } from '../../components/BookProgressBar';
@@ -9,6 +9,7 @@ import { useLocale, useT } from '../../lib/i18n';
 import { goalFromSettings } from '../../lib/settings';
 import { usePremiumStore } from '../../lib/store/premiumStore';
 import { useReadingStore } from '../../lib/store/readingStore';
+import { clearReadingWidget, pushReadingWidget } from '../../lib/widget/readingWidget';
 import { BIBLE_BOOKS, NT_TOTAL_CHAPTERS, OT_TOTAL_CHAPTERS } from '../../src/data/bibleData';
 import { effectiveGoal, findGoalPreset, goalBooks, goalProgress } from '../../src/domain/goal';
 import { readingSequence } from '../../src/domain/readingOrder';
@@ -47,6 +48,9 @@ export default function HomeScreen() {
   const summary = progressSummary(entries, cycle);
   const today = utcToday();
   const canCustomGoal = usePremiumStore((s) => s.can('customGoal'));
+  // 홈 위젯은 프리미엄이다(FR-25·49) — 판정이 끝나기 전에는 둘 중 어느 쪽도 밀어 넣지 않는다
+  const premiumReady = usePremiumStore((s) => s.ready);
+  const canWidget = usePremiumStore((s) => s.can('widget'));
 
   // 목표 범위 안에서만 추천하고, 남은 기간에 맞춘 하루 분량을 쓴다.
   // 목표 객체를 고정해 둔다 — 렌더마다 새로 만들면 아래 읽기 순서 memo가 매번 깨진다.
@@ -106,6 +110,42 @@ export default function HomeScreen() {
       ? `${rec.bookNameEn} ${rec.startChapter}${rec.endChapter > rec.startChapter ? `–${rec.endChapter}` : ''}`
       : `${rec.bookNameKo} ${rec.startChapter}${rec.endChapter > rec.startChapter ? `–${rec.endChapter}` : ''}장`
     : null;
+
+  // 홈 위젯은 이 화면이 이미 센 값을 그대로 보여 준다 (FR-25) — 위젯이 따로 세면
+  // 같은 날 앱과 위젯의 숫자가 어긋나고, 사용자는 어느 쪽이 맞는지 알 수 없다.
+  // 구독이 끝났으면 빈 상태로 되돌린다 — 결제가 끝난 뒤에도 진도가 남아 있으면 안 된다.
+  useEffect(() => {
+    if (!ready || !premiumReady) return;
+    // 위젯 안에서는 번역표를 들출 수 없으므로 글자를 여기서 만들어 넘긴다
+    const labels = {
+      title: t('widget.title'),
+      emptyLabel: t('widget.empty'),
+      countLabel: (read: number, total: number) => t('widget.count', { read, total }),
+      streakLabel: (n: number) => t('widget.streak', { n }),
+    };
+    if (!canWidget) {
+      clearReadingWidget(labels);
+      return;
+    }
+    pushReadingWidget(
+      {
+        readChapters: goalStats.readChapters,
+        totalChapters: goalStats.totalChapters,
+        streak,
+        todayLabel: recLabel ?? '',
+      },
+      labels,
+    );
+  }, [
+    ready,
+    premiumReady,
+    canWidget,
+    goalStats.readChapters,
+    goalStats.totalChapters,
+    streak,
+    recLabel,
+    t,
+  ]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
