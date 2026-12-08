@@ -1,4 +1,11 @@
-import { dotFromDelta, dotsBetween, shouldStartDrag } from './dotGrid';
+import {
+  dotFromDelta,
+  dotsBetween,
+  dotsInRange,
+  fitCols,
+  GESTURE_GUTTER,
+  shouldStartDrag,
+} from './dotGrid';
 
 // 10열 × 32px, 25개 점 → 3행(마지막 행은 5칸만 채워짐)
 const L = { cols: 10, cell: 32, count: 25 };
@@ -108,5 +115,78 @@ describe('shouldStartDrag — 드래그로 받을 움직임', () => {
   it('손가락 떨림 정도는 탭으로 둔다', () => {
     expect(shouldStartDrag(5, 1)).toBe(false);
     expect(shouldStartDrag(8, 0)).toBe(false);
+  });
+});
+
+describe('fitCols — 시스템 뒤로가기 띠를 피하는 열 수', () => {
+  /** 격자를 가운데 두었을 때 한쪽에 남는 여백 */
+  const margin = (width: number, cell = 32) => (width - fitCols(width, cell) * cell) / 2;
+
+  it.each([320, 360, 375, 390, 393, 412, 430])(
+    '%ipt 화면에서 양옆에 제스처 띠(40pt) 이상을 남긴다',
+    (width) => {
+      expect(margin(width)).toBeGreaterThanOrEqual(GESTURE_GUTTER);
+    },
+  );
+
+  it('흔한 화면 폭의 열 수', () => {
+    expect(fitCols(393)).toBe(9); // iPhone 15/16
+    expect(fitCols(360)).toBe(8); // 안드로이드 다수
+    expect(fitCols(320)).toBe(7); // iPhone SE 1세대
+  });
+
+  it('넓은 화면에서도 10열을 넘지 않는다 — 점이 흩어지면 한 책을 한눈에 못 본다', () => {
+    expect(fitCols(768)).toBe(10);
+    expect(fitCols(1024)).toBe(10);
+  });
+
+  it('너무 좁으면 최소 5열은 지킨다 (띠보다 읽기가 먼저다)', () => {
+    expect(fitCols(200)).toBe(5);
+    expect(fitCols(0)).toBe(5);
+  });
+
+  it('칸 크기를 줄이면 열이 늘어난다', () => {
+    expect(fitCols(360, 28)).toBe(10);
+  });
+
+  it('말이 안 되는 입력에도 최소 열을 돌려준다', () => {
+    expect(fitCols(Number.NaN)).toBe(5);
+    expect(fitCols(-100)).toBe(5);
+    expect(fitCols(360, 0)).toBe(5);
+  });
+});
+
+describe('dotsInRange — 범위 선택(시작 탭 → 끝 탭)', () => {
+  it('두 점 사이를 읽는 차례대로, 양끝을 포함해 돌려준다', () => {
+    expect(dotsInRange(3, 7, 25)).toEqual([3, 4, 5, 6, 7]);
+  });
+
+  it('거꾸로 눌러도 같다 — 끝 점을 먼저 누를 수도 있다', () => {
+    expect(dotsInRange(7, 3, 25)).toEqual([3, 4, 5, 6, 7]);
+  });
+
+  it('같은 점을 두 번 누르면 그 점 하나', () => {
+    expect(dotsInRange(5, 5, 25)).toEqual([5]);
+  });
+
+  it('점 개수를 넘는 범위는 잘라낸다', () => {
+    expect(dotsInRange(23, 40, 25)).toEqual([23, 24, 25]);
+  });
+
+  it('1보다 작은 쪽도 잘라낸다', () => {
+    expect(dotsInRange(0, 3, 25)).toEqual([1, 2, 3]);
+  });
+
+  it('점이 없으면 빈 배열', () => {
+    expect(dotsInRange(1, 3, 0)).toEqual([]);
+  });
+
+  it('정수가 아니면 빈 배열 — 계산이 틀린 호출을 조용히 넘기지 않는다', () => {
+    expect(dotsInRange(1.5, 3, 25)).toEqual([]);
+    expect(dotsInRange(1, Number.NaN, 25)).toEqual([]);
+  });
+
+  it('범위 전체가 점 밖이면 빈 배열', () => {
+    expect(dotsInRange(30, 40, 25)).toEqual([]);
   });
 });

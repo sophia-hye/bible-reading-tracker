@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { labelFor } from '../lib/bibleText';
 import { useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
@@ -21,9 +22,9 @@ function StatRow({ label, value }: { label: string; value: string | number }) {
 export default function StatsScreen() {
   const router = useRouter();
   const t = useT();
-  const { entries, cycle, completed, settings } = useReadingStore();
+  const { entries, cycle, completed, settings, version } = useReadingStore();
   const summary = progressSummary(entries, cycle);
-  const missionTarget = settings.missionTarget ?? defaultMissionTarget(cycle);
+  const missionTarget = settings.missionTarget ?? defaultMissionTarget(completed + 1);
 
   const completedBooks = BIBLE_BOOKS.filter((b) => {
     const bp = bookProgress(entries, cycle, b.order, b.chapterCount);
@@ -41,7 +42,7 @@ export default function StatsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.sub}>{t('stats.basis', { n: cycle })}</Text>
+        <Text style={styles.sub}>{t('stats.basis', { version: labelFor(version), n: cycle })}</Text>
 
         <View style={styles.group}>
           <Text style={styles.groupTitle}>{t('stats.progress')}</Text>

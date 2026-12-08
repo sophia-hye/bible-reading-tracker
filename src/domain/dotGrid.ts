@@ -5,6 +5,34 @@
 // 기준으로 삼고, 거기서부터의 상대 이동량만으로 계산한다. 격자의 화면 위치를 재지 않으므로
 // 스크롤 위치, 상태바 높이, 플랫폼별 좌표계 차이에 영향을 받지 않는다.
 
+/**
+ * 양쪽 가장자리에서 비워 두어야 하는 폭.
+ *
+ * iOS는 왼쪽 약 30pt에서 시작하는 가로 끌기를 스와이프 백으로 가져가고,
+ * 안드로이드 10+는 양쪽 가장자리 24dp(민감도 설정에 따라 더)를 뒤로가기로 가져간다.
+ * 그 띠 안에 점이 놓이면 끌어서 체크하려는 손짓이 화면을 뒤로 넘겨 버린다.
+ * RN에는 안드로이드 제외 영역(setSystemGestureExclusionRects) JS API가 없으므로,
+ * 점을 띠 밖에 두는 것이 유일한 방법이다.
+ */
+export const GESTURE_GUTTER = 40;
+
+/** 점이 너무 흩어지지 않게 — 한 책을 한눈에 보는 가로 길이 */
+const MAX_COLS = 10;
+/** 띠를 지키지 못하더라도 이보다 좁게 쪼개지는 않는다 (아주 좁은 화면) */
+const MIN_COLS = 5;
+
+/**
+ * 화면 폭에 맞는 열 수 — 격자를 가운데 두면 양옆에 제스처 띠 이상이 남는다.
+ * 열 수를 줄이는 쪽을 택한다(칸을 좁히면 점이 작아져 누르기 어려워진다).
+ */
+export function fitCols(screenWidth: number, cell = 32, gutter = GESTURE_GUTTER): number {
+  if (!Number.isFinite(screenWidth) || !Number.isFinite(cell) || cell <= 0) return MIN_COLS;
+  const usable = screenWidth - gutter * 2;
+  const fits = Math.floor(usable / cell);
+  if (!Number.isFinite(fits)) return MIN_COLS;
+  return Math.min(MAX_COLS, Math.max(MIN_COLS, fits));
+}
+
 export interface DotGridLayout {
   /** 한 행의 칸 수 */
   cols: number;
@@ -83,4 +111,20 @@ export function dotsBetween(from: number, to: number, layout: DotGridLayout): nu
  */
 export function shouldStartDrag(dx: number, dy: number, threshold = 8): boolean {
   return Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy);
+}
+
+/**
+ * 두 점 사이의 점들을 읽는 차례대로, **양끝을 포함해** 돌려준다 (범위 선택용).
+ *
+ * `dotsBetween`과 다르다: 그쪽은 손가락이 지나간 격자 경로(대각선 보간)이고,
+ * 이쪽은 "23장부터 40장까지"처럼 번호의 범위다. 줄이 바뀌어도 사이가 빠지지 않는다.
+ * 누른 순서는 상관없고, 점이 없는 번호는 잘라낸다.
+ */
+export function dotsInRange(a: number, b: number, count: number): number[] {
+  if (!Number.isInteger(a) || !Number.isInteger(b) || !Number.isInteger(count)) return [];
+  const from = Math.max(1, Math.min(a, b));
+  const to = Math.min(count, Math.max(a, b));
+  const range: number[] = [];
+  for (let position = from; position <= to; position += 1) range.push(position);
+  return range;
 }

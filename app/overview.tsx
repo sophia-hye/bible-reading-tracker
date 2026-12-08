@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChapterDot, DotMatrix } from '../components/DotMatrix';
+import { ChapterDot, DotMatrix, useDotGridWidth } from '../components/DotMatrix';
 import { bookName, useLocale, useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
@@ -18,6 +18,8 @@ export default function OverviewScreen() {
   const t = useT();
   const locale = useLocale();
   const { entries, cycle, isRead } = useReadingStore();
+  // 책 이름과 점의 왼쪽 선을 맞춘다 — 격자는 제스처 띠를 피해 가운데로 놓인다
+  const gridWidth = useDotGridWidth();
   const summary = progressSummary(entries, cycle);
   const pct = Math.round((summary.read / TOTAL_CHAPTERS) * 100);
 
@@ -28,7 +30,7 @@ export default function OverviewScreen() {
       fill: isRead(book.order, i + 1) ? '#111111' : null,
     }));
     return (
-      <View key={book.order} style={styles.book}>
+      <View key={book.order} style={[styles.book, { width: gridWidth }]}>
         <Pressable onPress={() => router.push(`/book/${book.order}`)} hitSlop={6}>
           <Text style={styles.bookName}>{bookName(book, locale)}</Text>
         </Pressable>
@@ -75,6 +77,6 @@ const styles = StyleSheet.create({
   barFill: { height: 4, borderRadius: 2, backgroundColor: '#B91C1C' },
   content: { padding: 20, paddingBottom: 48 },
   section: { fontSize: 13, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase', marginTop: 16, marginBottom: 12 },
-  book: { marginBottom: 14 },
+  book: { marginBottom: 14, alignSelf: 'center' },
   bookName: { fontSize: 14, fontWeight: '600', color: '#222', marginBottom: 2 },
 });

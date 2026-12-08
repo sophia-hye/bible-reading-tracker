@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,14 +22,15 @@ export default function VerseGridScreen() {
   const locale = useLocale();
   const ch = (n: number) => (locale === 'en' ? `${n}` : `${n}장`);
   const cycle = useReadingStore((s) => s.cycle);
+  const userId = useReadingStore((s) => s.userId);
   // 읽음 기록은 역본별이다 — 지금 고른 역본의 절만 읽고 쓴다
   const version = useReadingStore((s) => s.version);
-  const userId = useReadingStore((s) => s.userId);
   const isRead = useReadingStore((s) => s.isRead);
   const toggleChapter = useReadingStore((s) => s.toggle);
 
   const [chapter, setChapter] = useState(Number(params.chapter) || 1);
   const [readVerses, setReadVerses] = useState<Set<number>>(new Set());
+  const [rangeMode, setRangeMode] = useState(false);
 
   const valid = book && chapter >= 1 && chapter <= book.chapterCount;
 
@@ -46,10 +47,8 @@ export default function VerseGridScreen() {
     );
   }
 
-  // 절 기록을 가리키는 좌표 — 역본까지 포함한다
-  const ref = { userId, version, cycle, bookOrder, chapter };
-
   const verseCount = book.verses[chapter - 1]!;
+  const ref = { userId, version, cycle, bookOrder, chapter };
   const steps = verseSizeSteps(getVerseStepsString(book.order), book.verses, chapter);
   const chapterRead = isRead(bookOrder, chapter);
 
@@ -97,6 +96,9 @@ export default function VerseGridScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      {/* 점을 좌우로 끄는 손짓이 iOS 스와이프 백과 겹친다 — 첫 열이 왼쪽 가장자리
+          제스처 띠에 닿고 방향까지 같다. 이 화면에서는 끄고 헤더의 ‹ 로 돌아간다. */}
+      <Stack.Screen options={{ gestureEnabled: false }} />
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color="#222" />
@@ -120,9 +122,23 @@ export default function VerseGridScreen() {
         </Text>
       </Pressable>
 
+      <Pressable
+        style={[styles.rangeBtn, rangeMode && styles.rangeBtnOn]}
+        onPress={() => setRangeMode((on) => !on)}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: rangeMode }}
+      >
+        <Ionicons
+          name={rangeMode ? 'git-commit' : 'git-commit-outline'}
+          size={16}
+          color={rangeMode ? '#FFF' : '#8A8780'}
+        />
+        <Text style={[styles.rangeBtnText, rangeMode && styles.rangeBtnTextOn]}>{t('verse.rangeMode')}</Text>
+      </Pressable>
+
       <ScrollView contentContainerStyle={styles.content}>
-        <DotMatrix dots={dots} onToggle={toggleVerse} onSet={setVerse} />
-        <Text style={styles.hint}>{t('verse.hint')}</Text>
+        <DotMatrix dots={dots} onToggle={toggleVerse} onSet={setVerse} rangeMode={rangeMode} />
+        <Text style={styles.hint}>{t(rangeMode ? 'verse.rangeHint' : 'verse.hint')}</Text>
       </ScrollView>
 
       <View style={styles.footer}>
@@ -148,6 +164,20 @@ const styles = StyleSheet.create({
   chapterBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginHorizontal: 20, paddingVertical: 12, borderRadius: 12, borderWidth: 1.5, borderColor: '#B91C1C' },
   chapterBtnOn: { backgroundColor: '#B91C1C' },
   chapterBtnText: { fontSize: 14, fontWeight: '600', color: '#B91C1C' },
+  rangeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: '#EEECE6',
+  },
+  rangeBtnOn: { backgroundColor: '#111' },
+  rangeBtnText: { fontSize: 13, fontWeight: '600', color: '#8A8780' },
+  rangeBtnTextOn: { color: '#FFF' },
   chapterBtnTextOn: { color: '#FFF' },
   content: { padding: 20 },
   hint: { fontSize: 12, color: '#A8A59E', marginTop: 12 },
