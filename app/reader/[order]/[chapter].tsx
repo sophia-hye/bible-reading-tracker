@@ -20,6 +20,7 @@ import {
 import { countVerseReads, getReadVerses, setVerseRead } from '../../../src/db/readingRepo';
 import { isChapterComplete } from '../../../src/domain/chapterCompletion';
 import type { HighlightColor } from '../../../src/domain/note';
+import { PAID_VERSIONS } from '../../../src/domain/versionCatalog';
 import type { VerseLine } from '../../../src/types/bundledBible';
 
 const FONT_SIZES = [16, 18, 21];
@@ -43,6 +44,7 @@ export default function ReaderScreen() {
   // 메모·하이라이트는 프리미엄이다(FR-22·49). 판정이 끝나기 전에는 잠금으로 보내지 않는다.
   const premiumReady = usePremiumStore((s) => s.ready);
   const canNotes = usePremiumStore((s) => s.can('notes'));
+  const ownsVersion = usePremiumStore((s) => s.ownsVersion);
   const [note, setNote] = useState<string | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [highlights, setHighlights] = useState<Record<number, HighlightColor>>({});
@@ -197,6 +199,27 @@ export default function ReaderScreen() {
               <Text style={[styles.transText, version === item.id && styles.transOn]}>{item.label}</Text>
             </Pressable>
           ))}
+          {/*
+            유료 역본도 같은 줄에 둔다 (FR-50). 여기서 바로 사게 하지 않고 마이페이지로 보내는
+            이유: 역본 구매는 저작권 표시와 복원 버튼을 함께 보여 줘야 하고(심사 3.1.1),
+            본문을 읽는 중에 결제 창을 띄우면 읽던 자리를 잃는다.
+          */}
+          {PAID_VERSIONS.map((item) => (
+            <Pressable
+              key={item.id}
+              style={styles.transPaid}
+              onPress={() => router.push('/account')}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.label} · ${t('account.versionLocked')}`}
+            >
+              <Ionicons
+                name={ownsVersion(item.id) ? 'checkmark-circle-outline' : 'lock-closed'}
+                size={11}
+                color="#C4C0B8"
+              />
+              <Text style={styles.transText}>{item.label}</Text>
+            </Pressable>
+          ))}
         </View>
       </View>
 
@@ -315,7 +338,8 @@ const styles = StyleSheet.create({
   aa: { fontSize: 17, fontWeight: '700', color: '#8A8780' },
   subRow: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#ECEAE4' },
   subtitle: { fontSize: 12, color: '#A8A59E' },
-  transToggle: { flexDirection: 'row', gap: 14, marginTop: 8 },
+  transToggle: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, marginTop: 8 },
+  transPaid: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   transText: { fontSize: 13, color: '#A8A59E', fontWeight: '600' },
   transOn: { color: '#B91C1C' },
   content: { padding: 20, paddingBottom: 30 },

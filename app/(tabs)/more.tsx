@@ -7,8 +7,9 @@ import { TRANSLATIONS } from '../../lib/bibleText';
 import { useT } from '../../lib/i18n';
 import type { CheckUnit } from '../../lib/settings';
 import { usePremiumStore } from '../../lib/store/premiumStore';
-import { useReadingStore } from '../../lib/store/readingStore';
+import { GUEST, useReadingStore } from '../../lib/store/readingStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
+import { formatPhone } from '../../src/domain/phone';
 
 function Item({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value?: string }) {
   return (
@@ -23,9 +24,9 @@ function Item({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; la
 export default function MoreScreen() {
   const router = useRouter();
   const t = useT();
-  const { email, userId, syncing, settings, signOut, sync, updateSettings, setCheckUnit, reconcileChapters } =
+  const { email, phone, userId, syncing, settings, sync, updateSettings, setCheckUnit, reconcileChapters } =
     useReadingStore();
-  const signedIn = userId !== 'local';
+  const signedIn = userId !== GUEST;
   const canVerseUnit = usePremiumStore((s) => s.can('verseUnit'));
   const premium = usePremiumStore((s) => s.entitlement.premium);
 
@@ -64,30 +65,28 @@ export default function MoreScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.h1}>{t('more.title')}</Text>
 
-        {/* 계정 */}
-        {isSupabaseConfigured && (
-          <View style={styles.group}>
-            {signedIn ? (
-              <>
-                <Item icon="person-circle-outline" label={email ?? ''} />
-                <Pressable style={styles.row} onPress={() => sync()}>
-                  <Ionicons name="sync-outline" size={20} color="#8A8780" style={{ width: 28 }} />
-                  <Text style={styles.label}>{syncing ? t('more.syncing') : t('more.syncNow')}</Text>
-                </Pressable>
-                <Pressable style={styles.row} onPress={() => signOut()}>
-                  <Ionicons name="log-out-outline" size={20} color="#B91C1C" style={{ width: 28 }} />
-                  <Text style={[styles.label, { color: '#B91C1C' }]}>{t('more.logout')}</Text>
-                </Pressable>
-              </>
-            ) : (
-              <Pressable style={styles.row} onPress={() => router.push('/auth')}>
-                <Ionicons name="log-in-outline" size={20} color="#B91C1C" style={{ width: 28 }} />
-                <Text style={[styles.label, { color: '#B91C1C' }]}>{t('more.login')}</Text>
-                <Ionicons name="chevron-forward" size={16} color="#C4C0B8" />
-              </Pressable>
-            )}
-          </View>
-        )}
+        {/* 마이페이지 — 계정·구독·유료 역본을 한곳에 모았다 (FR-54) */}
+        <View style={styles.group}>
+          <Pressable style={styles.row} onPress={() => router.push('/account')}>
+            <Ionicons
+              name={signedIn ? 'person-circle-outline' : 'person-outline'}
+              size={20}
+              color="#8A8780"
+              style={{ width: 28 }}
+            />
+            <Text style={styles.label}>{t('more.account')}</Text>
+            <Text style={styles.value} numberOfLines={1}>
+              {signedIn ? (phone !== null ? formatPhone(phone) : (email ?? '')) : t('account.guest')}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color="#C4C0B8" style={{ marginLeft: 6 }} />
+          </Pressable>
+          {signedIn && (
+            <Pressable style={styles.row} onPress={() => sync()}>
+              <Ionicons name="sync-outline" size={20} color="#8A8780" style={{ width: 28 }} />
+              <Text style={styles.label}>{syncing ? t('more.syncing') : t('more.syncNow')}</Text>
+            </Pressable>
+          )}
+        </View>
 
         {/* 프리미엄 (FR-49) + 프리미엄 기능으로 가는 길 (FR-22·연말 리포트) */}
         <View style={styles.group}>

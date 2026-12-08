@@ -1,14 +1,26 @@
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  Alert,
+  Animated,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Modal } from 'react-native';
+import { FallingGlyphs } from '../components/FallingGlyphs';
 import { ReadingOrderPicker } from '../components/ReadingOrderPicker';
 import { useLocale } from '../lib/i18n';
 import { type Translation } from '../lib/bibleText';
 import { usePremiumStore } from '../lib/store/premiumStore';
-import { useReadingStore } from '../lib/store/readingStore';
+import { GUEST, useReadingStore } from '../lib/store/readingStore';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { dateToHhmm, formatKoTime, goalToSettings, hhmmToDate } from '../lib/settings';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
 // goalBooks는 아래 상태 변수와 이름이 겹친다 — 도메인 함수를 scopeBooksOf로 받는다
@@ -26,58 +38,6 @@ const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'seri
 const DAY_CHOICES = [30, 60, 90, 180, 365];
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
-// 시작 화면 "글자가 떨어지는" 아트 (Figma 00 Start) — 위 군집→가는 줄기→아래로 퍼짐.
-// 결정론적 시드로 한 번만 생성(렌더마다 동일).
-interface Glyph { ch: string; x: number; y: number; size: number; rot: number; op: number; red: boolean }
-
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// 깔때기 폭: 위가 넓고 아래로 갈수록 계속 좁아짐 (모래시계 아님). (t: 0=위, 1=아래)
-function funnelHalf(t: number): number {
-  const topHalf = 0.42;
-  const bottomHalf = 0.03;
-  return bottomHalf + (topHalf - bottomHalf) * Math.pow(1 - t, 1.4);
-}
-
-function buildGlyphs(): Glyph[] {
-  const rnd = mulberry32(20260621);
-  const pool = 'abcdefghilmnoprstuvwyABEHILORST';
-  const out: Glyph[] = [];
-  const N = 300;
-  for (let i = 0; i < N; i++) {
-    const t = Math.pow(rnd(), 1.7); // 위(t→0)에 더 밀집
-    const half = funnelHalf(t);
-    let spread = (rnd() * 2 - 1) * half;
-    // 몇 개(≈6개)는 깔때기 밖으로 또렷이 벗어나게 — 의도된 아트 느낌
-    if (rnd() < 0.02) {
-      const side = rnd() < 0.5 ? -1 : 1;
-      spread = side * (half + 0.06 + rnd() * 0.08);
-    }
-    const x = 50 + spread * 100 + (rnd() * 2 - 1) * 4.5; // 손으로 흩뿌린 듯한 흔들림
-    const op = Math.max(0.1, 0.9 - t * 0.68 + (rnd() * 0.12 - 0.06)); // 아래로 갈수록 연하게
-    out.push({
-      ch: pool[Math.floor(rnd() * pool.length)]!,
-      x,
-      y: t * 100,
-      size: 5 + rnd() * 6,
-      rot: (rnd() * 2 - 1) * 55,
-      op,
-      red: rnd() < 0.08,
-    });
-  }
-  return out;
-}
-
-const FALLING_GLYPHS = buildGlyphs();
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
@@ -106,6 +66,10 @@ export default function Onboarding() {
   const [reminderDays, setReminderDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
   const [reminderTime, setReminderTime] = useState('21:00');
   const [showTimePicker, setShowTimePicker] = useState(false);
+  /** 시작 화면: 글자가 다 내려앉았는가 — 버튼은 그때 나타난다 */
+  const [artDone, setArtDone] = useState(false);
+  const startFade = useRef(new Animated.Value(0)).current;
+  const userId = useReadingStore((s) => s.userId);
 
   const goalDraft = { kind: goalKind, preset: goalPreset, books: goalBooks, days: goalDays, startedOn: todayISO() };
   const goalTotal = goalChapterTotal(goalDraft, BIBLE_BOOKS);
@@ -116,6 +80,28 @@ export default function Onboarding() {
     [goalKind, goalPreset, goalBooks], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const goalIncomplete = goalKind === 'books' && goalBooks.length === 0;
+
+  useEffect(() => {
+    if (!artDone) return;
+    const run = Animated.timing(startFade, { toValue: 1, duration: 420, useNativeDriver: true });
+    run.start();
+    return () => run.stop();
+  }, [artDone, startFade]);
+
+  // 계정을 만들거나 로그인한 사용자는 계정 화면이 닫히는 대로 다음 단계로 넘어간다.
+  // 역본·목표·알림은 기기에만 있는 설정이라, 계정이 생겼어도 한 번은 골라야 한다.
+  useEffect(() => {
+    if (step === 0 && userId !== GUEST) setStep(1);
+  }, [step, userId]);
+
+  /** 무료 시작 — 계정을 먼저 만든다(전화번호). 키가 없는 빌드에서는 게스트로 진행한다 */
+  const startFree = (): void => {
+    if (!isSupabaseConfigured) {
+      setStep(1);
+      return;
+    }
+    router.push({ pathname: '/auth', params: { intent: 'start' } });
+  };
 
   const finish = async () => {
     try {
@@ -160,34 +146,22 @@ export default function Onboarding() {
           <Text style={styles.brand}>THE BIBLE READING TRACKER</Text>
           <Text style={styles.verse}>In the beginning</Text>
         </View>
-        <View style={styles.artBox}>
-          {FALLING_GLYPHS.map((g, i) => (
-            <Text
-              key={i}
-              style={{
-                position: 'absolute',
-                left: `${g.x}%`,
-                top: `${g.y}%`,
-                fontSize: g.size,
-                opacity: g.op,
-                color: g.red ? '#B91C1C' : '#1A1A1A',
-                fontFamily: SERIF,
-                fontStyle: 'italic',
-                transform: [{ rotate: `${g.rot}deg` }],
-              }}
-            >
-              {g.ch}
-            </Text>
-          ))}
-        </View>
-        <View style={styles.footer}>
-          <Pressable style={styles.primary} onPress={() => setStep(1)}>
-            <Text style={styles.primaryText}>시작하기</Text>
+        <FallingGlyphs style={styles.artBox} onSettled={() => setArtDone(true)} />
+        {/*
+          버튼은 글자가 다 내려앉은 뒤에 번져 나온다. 자리를 비워 두지 않고 투명도만 바꾸는
+          이유: 나중에 끼워 넣으면 아트 높이가 그만큼 줄어들어 화면이 한 번 덜컥인다.
+        */}
+        <Animated.View
+          style={[styles.footer, { opacity: startFade }]}
+          pointerEvents={artDone ? 'auto' : 'none'}
+        >
+          <Pressable style={styles.primary} onPress={startFree} accessibilityRole="button">
+            <Text style={styles.primaryText}>무료로 시작</Text>
           </Pressable>
-          <Pressable onPress={finish}>
-            <Text style={styles.ghost}>이미 계정이 있어요</Text>
+          <Pressable onPress={() => router.push('/auth')} accessibilityRole="button">
+            <Text style={styles.ghost}>이미 계정이 있어요 · 로그인</Text>
           </Pressable>
-        </View>
+        </Animated.View>
       </SafeAreaView>
     );
   }
