@@ -1,6 +1,6 @@
 ---
 template: design
-version: 1.10
+version: 1.11
 feature: bible-reading-tracker
 date: 2026-06-20
 author: jhkim8
@@ -530,8 +530,36 @@ iOS가 위젯 갱신 예산을 깎아 정작 필요할 때 멈춘다. 프리미�
 | 미결 | 내용 |
 |------|------|
 | 번들 식별자 | `app.json`에 `ios.bundleIdentifier`·`android.package`가 없다. 위젯 익스텐션의 번들 ID(`<앱 ID>.ExpoWidgetsTarget`)와 App Group(`group.<앱 ID>`)이 이 값에서 나오므로 빌드 전에 정해야 한다 |
-| 동기화 | 메모·하이라이트는 아직 로컬에만 있다(`reading_log`만 동기화되는 기존 범위와 같다, G-1) |
+| 동기화 | §3.8a에서 붙였다. 서버 표를 만들려면 `supabase/migrations/0003_notes.sql`을 적용해야 한다 |
 | 검증 | 위젯 실동작은 EAS 개발 빌드에서만 확인할 수 있어 아직 보지 못했다 |
+
+### 3.8a 메모·하이라이트 서버 동기화 (Plan FR-22, 분석서 G-1)
+
+메모를 기기에만 두면 **폰을 바꾼 사용자는 자기가 쓴 글을 잃는다.** 읽음 기록은 다시 체크할 수 있지만
+메모는 그 사람이 쓴 문장이라 되살릴 길이 없다. 그래서 `reading_log` 하나뿐이던 동기화 경로를
+`chapter_note`·`verse_highlight`까지 넓혔다(`supabase/migrations/0003_notes.sql`).
+
+**규칙은 읽음 기록과 같다** — push(로컬 우선) → pull(LWW + dirty 보호). 세 벌로 복사하지 않고
+`Syncable` 한 틀에 한 번만 적었다(`src/services/syncService.ts`). 규칙이 한쪽에서만 바뀌면
+기기끼리 조용히 어긋나는데, 그 어긋남은 사용자가 글을 잃은 뒤에야 드러난다.
+
+**엔티티마다 동기화 커서가 따로다.** 메모 쪽이 터져도(서버에 표가 아직 없는 설치 등) 읽음 기록은
+이미 올라간 자리에 남고, 다음 동기화가 남은 것만 이어 간다. 메모·하이라이트의 커서 키에는 역본이 없다 —
+이 둘은 역본을 가리지 않으므로 역본이 늘어도 지나간 행을 다시 받을 이유가 없다(`reading_log`는 그 반대, §2.3).
+
+| 규칙 | 내용 |
+|------|------|
+| 동률 타이브레이커 | `updated_at`이 같으면 **내용이 있는 쪽**이 이긴다. 읽음 기록의 "`read=true` 우선"과 같은 성격이다 — 사람이 쓴 글을 잃는 쪽이 지운 상태를 한 번 늦게 받는 쪽보다 아프다 |
+| 지움 전파 | soft-delete(`deleted`)를 올린다. 지운 사실이 안 가면 다른 기기가 다음 pull에서 그 메모를 되살린다. 올리는 본문은 빈 문자열이다(§3.8) |
+| 서버 값 재검증 | pull한 본문을 로컬 규칙으로 다시 다듬는다(`normalizeNoteBody`) — 빈 글은 "지움", 상한을 넘는 글은 자른다. 서버를 믿고 그대로 넣으면 길이 상한이 로컬에만 있는 셈이 된다 |
+| 하이라이트 색 | 팔레트로 좁히지 **않고** TEXT로 보관한다. 색을 더한 다음 판이 올린 행을 지금 판이 버리면 그 기기의 하이라이트가 사라진다. 팔레트 밖 색은 화면에 넣기 전에 걸러진다(`getChapterHighlights`) |
+| 게스트 이관 | `reassignUser`가 `chapter_note`·`verse_highlight`도 옮긴다. 빠뜨리면 게스트가 쓴 메모가 로그인 직후 사라져 보인다(행은 남지만 `'local'` 소유라 꺼낼 길이 없다) |
+| 행 id 재생성 | 이관할 때 `id`도 새 소유자 기준으로 다시 만든다. id에 소유자가 들어 있어(`naturalKey`·`chapterNoteKey`) 그냥 두면, 로그아웃한 뒤 같은 장을 다시 건드릴 때 새 id가 이관된 행과 부딪혀 INSERT가 PRIMARY KEY 위반으로 **터진다** — 업서트의 `ON CONFLICT`는 자연 키를 보므로 이 충돌을 받아 주지 않는다 |
+
+**로그인은 아직 필수가 아니다.** 메모는 게스트도 쓸 수 있고, 로그인하면 그 글이 서버로 올라간다.
+로컬 전용 기능을 계정 뒤에 숨기면 App Store 5.1.1(v)(계정 기반 기능이 아니면 로그인 없이 쓰게 할 것)에
+걸리므로, 백업이 실제로 되는 지금 시점에야 "로그인하면 백업된다"는 안내가 정직해진다. 게이트를 세울지는
+별 문제다(미결).
 
 ---
 
@@ -545,6 +573,8 @@ iOS가 위젯 갱신 예산을 깎아 정작 필요할 때 멈춘다. 프리미�
 |------------|---------------|------|
 | 읽음 체크/해제 | `from('reading_log').upsert({...}, {onConflict:'user_id,version,cycle,book_order,chapter'})` | 멱등. 역본·회차 포함(§3.4a) |
 | 증분 pull | `from('reading_log').select().gt('updated_at', lastSynced)` | 동기화 |
+| 메모 저장 | `from('brt_chapter_note').upsert({...}, {onConflict:'user_id,book_order,chapter'})` | 역본·회차 없음(§3.8a) |
+| 하이라이트 저장 | `from('brt_verse_highlight').upsert({...}, {onConflict:'user_id,book_order,chapter,verse'})` | 색은 TEXT(§3.8a) |
 | 프로필 | `from('profile').upsert()` / `.select().single()` | 온보딩 |
 | streak/achievement | `upsert` | last-write-wins |
 | 실시간 | `channel('reading_log').on('postgres_changes', ...)` | 멀티 기기 |
@@ -584,7 +614,7 @@ $$;
 | 이메일 가입/로그인 | `supabase.auth.signUp` / `signInWithPassword` |
 | 소셜 (Apple/Google) | `supabase.auth.signInWithIdToken` (Expo AuthSession) |
 | 세션 영속 | `expo-secure-store` 어댑터 (토큰 안전 저장) |
-| 게스트→로그인 병합 | 로컬 `reading_log`를 로그인 후 user_id로 재라벨 후 push |
+| 게스트→로그인 병합 | 로컬 `reading_log`·`verse_log`·`reading_cycle`·`chapter_note`·`verse_highlight`를 로그인 후 user_id로 재라벨(id 재생성 포함) 후 push — §3.8a |
 
 ---
 
@@ -834,6 +864,7 @@ bible-reading-tracker/
 | FR-04a 읽기 순서 | §3.6a order 도메인, `src/domain/readingOrder.ts`, `components/ReadingOrderPicker.tsx` + `BookOrderList.tsx` (목표 화면·온보딩 공용) |
 | FR-05 오늘 분량 | domain/recommend + 목표의 `chaptersPerDay` |
 | FR-42 절/장 체크 단위·드래그 | §5.2 체크 단위 전환·드래그·시스템 제스처 충돌(`fitCols`·`dotsInRange`·범위 선택 모드), `src/domain/dotGrid.ts`, `setChapterUnitRead` |
+| FR-22 메모·하이라이트 | §3.8 도메인 규칙, §3.8a 동기화, `src/domain/note.ts`, `src/db/noteRepo.ts` + `noteSyncRepo.ts`, `src/services/syncService.ts`, `supabase/migrations/0003_notes.sql` |
 | FR-06 streak | §3.3 streak, domain/streak |
 | FR-07 통계 | §4.2 RPC, Stats 화면 |
 | FR-08 배지 | §3.3 achievement, BadgeShelf |
@@ -859,6 +890,7 @@ bible-reading-tracker/
 | 0.4 | 2026-06-20 | Plan v2.0 커뮤니티 전환 범위노트 + 재검토 DM-6 반영 — progress_summary RPC를 current_cycle 기준으로 수정(2독+ 진행률 100% 초과 버그 방지), 진행률은 현재 회차 기준·전체 누적과 분리 명시. 커뮤니티 상세 설계는 *-community.design.md로 분리 | jhkim8 |
 | 0.5 | 2026-06-20 | 데이터 정정 — `verse-counts.json` 시편 `name_en` 단수 "Psalm" → "Psalms"(정식 명칭)로 수정. 두 데이터셋 키가 정확 일치하게 되어 §3.2.1 정규화(Psalm→Psalms) 제거, 어댑터는 정확 일치만 허용 | jhkim8 |
 | 0.6 | 2026-06-21 | PDCA Check(Gap 분석, Match 96%) 반영 — §2.3 타이브레이커 명확화(불리언 read는 read=true 우선으로 결정론적 수렴, id 사전순은 비불리언 전용, D-1), sync_queue는 멱등 엔티티 미사용·비멱등 작업용 예약(D-2). 분석 리포트 docs/03-analysis/bible-reading-tracker.analysis.md | jhkim8 |
+| 1.11 | 2026-12-08 | **§3.8a 신설 — 메모·하이라이트 서버 동기화(G-1 해소)**. 세 엔티티가 한 틀(`Syncable`)로 돌고 커서는 엔티티마다 따로, 동률이면 내용이 있는 쪽 우선, soft-delete 전파, pull한 본문 재검증, 하이라이트 색은 TEXT로 보관(팔레트는 화면 앞에서만), `reassignUser`가 메모 2표를 옮기고 행 id를 재생성(로그아웃 후 재기록 시 PRIMARY KEY 위반 버그 수정). 로그인 게이트는 미결(5.1.1(v)) | jhkim8 |
 | 1.10 | 2026-12-08 | **§3.8 신설 — 메모·하이라이트·연말 리포트·위젯 도메인 규칙(FR-22·FR-25)**. 메모·하이라이트를 역본·회차와 무관하게 둔 근거, 지운 메모의 본문 비우기, 로컬 스키마 v3(새 표만), 연말 리포트의 날짜 왕복 검증과 역본 합산, 위젯 격리 런타임 제약(숫자는 도메인·글자는 앱) ·홈 화면과 같은 숫자·reload 아끼기·만료 시 비우기, 네이티브 모듈 늦은 로딩. 미결 3건(번들 식별자 미정, 메모 동기화 없음, 실기기 미검증) | jhkim8 |
 | 1.9 | 2026-12-08 | **수익화 리뷰 반영(§3.7)** — 빈 스토어 응답 3일 유예(환불과 일시 로그아웃을 구분할 수 없으므로 캐시 유지), 구매 결과·재조회 병합(안드로이드 승인 직후 조회 공백), 안드로이드 유효 기간 7일→**30일**, 만료를 적을 수 없는 구독은 보고하지 않음, `subscriptionExpiry` 도메인 분리, SDK가 버리는 광고 설정 키 제거, **ATT 요청 철회**(`expo-tracking-transparency` 제거), 운영 빌드에 광고 단위 ID 없으면 광고 미노출, Apple 3.1.2 구매 지점 고지 | jhkim8 |
 | 1.8 | 2026-12-08 | **수익화 설계 신설(§3.7)** — 광고·결제를 순수 도메인(`entitlement`·`adPolicy`) + 포트(`BillingApi`·`KeyValueStore`) + 어댑터(`lib/billing`·`lib/ads`)로 분리. 권한 판정 규칙(평생 우선, 만료 불명 구독은 무효, 모르는 상품 무시, 시계 불명 시 만료 판정 건너뛰기), 오프라인 우선 캐시와 안드로이드 7일 유예, 전면광고 상한·쿨다운의 확인·기록 원자성, 절 단위·맞춤 계획의 유료 전환(저장값을 덮지 않고 판정만 덮음), FR-48 광고 안전 설정을 기록. 레이어 배치 표에 수익화 3행 추가 | jhkim8 |
