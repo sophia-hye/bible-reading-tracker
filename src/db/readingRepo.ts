@@ -364,13 +364,47 @@ export function clearVerseCache(driver: SqliteDriver): void {
 // ---- 게스트 → 계정 데이터 이관 ----
 
 /**
+ * 이관할 표와, 그 표의 id를 새 소유자 기준으로 다시 만드는 SQL 식.
+ *
+ * **표를 빠뜨리면 그 표의 데이터는 로그인 직후 사라져 보인다** — 행은 남지만 'local'
+ * 소유라 새 계정으로는 꺼낼 길이 없다. 메모·하이라이트가 그래서 여기 들어 있다.
+ *
+ * id를 다시 만드는 이유: id에 소유자가 들어 있어(naturalKey·chapterNoteKey 등) 소유자만
+ * 바꾸면 id에 옛 소유자가 남는다. 그 자체는 조용하지만, 게스트가 로그인했다가 로그아웃한 뒤
+ * 같은 장을 다시 건드리면 새로 만든 id('local:...')가 이관된 행의 id와 부딪혀 INSERT가
+ * PRIMARY KEY 위반으로 터진다 — 업서트의 ON CONFLICT 절은 자연 키를 보므로 이 충돌을
+ * 받아 주지 않는다.
+ *
+ * 식은 각 표의 키 함수와 글자 그대로 같은 값을 내야 한다. reassign.test.ts가 그걸 붙들고 있다.
+ */
+const REASSIGN_TABLES: ReadonlyArray<{ table: string; idExpr: string | null }> = [
+  {
+    table: 'reading_log',
+    idExpr: `? || ':' || version || ':' || cycle || ':' || book_order || ':' || chapter`,
+  },
+  {
+    table: 'verse_log',
+    idExpr: `? || ':' || version || ':' || cycle || ':' || book_order || ':' || chapter || ':' || verse`,
+  },
+  // id 열이 없다 (PRIMARY KEY = user_id, version)
+  { table: 'reading_cycle', idExpr: null },
+  { table: 'chapter_note', idExpr: `? || ':' || book_order || ':' || chapter` },
+  {
+    table: 'verse_highlight',
+    idExpr: `? || ':' || book_order || ':' || chapter || ':' || verse`,
+  },
+];
+
+/**
  * fromUser(예: 'local')의 기록을 toUser(로그인 uid)로 이관.
  * 충돌(이미 toUser에 같은 키 존재) 시 toUser 것을 유지(UPDATE OR IGNORE), 남은 fromUser 행은 삭제.
  * 이관된 행은 dirty=1로 표시되어 다음 동기화에 업로드된다.
  */
 export function reassignUser(driver: SqliteDriver, fromUser: string, toUser: string): void {
-  for (const table of ['reading_log', 'verse_log', 'reading_cycle']) {
-    driver.run(`UPDATE OR IGNORE ${table} SET user_id = ?, dirty = 1 WHERE user_id = ?`, [toUser, fromUser]);
+  for (const { table, idExpr } of REASSIGN_TABLES) {
+    const assign = idExpr === null ? 'user_id = ?' : `user_id = ?, id = ${idExpr}`;
+    const params = idExpr === null ? [toUser, fromUser] : [toUser, toUser, fromUser];
+    driver.run(`UPDATE OR IGNORE ${table} SET ${assign}, dirty = 1 WHERE user_id = ?`, params);
     driver.run(`DELETE FROM ${table} WHERE user_id = ?`, [fromUser]);
   }
 }
