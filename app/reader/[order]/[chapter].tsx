@@ -3,13 +3,23 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ChapterNoteSheet } from '../../../components/ChapterNoteSheet';
+import { HIGHLIGHT_FILL, HighlightPicker } from '../../../components/HighlightPicker';
 import { attributionFor, loadChapterText, TRANSLATIONS } from '../../../lib/bibleText';
 import { getDriver } from '../../../lib/db/database';
 import { bookName, useLocale, useT } from '../../../lib/i18n';
+import { usePremiumStore } from '../../../lib/store/premiumStore';
 import { useReadingStore } from '../../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../../src/data/bibleData';
+import {
+  getChapterHighlights,
+  getChapterNote,
+  setChapterNote,
+  setVerseHighlight,
+} from '../../../src/db/noteRepo';
 import { countVerseReads, getReadVerses, setVerseRead } from '../../../src/db/readingRepo';
 import { isChapterComplete } from '../../../src/domain/chapterCompletion';
+import type { HighlightColor } from '../../../src/domain/note';
 import type { VerseLine } from '../../../src/types/bundledBible';
 
 const FONT_SIZES = [16, 18, 21];
@@ -29,6 +39,15 @@ export default function ReaderScreen() {
   const [readVerses, setReadVerses] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [fontIdx, setFontIdx] = useState(1);
+
+  // 메모·하이라이트는 프리미엄이다(FR-22·49). 판정이 끝나기 전에는 잠금으로 보내지 않는다.
+  const premiumReady = usePremiumStore((s) => s.ready);
+  const canNotes = usePremiumStore((s) => s.can('notes'));
+  const [note, setNote] = useState<string | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [highlights, setHighlights] = useState<Record<number, HighlightColor>>({});
+  // 색을 고르는 중인 절
+  const [coloring, setColoring] = useState<number | null>(null);
 
   // 책/장 선택 모달
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -53,6 +72,13 @@ export default function ReaderScreen() {
   useEffect(() => {
     setReadVerses(new Set(getReadVerses(getDriver(), { userId, version, cycle, bookOrder, chapter })));
   }, [userId, version, cycle, bookOrder, chapter]);
+
+  // 메모·하이라이트는 역본·회차를 가리지 않는다(src/domain/note.ts) — 좌표는 장까지다
+  useEffect(() => {
+    const ref = { userId, bookOrder, chapter };
+    setNote(getChapterNote(getDriver(), ref));
+    setHighlights(getChapterHighlights(getDriver(), ref));
+  }, [userId, bookOrder, chapter]);
 
   if (!book || !valid) {
     return (
@@ -84,6 +110,40 @@ export default function ReaderScreen() {
     if (allRead !== isRead(bookOrder, chapter)) toggle(bookOrder, chapter);
   };
 
+  const openNote = () => {
+    if (!premiumReady) return;
+    if (!canNotes) {
+      router.push({ pathname: '/premium', params: { reason: 'notes' } });
+      return;
+    }
+    setNoteOpen(true);
+  };
+
+  const saveNote = (body: string) => {
+    const ref = { userId, bookOrder, chapter };
+    setChapterNote(getDriver(), { ...ref, body, now: new Date().toISOString() });
+    // 저장소가 정규화(공백 정리·길이 자르기)한 결과를 그대로 다시 읽는다 —
+    // 화면이 들고 있는 초안과 DB가 어긋나면 다음에 열 때 글이 달라 보인다
+    setNote(getChapterNote(getDriver(), ref));
+    setNoteOpen(false);
+  };
+
+  const startColoring = (verse: number) => {
+    if (!premiumReady) return;
+    if (!canNotes) {
+      router.push({ pathname: '/premium', params: { reason: 'notes' } });
+      return;
+    }
+    setColoring(verse);
+  };
+
+  const pickColor = (verse: number, color: HighlightColor | null) => {
+    const ref = { userId, bookOrder, chapter };
+    setVerseHighlight(getDriver(), { ...ref, verse, color, now: new Date().toISOString() });
+    setHighlights(getChapterHighlights(getDriver(), ref));
+    setColoring(null);
+  };
+
   const openPicker = () => {
     setPickerBook(bookOrder);
     setPickerOpen(true);
@@ -108,9 +168,19 @@ export default function ReaderScreen() {
           </Text>
           <Ionicons name="chevron-down" size={16} color="#8A8780" />
         </Pressable>
-        <Pressable onPress={() => setFontIdx((i) => (i + 1) % FONT_SIZES.length)} hitSlop={10}>
-          <Text style={styles.aa}>Aa</Text>
-        </Pressable>
+        <View style={styles.headActions}>
+          {/* 메모가 있으면 채운 아이콘 — 적어 둔 장을 다시 찾을 수 있게 */}
+          <Pressable onPress={openNote} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('reader.note')}>
+            <Ionicons
+              name={note === null ? 'document-text-outline' : 'document-text'}
+              size={22}
+              color={note === null ? '#8A8780' : '#B91C1C'}
+            />
+          </Pressable>
+          <Pressable onPress={() => setFontIdx((i) => (i + 1) % FONT_SIZES.length)} hitSlop={10}>
+            <Text style={styles.aa}>Aa</Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.subRow}>
@@ -136,12 +206,30 @@ export default function ReaderScreen() {
         ) : (
           verses.map((v) => {
             const read = readVerses.has(v.verse);
+            const color = highlights[v.verse];
             return (
               <View key={v.verse} style={styles.verseRow}>
                 <Pressable onPress={() => toggleVerse(v.verse)} hitSlop={6} style={[styles.circle, read ? styles.circleOn : styles.circleOff]}>
                   <Text style={[styles.circleNum, read && styles.circleNumOn]}>{v.verse}</Text>
                 </Pressable>
-                <Text style={[styles.verseText, { fontSize, lineHeight: fontSize * 1.55 }]}>{v.text}</Text>
+                {/* 길게 눌러 색을 고른다 — 짧게 누르는 손짓은 본문 스크롤과 겹치지 않아야 한다 */}
+                <Pressable
+                  style={styles.verseTextBox}
+                  onLongPress={() => startColoring(v.verse)}
+                  delayLongPress={300}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('reader.highlightA11y', { verse: v.verse })}
+                >
+                  <Text
+                    style={[
+                      styles.verseText,
+                      { fontSize, lineHeight: fontSize * 1.55 },
+                      color !== undefined && { backgroundColor: HIGHLIGHT_FILL[color] },
+                    ]}
+                  >
+                    {v.text}
+                  </Text>
+                </Pressable>
               </View>
             );
           })
@@ -160,6 +248,21 @@ export default function ReaderScreen() {
           <Text style={[styles.navText, chapter >= book.chapterCount && styles.navDisabled]}>{ch(chapter + 1)} ›</Text>
         </Pressable>
       </View>
+
+      <ChapterNoteSheet
+        visible={noteOpen}
+        title={`${bookName(book, locale)} ${ch(chapter)}`}
+        note={note}
+        onSave={saveNote}
+        onClose={() => setNoteOpen(false)}
+      />
+
+      <HighlightPicker
+        verse={coloring}
+        current={coloring === null ? null : highlights[coloring] ?? null}
+        onPick={pickColor}
+        onClose={() => setColoring(null)}
+      />
 
       <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
         <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -208,6 +311,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4 },
   titleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   title: { fontSize: 18, fontWeight: '700', color: '#111' },
+  headActions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   aa: { fontSize: 17, fontWeight: '700', color: '#8A8780' },
   subRow: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#ECEAE4' },
   subtitle: { fontSize: 12, color: '#A8A59E' },
@@ -221,7 +325,8 @@ const styles = StyleSheet.create({
   circleOff: { borderWidth: 1.5, borderColor: '#CBC9C4' },
   circleNum: { fontSize: 12, fontWeight: '700', color: '#A8A59E' },
   circleNumOn: { color: '#FFF' },
-  verseText: { flex: 1, color: '#222' },
+  verseTextBox: { flex: 1 },
+  verseText: { color: '#222' },
   error: { marginTop: 40, textAlign: 'center', color: '#8A8780', fontSize: 14, lineHeight: 21 },
   attribution: { marginTop: 10, fontSize: 11, color: '#B3B0A9', textAlign: 'center' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingVertical: 14, borderTopWidth: 1, borderTopColor: '#ECEAE4' },

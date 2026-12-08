@@ -1,6 +1,6 @@
 // 스키마 마이그레이션 — 역본 차원을 들여올 때 기존 기록이 사라지지 않아야 한다.
 
-import { claimLegacyVersion, initSchema, schemaVersion } from './schema';
+import { SCHEMA_VERSION, claimLegacyVersion, initSchema, schemaVersion } from './schema';
 import { createNodeSqliteDriver } from './testing/nodeSqliteDriver';
 import {
   countReadInCycle,
@@ -83,13 +83,13 @@ afterEach(() => driver.close());
 describe('새 설치', () => {
   it('최신 스키마 버전으로 시작한다', () => {
     initSchema(driver);
-    expect(schemaVersion(driver)).toBe(2);
+    expect(schemaVersion(driver)).toBe(SCHEMA_VERSION);
   });
 
   it('두 번 호출해도 안전하다 (멱등)', () => {
     initSchema(driver);
     initSchema(driver);
-    expect(schemaVersion(driver)).toBe(2);
+    expect(schemaVersion(driver)).toBe(SCHEMA_VERSION);
   });
 });
 
@@ -98,7 +98,7 @@ describe('구형 DB 마이그레이션', () => {
     legacyDb();
     initSchema(driver);
 
-    expect(schemaVersion(driver)).toBe(2);
+    expect(schemaVersion(driver)).toBe(SCHEMA_VERSION);
     const logs = driver.all<{ version: string; dirty: number }>('SELECT version, dirty FROM reading_log');
     expect(logs).toHaveLength(1);
     expect(logs[0]!.version).toBe('');
@@ -210,7 +210,7 @@ describe('이전 중간에 앱이 죽었을 때', () => {
 
     initSchema(driver);
 
-    expect(schemaVersion(driver)).toBe(2);
+    expect(schemaVersion(driver)).toBe(SCHEMA_VERSION);
     expect(driver.all('SELECT * FROM reading_log')).toHaveLength(1);
     expect(driver.all("SELECT name FROM sqlite_master WHERE name = 'reading_log_v1'")).toHaveLength(0);
     expect(claimLegacyVersion(driver, 'KRV')).toBe(3);

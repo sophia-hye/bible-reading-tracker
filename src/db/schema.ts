@@ -7,7 +7,7 @@ import { BibleVersion } from '../types/bible';
 import { SqliteDriver, withTransaction } from './driver';
 
 /** 올릴 때마다 migrate()에 그 단계를 더한다. PRAGMA user_version에 적힌다. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** 역본을 모르는 기록(1.0.x 이전 설치본)에 붙는 표시 — claimLegacyVersion이 걷어낸다 */
 export const UNKNOWN_VERSION = '';
@@ -85,6 +85,41 @@ CREATE TABLE IF NOT EXISTS sync_meta (
   entity TEXT PRIMARY KEY,
   last_synced_at TEXT
 );
+
+-- 메모와 하이라이트는 역본·회차를 키에 넣지 않는다 (도메인 근거: src/domain/note.ts).
+-- 그 장을 두고 적은 생각과 그 구절에 그은 줄은 역본을 바꾸거나 2독을 시작해도 그대로다.
+-- deleted: 읽음 기록의 read=0과 같은 soft-delete — 지운 사실도 동기화되어야 한다.
+-- dirty: 아직 동기화 경로가 reading_log 하나뿐이므로(분석서 G-1) 지금은 쓰이지 않지만,
+--        나중에 메모를 올릴 때 스키마를 또 바꾸지 않도록 미리 둔다.
+CREATE TABLE IF NOT EXISTS chapter_note (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  book_order INTEGER NOT NULL,
+  chapter INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (user_id, book_order, chapter)
+);
+
+CREATE TABLE IF NOT EXISTS verse_highlight (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  book_order INTEGER NOT NULL,
+  chapter INTEGER NOT NULL,
+  verse INTEGER NOT NULL,
+  color TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (user_id, book_order, chapter, verse)
+);
+
+CREATE INDEX IF NOT EXISTS idx_chapter_note_user
+  ON chapter_note (user_id, deleted, book_order, chapter);
+CREATE INDEX IF NOT EXISTS idx_verse_highlight_chapter
+  ON verse_highlight (user_id, book_order, chapter, deleted);
 
 -- 본문 캐시 (로컬 전용, 동기화 안 함). 번들 역본은 캐시를 쓰지 않고, 유료 역본(FR-50) 대비로 남겨 둔다.
 CREATE TABLE IF NOT EXISTS verse_cache (
@@ -174,7 +209,9 @@ function migrateToV2(driver: SqliteDriver): void {
 export function initSchema(driver: SqliteDriver): void {
   // 이전은 한 트랜잭션으로 — 중간에 실패하면 옛 모양 그대로 되돌아간다.
   // (단계별 이어가기도 그대로 둔다: 프로세스가 통째로 죽으면 트랜잭션조차 남지 않는다.)
-  if (schemaVersion(driver) < SCHEMA_VERSION) withTransaction(driver, () => migrateToV2(driver));
+  // v2: 역본을 자연 키에 넣는 이전(옮길 데이터가 있다).
+  // v3: 메모·하이라이트 표 추가 — 새 표뿐이라 CREATE TABLE IF NOT EXISTS로 끝난다.
+  if (schemaVersion(driver) < 2) withTransaction(driver, () => migrateToV2(driver));
   driver.exec(SCHEMA_SQL);
   driver.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }

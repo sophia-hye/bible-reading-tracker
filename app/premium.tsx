@@ -56,6 +56,7 @@ const PLAN_LABELS: Record<PremiumPlan, string> = {
 const REASON_KEYS: Record<string, string> = {
   verseUnit: 'premium.lockedVerseUnit',
   customGoal: 'premium.lockedCustomGoal',
+  notes: 'premium.lockedNotes',
 };
 
 export default function PremiumScreen() {

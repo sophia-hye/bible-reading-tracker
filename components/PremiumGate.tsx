@@ -5,11 +5,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useT } from '../lib/i18n';
 
 /** 어떤 프리미엄 기능 앞에서 막혔는가 — 오타를 타입으로 막는다 */
-export type GateReason = 'verseUnit' | 'customGoal';
+export type GateReason = 'verseUnit' | 'customGoal' | 'notes';
 
 const REASON_TEXT: Record<GateReason, string> = {
   verseUnit: 'premium.lockedVerseUnit',
   customGoal: 'premium.lockedCustomGoal',
+  notes: 'premium.lockedNotes',
 };
 
 interface Props {
