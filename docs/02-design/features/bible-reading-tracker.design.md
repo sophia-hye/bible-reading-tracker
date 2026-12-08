@@ -1,6 +1,6 @@
 ---
 template: design
-version: 1.5
+version: 1.9
 feature: bible-reading-tracker
 date: 2026-06-20
 author: jhkim8
@@ -214,6 +214,8 @@ create table profile (
 create table reading_log (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
+  version text not null default '',  -- 역본(KRV|WEB). 역본이 다르면 다른 읽음이다(§3.4a)
+                                     -- 기본값은 '미정' — 서버는 역본을 추측하지 않는다(§3.4a)
   cycle int not null default 1,   -- 회독 회차(1-based). 회독별 기록 보존
   book_order int not null,        -- 1..66 (정적 book 참조; 정적표는 클라 번들)
   chapter int not null,           -- 1-based
@@ -221,16 +223,18 @@ create table reading_log (
   read_at timestamptz,
   source text default 'manual',   -- manual|reader|import
   updated_at timestamptz default now(),
-  unique (user_id, cycle, book_order, chapter)   -- 회차 포함 멱등 보장
+  unique (user_id, version, cycle, book_order, chapter)  -- 역본·회차 포함 멱등 보장
 );
 
 -- 회독 진행 상태 (사용자별 현재/완독 회차)
 create table reading_cycle (
-  user_id uuid primary key references auth.users(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  version text not null default '',  -- 회차도 역본별이다. 기본값은 '미정'(§3.4a)
   current_cycle int not null default 1,
   completed_cycles int not null default 0,
   started_at timestamptz default now(),
-  updated_at timestamptz default now()
+  updated_at timestamptz default now(),
+  primary key (user_id, version)
 );
 
 -- 회독 미션 (목표 회차: 사다리 단계 또는 커스텀)
@@ -326,6 +330,7 @@ Postgres와 동일 컬럼 + 동기화 메타 컬럼 추가:
 CREATE TABLE reading_log (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
+  version TEXT NOT NULL DEFAULT 'KRV',  -- 역본 (KRV|WEB) — §3.4a
   cycle INTEGER NOT NULL DEFAULT 1,     -- 회독 회차
   book_order INTEGER NOT NULL,
   chapter INTEGER NOT NULL,
@@ -334,13 +339,15 @@ CREATE TABLE reading_log (
   source TEXT DEFAULT 'manual',
   updated_at TEXT NOT NULL,
   dirty INTEGER NOT NULL DEFAULT 1,     -- 1=미동기화
-  UNIQUE (user_id, cycle, book_order, chapter)
+  UNIQUE (user_id, version, cycle, book_order, chapter)
 );
 CREATE TABLE reading_cycle (
-  user_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  version TEXT NOT NULL DEFAULT 'KRV',
   current_cycle INTEGER NOT NULL DEFAULT 1,
   completed_cycles INTEGER NOT NULL DEFAULT 0,
-  updated_at TEXT NOT NULL, dirty INTEGER NOT NULL DEFAULT 1
+  updated_at TEXT NOT NULL, dirty INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (user_id, version)
 );
 CREATE TABLE sync_queue (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -350,6 +357,41 @@ CREATE TABLE sync_queue (
 CREATE TABLE sync_meta (entity TEXT PRIMARY KEY, last_synced_at TEXT);
 -- reading_mission / streak / achievement / user_plan 동일 패턴(+dirty)
 ```
+
+**스키마 버전**: `PRAGMA user_version`에 적는다(`SCHEMA_VERSION`, 현재 2). `initSchema`가 설치본의 버전을 보고 필요한 단계만 올린 뒤 `CREATE TABLE IF NOT EXISTS`로 빈 테이블을 채운다 — 새 설치와 업그레이드가 같은 한 경로를 지난다.
+
+---
+
+### 3.4a 역본별 읽음 기록 (Plan FR-01c)
+
+**개역한글로 읽은 장은 WEB에서는 아직 안 읽은 장이다.** 그래서 역본(`version`)이 읽음 기록의 한 차원이고 자연 키의 일부다: `reading_log`=(user, version, cycle, book, chapter), `verse_log`=(+verse), `reading_cycle`=(user, version).
+
+| 무엇 | 역본별인가 | 이유 |
+|------|-----------|------|
+| 장·절 읽음 체크, 점 채움 | 역본별 | 같은 장을 두 역본으로 읽으면 두 번 읽은 것이다 |
+| 진행률(전체·구약·신약·책별), 오늘 읽을 분량 추천, 목표 진도 | 역본별 | 지금 고른 역본의 기록만 본다 |
+| 회차(N독) 번호 | 역본별 | 개역한글을 완독해 2회차로 올라가도 WEB은 1회차에 머문다 |
+| 연속 기록(streak)·읽은 날짜 | 합산 | 무엇으로 읽었든 그날 성경을 읽은 것이다 |
+| 누적 완독 횟수(미션 사다리·배지의 N독) | 합산 | 개역한글 1독 + WEB 1독 = 2독. 역본을 바꿨다고 지난 N독이 사라지면 안 된다 |
+| 누적 깊이(점 농도) | 합산 | `mergeDepthMaps`가 역본별 깊이를 더한다 — 그 장을 지나간 횟수 |
+
+**타입**: `BibleVersion = 'KRV' | 'WEB'` (`src/types/bible.ts`). 번들 역본 타입(`BundledTranslation`)이 이 유니온을 그대로 쓴다. DB는 TEXT이므로 유료 역본(FR-50)이 붙을 때는 유니온만 넓히면 되고 스키마 변경이 없다. 유니온이라 `(userId, version)` 두 문자열 인자를 뒤바꿔 넘기면 컴파일이 막는다.
+
+**조회에 역본이 빠질 수 없게**: 장을 가리키는 좌표를 `ChapterRef`(user·version·cycle·book·chapter)·`CycleRef` 객체로 받는다. 인자를 하나 더 늘리는 방식이면 호출부에서 조용히 빠뜨릴 수 있고, 그 결과는 "두 역본의 기록이 섞인 진도"라 화면만 보고는 알아채기 어렵다.
+
+**1.0.x 마이그레이션(역본 없던 기록)**: SQLite는 UNIQUE 제약을 뒤에 바꿀 수 없으므로 세 테이블을 새로 만들어 옮겨 담는다(`migrateToV2`). 옮길 때 역본은 아직 알 수 없으므로 빈 문자열(미정)로 두고 `dirty`는 그대로 보존한다(이미 서버와 맞춘 행을 다시 올리지 않는다). 그다음 앱이 설정을 읽을 수 있는 시점(`readingStore.init`)에 `claimLegacyVersion(version)`이 그 기록을 **지금 선택된 역본** 것으로 확정한다 — 사용자가 그때 보고 있던 역본으로 읽은 것이므로, 업데이트 직후에도 화면의 진도가 그대로 보인다. 확정한 행은 자연 키(id)가 바뀌었으므로 `dirty=1`로 세워 서버에도 역본을 알린다.
+
+**서버 측(`0002` 마이그레이션)**: 서버도 옛 행의 역본을 모른다 — 어느 역본을 보고 있었는지는 기기의 설정에만 있다. 그래서 로컬과 **같은 미정 표시(빈 문자열)** 를 쓴다: 열을 nullable로 더하고 → 비어 있는 행을 `''`로 채우고 → 기본값·NOT NULL을 건다(여러 번 실행해도 결과가 같다). 서버가 임의로 `KRV`라고 적으면 WEB을 읽던 계정의 기록이 개역한글 진도로 둔갑하므로 절대 추측하지 않는다. `''` 행은 **클라이언트가 pull할 때 건너뛴다**(`fromRow`가 아는 역본이 아닌 행을 버린다) — 그 기록은 기기가 `claimLegacyVersion`으로 확정해 올려 보낸 제 역본 행으로 돌아온다. 같은 규칙이 미래 버전 앱이 올린 모르는 역본(FR-50 유료 역본)도 막아 준다: 그 역본을 아는 앱 버전이 제대로 내려받는다. 서버에 남는 `''` 행은 어떤 조회에도 걸리지 않는 흔적이며, 다른 기기가 아직 업그레이드하지 않았을 수 있으므로 지우지 않는다.
+
+**진행률 RPC**: `brt_progress_summary(p_user, p_version)`은 `brt_reading_cycle`을 **left join + `coalesce(current_cycle, 1)`** 으로 본다. 처음 펴 본 역본은 회차 행이 아직 없는데, inner join이면 그동안 읽은 장이 모두 0으로 보인다.
+
+**동기화**: dirty 행 push는 200행씩 나눠 보내고 묶음마다 완료 표시를 한다(`pushDirty`). 통독 한 회차가 1,189장이라 첫 로그인·오프라인 복귀 때 밀린 행을 통째로 한 요청에 담으면 타임아웃·용량 제한에 걸려 매번 같은 자리에서 실패하고, push가 끝나지 않으니 pull도 영원히 못 간다. 완료 표시는 **보낸 판(`updated_at`)이 그대로인 행만** 지운다(`markReadingLogsSynced`) — 요청을 기다리는 동안 사용자가 그 장을 다시 체크·해제하면 같은 자연 키에 더 새 판이 덮여 있는데, id만 보고 지우면 그 변경이 영원히 안 올라간다(로컬은 안읽음, 서버는 읽음으로 갈라진다).
+
+**pull 커서**: `sync_meta`의 키에 **아는 역본 목록을 넣는다**(`reading_log:KRV,WEB`). pull은 모르는 역본 행을 버리면서도 커서를 그 행 뒤로 밀어야 한다 — 안 그러면 그 행이 묶음 맨 끝에 있을 때 커서가 멈춰 같은 이력을 매번 다시 내려받는다. 그래서 어댑터가 `{rows, maxUpdatedAt}`을 돌려주고 `maxUpdatedAt`은 **버린 행까지 센** 값이다. 건너뛴 행을 잃지 않는 장치가 키다: 역본이 늘면 키가 바뀌어 커서 없는 상태가 되고 그 한 번은 처음부터 다시 받는다(머지가 멱등이라 안전하다).
+
+**합산 값이 끊기지 않게**: **배지는 "지금까지 지나간 모든 장"으로 센다** — `depth`의 키(역본·회차를 모두 가로지른 읽은 장)가 그 집합이다. 역본만 합치면 모자란다: 완독하면 그 역본이 다음 회차로 올라가 현재 회차가 비므로, 완독하는 **그 순간** 창세기 완독·구약 완독 배지가 통째로 사라지고 다음 회독에서 같은 배지 모달이 다시 뜬다(배지는 로컬에도 서버에도 저장하지 않고 매번 계산한다). 완독 축하(`justCompleted`)는 합산 완독 횟수끼리 비교한다: 역본별 수와 합계를 섞으면 두 역본을 읽는 사용자에게는 영원히 뜨지 않는다. 미션 사다리의 자동 목표도 합산 기준(`defaultMissionTarget(completed + 1)`)이라 홈·미션·통계 세 화면이 같은 값을 보인다 — 자동 추천은 진행 중인 회독의 **다음** 칸이고(2독 완료 → 5독), 선택지(`v > completed`)에는 진행 중인 3독도 남는다.
+
+**UI**: 트래커 화면 상단에 어느 역본의 진도인지 한 줄로 밝힌다(`tracker.versionNote`). 통계 화면의 진행률 기준 줄도 역본을 함께 적는다(`stats.basis`). 역본을 바꾸면 점이 통째로 달라지므로, 표시가 없으면 "진도가 사라졌다"로 읽힌다. 역본 전환은 본문 화면의 토글 한 곳에서만 하고(`settings.translation`), 스토어가 그 값을 보고 파생 상태를 다시 읽는다 — 본문과 점이 다른 역본을 가리키는 상태가 생기지 않게 화면에 지역 상태를 두지 않는다.
 
 ---
 
@@ -399,9 +441,60 @@ CREATE TABLE sync_meta (entity TEXT PRIMARY KEY, last_synced_at TEXT);
 
 **0.9.x 마이그레이션**: `settings.order`는 온보딩이 저장만 하고 아무도 읽지 않던 설정이었다(FR-04의 `planId`와 같은 처지). 값의 의미(`canonical`/`nt-first`/`genre`)는 그대로 쓰므로 변환이 필요 없고, 타입만 `string` → `ReadingOrder`로 좁혔다. 기본값은 `canonical`로, 기존 사용자의 추천 결과가 바뀌지 않는다.
 
-**UI**: 목표 설정 화면(`app/goal.tsx`)의 기간 아래와 온보딩 2단계가 `components/ReadingOrderPicker.tsx`를 공유한다. 목표 화면에서 순서만 바꿨을 때는 `setReadingOrder`로 따로 저장해 `goalStartedOn`을 건드리지 않는다 — 차례를 바꾼 것은 목표를 다시 세운 것이 아니므로 기한이 밀리지 않아야 한다.
+**UI**: 목표 설정 화면(`app/goal.tsx`)의 기간 아래와 온보딩 2단계가 `components/ReadingOrderPicker.tsx`를 공유한다. 목표와 순서는 `setGoal(goal, {order, customOrder})` 한 번의 쓰기로 함께 저장한다(둘로 나누면 목표만 저장된 채 "저장 실패"를 알리는 반쪽 상태가 생긴다). 범위·기간이 그대로면 `goalStartedOn`을 유지한다 — 차례만 바꾼 것은 목표를 다시 세운 것이 아니므로 기한이 밀리지 않아야 한다.
 
 **사용자 지정 편집**: `custom`을 고르면 선택기가 고른 범위의 권 목록(`components/BookOrderList.tsx`)을 펼친다. 목록은 홈과 같은 `readingSequence`로 세워 "보이는 차례"와 "읽는 차례"가 어긋나지 않게 한다. 드래그가 아니라 위·아래·맨 위 버튼으로 옮긴다(완독 목표에서 맨 아래 권을 한 칸씩 올리면 65번을 눌러야 한다) — 화면이 이미 세로로 스크롤되므로 세로 드래그를 겹치면 두 제스처가 서로를 빼앗는다(§5.2의 드래그 체크와 같은 이유로 가로 드래그만 격자에 맡겼다). "정경 순서로 되돌리기"는 지정을 비우는 것이고, 비면 정경 순서로 동작한다 — 그 상태에서는 "아직 옮긴 권이 없어 정경 순서와 같아요"를 띄워, 사용자 지정으로 보이는데 순서가 안 먹는 것처럼 느끼지 않게 한다. 고른 권이 0권이면(직접 고르기 직후) 목록을 아예 펼치지 않는다: 그때 `goalBooks`는 전체 66권으로 되돌리므로, 고르지도 않은 권을 배열하게 된다. 한 권을 옮길 때는 **66권 전체 차례**를 저장한다 — 범위를 좁힌 채 옮겨도 예전에 짜 둔 범위 밖 권의 자리가 사라지지 않아야 한다. 범위(FR-04/FR-24)를 나중에 바꿔도 목록이 따라온다: 빠진 권은 `orderBooks`가 뒤에 정경 순서로 붙이고, 범위 밖의 권은 무시한다.
+
+
+### 3.7 수익화 도메인 규칙 (Plan FR-47·48·49)
+
+광고와 결제를 **순수 도메인 + 포트/어댑터**로 갈라 둔다. 광고 SDK와 스토어 결제는 네이티브 모듈이라 Expo Go·jest에서 불러오는 것 자체가 실패하므로, 판정 규칙을 네이티브에 섞으면 테스트가 불가능해진다.
+
+| 모듈 | Layer | 역할 |
+|------|-------|------|
+| `src/domain/entitlement.ts` | Domain | 보유 상품 목록 → 지금의 권한(`Entitlement`). 상품 ID 정의 |
+| `src/domain/adPolicy.ts` | Domain | 허용·금지 위치, 하루 상한·쿨다운 판정, 광고 요청 전역 설정 |
+| `src/domain/subscriptionExpiry.ts` | Domain | 스토어가 만료일을 주지 않을 때 적어 둘 유효 기간(`expiryOf`) |
+| `src/services/billing.ts` | Application(포트) | `BillingApi` — connect/products/buy/restore |
+| `src/services/keyValue.ts` | Application(포트) | `KeyValueStore` — 작은 값 저장 |
+| `src/services/premiumService.ts` | Application | 캐시 우선 판정 + 스토어 재확인, 구매 |
+| `src/services/adService.ts` | Application | 빈도 확인과 기록을 한 번에(`claimInterstitial`) |
+| `lib/billing/storeBilling.ts` | Infrastructure | `react-native-iap` 어댑터 |
+| `lib/ads/ads.ts`·`adUnits.ts` | Infrastructure | AdMob 초기화·전면광고 노출, 광고 단위 ID |
+| `lib/store/premiumStore.ts` | Presentation(상태) | 화면들이 같은 판정을 보게 하는 Zustand 스토어 |
+
+**권한 판정 규칙** (`entitlementOf`)
+- 평생 상품(`premium.lifetime`)이 있으면 그것이 이긴다 — 만료가 없다.
+- 없으면 아직 만료되지 않은 구독 중 **가장 멀리 가는 것**. 만료 시각을 읽을 수 없는 구독은 살아 있다고 볼 근거가 없어 무효로 둔다.
+- 모르는 상품 ID는 무시한다 — 유료 역본 단품(`version.*`)이 섞여 들어와도 프리미엄이 되지 않는다(§9.1의 분리 원칙).
+- 시계를 읽을 수 없으면 만료 판정을 **건너뛴다**. 결제한 사용자를 기기 시계 문제로 잠그지 않는 쪽을 택한다.
+- 기기 안에서만 판정하므로 시계를 되돌리면 만료를 늦출 수 있다. 프리미엄은 원가가 0인 편의 기능이라 이 위험을 받아들이지만, **저작권 사용료를 정산해야 하는 유료 역본(FR-50·52)은 서버 측 영수증 검증이 필수**다.
+
+**오프라인 우선**: 앱 시작에 캐시(`brt_purchases`)로 즉시 판정하고(`cachedEntitlement`), 이어서 스토어에 다시 물어 환불·해지·갱신을 반영한다(`refreshEntitlement`). 스토어에 닿지 못하면 캐시를 그대로 쓴다 — 비행기 모드에서 통독을 체크하는 사용자가 프리미엄을 잃지 않아야 한다. 구글 플레이 클라이언트 API에는 구독 만료 시각이 없고 `isActive`만 있으므로, 안드로이드에서는 확인 시점부터 **30일**(월 구독 한 주기)을 유효 기간으로 적어 두고 네트워크에 닿을 때마다 늘린다(`expiryOf`·`ACTIVE_GRACE_MS`). 짧게 두면 몇 주 오프라인인 사용자가 잠기고, 길게 두면 해지 후에도 남는다 — 해지는 네트워크에 닿는 순간 반영되므로 긴 쪽을 택했다. 만료를 적을 근거가 아예 없으면(시계도 못 읽음) 그 구독은 **보유 목록에 넣지 않는다**: `expiresAt: null`로 넣으면 영구 구독이 되어 버린다.
+
+**빈 응답을 믿지 않는다**(3일 유예): 스토어가 "보유 상품 없음"을 성공으로 돌려주는 경우는 두 가지가 겹친다 — 정말 환불·해지된 것과, 스토어 계정이 일시적으로 로그아웃·오류 상태인 것. 구분할 방법이 없으므로 캐시가 비어 있지 않은데 빈 응답이 오면 캐시를 유지하고 그 시각만 적어 두며(`emptySince`), 빈 응답이 **3일** 이어진 뒤에 비로소 무료로 내린다. 그 사이에 구매가 다시 보이면 `emptySince`를 지운다.
+
+**구매 직후에는 방금 받은 구매를 1차 진실로 삼는다**: 안드로이드는 승인 직후 보유 목록 조회가 그 구매를 아직 비추지 않는 창이 있어, 재조회만 믿으면 결제한 사용자가 그대로 무료로 떨어진다. 그래서 구매 결과와 조회 결과를 상품 ID별로 **합치고**(만료가 더 먼 쪽이 이김), 재조회가 실패해도 구매는 남는다. 느린 조회가 뒤늦게 끝나 더 새로운 판정을 덮어쓰는 것은 스토어의 세대 카운터로 막는다(`premiumStore`).
+
+**광고 빈도**: 하루 상한 2회 + 쿨다운 30분. 쿨다운은 절대 시간이라 자정을 넘어도 이어진다 — 날이 바뀌었다고 5분 전에 본 광고를 또 띄우지 않는다. 확인과 기록을 `claimInterstitial` 하나로 묶은 이유는 화면 두 곳(완독·배지)에서 동시에 물었을 때 둘 다 띄워 상한을 넘기지 않게 하는 것이다. 횟수를 저장하지 못하면 **띄우지 않는다**(세지 못한 광고는 상한을 무력화하고, 과다 노출은 광고 송출 중지로 이어진다).
+
+**유료 전환된 기능** (Plan §9.1)
+| 기능 | 무료로 남는 것 | 막는 지점 |
+|------|---------------|-----------|
+| 절 단위 체크(FR-42) | 장 단위 체크·드래그·범위 선택 전부 | 트래커 단위 전환, 더보기 단위 전환, 절 그리드 화면 |
+| 맞춤 통독 계획(FR-24) | 성경 완독·추천 계획(preset)·읽기 순서 전부 | 목표 설정 화면의 "직접 고르기" |
+
+절 단위는 `settings.checkUnit`을 **덮어쓰지 않고** 판정만 덮는다(`byChapter = checkUnit === 'chapter' || !canVerseUnit`). 0.9.x의 기본값이 `verse`였으므로 기존 사용자 대부분이 해당되는데, 저장된 값을 바꿔 버리면 구독한 뒤에도 예전에 고른 단위가 돌아오지 않는다. 이미 체크해 둔 절 기록은 그대로 남는다.
+
+**광고 안전**(FR-48): 콘텐츠 등급 `G` + 연령 처리 태그 `child`(폐기된 TFCD/TFUA 두 플래그가 `ageRestrictedTreatment` 하나로 합쳐졌다). 금지 위치(`reader`/`qt`/`prayer`/`feed`)와 앱 로드·종료(`appOpen`/`appExit`)는 `AdPlacement` 타입에 **이름으로 올려 두고** `isAdAllowed`가 거부한다 — 나중에 화면이 늘어도 금지 위치에 광고를 두는 코드가 타입만으로는 통과하지 못하게 하는 장치다.
+
+`AD_REQUEST_CONFIG`에는 SDK가 실제로 전달하는 키만 둔다. `react-native-google-mobile-ads`의 `validateAdRequestConfiguration`은 `maxAdContentRating`·`ageRestrictedTreatment`·폐기된 두 플래그·`testDeviceIdentifiers` 외의 키를 **조용히 버리므로**, 적어 두면 지켜진다고 오해하게 된다(그래서 `publisherPrivacyPersonalizationState`를 뺐다). 개인화 광고를 끄는 일은 `child` 처리가 대신한다.
+
+**ATT(앱 추적 투명성) 요청을 하지 않는다.** 아동 대상 처리를 켜면 추적 식별자를 쓰지 않으므로 요청할 이유가 없고, 띄워 놓고 쓰지 않으면 심사에서 되레 문제가 된다. `expo-tracking-transparency`와 `userTrackingUsageDescription`을 모두 뺐다.
+
+**운영 빌드에 광고 단위 ID가 없으면 광고를 아예 띄우지 않는다**(`adUnitId`가 `null`). 구글 테스트 ID로 떨어뜨리면 수익은 0인데 정책 위반(테스트 광고 송출)만 남는다. 테스트 ID는 `__DEV__`에서만 쓰고, 페이월에 그 사실을 적는다.
+
+**구매 지점 고지**(Apple 3.1.2): 페이월에 기간·기간당 가격·자동 갱신과 해지 방법·구독 관리 링크·약관·개인정보처리방침 링크를 함께 둔다. 구매 복원 버튼은 3.1.1 요건이라 권한 상태와 무관하게 항상 보인다.
 
 ---
 
@@ -413,7 +506,7 @@ CREATE TABLE sync_meta (entity TEXT PRIMARY KEY, last_synced_at TEXT);
 
 | 유스케이스 | Supabase 호출 | 비고 |
 |------------|---------------|------|
-| 읽음 체크/해제 | `from('reading_log').upsert({...}, {onConflict:'user_id,book_order,chapter'})` | 멱등 |
+| 읽음 체크/해제 | `from('reading_log').upsert({...}, {onConflict:'user_id,version,cycle,book_order,chapter'})` | 멱등. 역본·회차 포함(§3.4a) |
 | 증분 pull | `from('reading_log').select().gt('updated_at', lastSynced)` | 동기화 |
 | 프로필 | `from('profile').upsert()` / `.select().single()` | 온보딩 |
 | streak/achievement | `upsert` | last-write-wins |
@@ -422,21 +515,28 @@ CREATE TABLE sync_meta (entity TEXT PRIMARY KEY, last_synced_at TEXT);
 ### 4.2 RPC (집계 — 선택, 통계 화면)
 
 ```sql
--- 현재 회차(current_cycle) 기준 전체/구약/신약 진행률 (DM-6: cycle 미필터 시 2독+ 사용자 100% 초과 버그)
-create function progress_summary(p_user uuid)
+-- 한 역본의 현재 회차(current_cycle) 기준 전체/구약/신약 진행률
+-- (DM-6: cycle 미필터 시 2독+ 사용자 100% 초과 버그 / §3.4a: 역본 미필터 시 두 역본이 섞여 같은 버그)
+-- 역본에 기본값을 두지 않는다: 빠뜨린 호출이 조용히 개역한글 숫자를 받으면 안 된다
+-- security invoker + auth.uid(): definer로 두면 인자로 받은 p_user가 누구든 그 진도를 돌려준다
+create function progress_summary(p_user uuid, p_version text)
 returns table(total int, read int, ot_read int, nt_read int)
-language sql security definer as $$
+language sql security invoker set search_path = public, pg_temp as $$
   select 1189,
     count(*) filter (where rl.read),
     count(*) filter (where rl.read and rl.book_order <= 39),
     count(*) filter (where rl.read and rl.book_order >= 40)
   from reading_log rl
-  join reading_cycle rc on rc.user_id = rl.user_id
-  where rl.user_id = p_user and rl.cycle = rc.current_cycle;
+  -- left join: 처음 펴 본 역본은 회차 행이 아직 없다 (inner join이면 전부 0으로 보인다)
+  left join reading_cycle rc on rc.user_id = rl.user_id and rc.version = rl.version
+  where rl.user_id = p_user and rl.user_id = auth.uid() and rl.version = p_version
+    -- 회차 행이 없으면 기록에서 직접 센다. 1로 고정하면 3회독 중인 사람이 100%를 받는다
+    and rl.cycle = coalesce(rc.current_cycle,
+      (select max(l.cycle) from reading_log l where l.user_id = p_user and l.version = p_version));
 $$;
 ```
 
-> **진행률 기준 (DM-6)**: 모든 진행률 계산은 **현재 회차(`current_cycle`)** 기준. 전체 누적(회독 깊이)은 별도 집계로 분리 — 현재 회차 진행률과 혼용 금지.
+> **진행률 기준 (DM-6 / §3.4a)**: 모든 진행률 계산은 **고른 역본의 현재 회차(`current_cycle`)** 기준. 전체 누적(회독 깊이)은 별도 집계로 분리 — 현재 회차 진행률과 혼용 금지.
 
 > 오프라인에서는 동일 계산을 `src/domain/progress.ts` 순수 함수로 수행(서버 RPC는 통계 화면 가속·검증용).
 
@@ -495,6 +595,14 @@ $$;
 - **무거운 뒷처리는 드래그 종료 시 1회**(`onSetEnd` → `flushChapterWrites`). 드래그 중에는 DB 쓰기와 읽음 키 갱신만 한다. 점마다 전체 집계(회차·배지·스트릭)와 동기화를 돌리면 JS 스레드가 막혀 제스처 샘플이 끊긴다.
 - **쓰기도 한 문장으로**: 장 단위 체크는 절 행을 최대 176개(시편 119편) 쓴다. `setVersesRead`가 100행씩 묶어 한 `INSERT ... ON CONFLICT`로 보낸다(행마다 바인딩 9개 → 900개로 SQLite의 보수적인 한도 999 안).
 - **다시 그리는 범위는 책 한 줄**: 트래커 한 화면에 점이 1,189개다. `BookDotRow`가 책별 읽음 상태를 `'1'/'0'` 문자열 하나로 받아 `React.memo`로 걸러내므로, 장 하나를 체크해도 그 책만 다시 그린다.
+
+**시스템 뒤로가기 제스처와의 충돌 (FR-42 보강)**: 가로 드래그는 플랫폼의 뒤로가기 손짓과 같은 방향·같은 자리에서 일어난다. iOS는 왼쪽 약 30pt에서 시작하는 가로 끌기를 스와이프 백으로 가져가고, 안드로이드 10+는 **양쪽** 가장자리 24dp(민감도 설정에 따라 더)를 가져간다. 점 격자가 `32pt × 10열 = 320pt` 고정이고 화면 패딩이 20이던 동안 첫 열은 x 20~52에 놓여 왼쪽 띠와 겹쳤고, 360dp 안드로이드에서는 마지막 열(340)이 오른쪽 띠(336~)까지 넘어가 **양쪽 열이 모두** 먹지 않았다. `onShouldBlockNativeResponder: true`로도 막을 수 없다 — 네이티브 엣지 제스처는 JS가 가로 8px를 보고 드래그라고 판정하기 전에 이미 전환을 시작한다. "길게 눌러 드래그"도 답이 아니다: iOS 엣지 제스처는 지연과 무관하게 움직임에서 인식된다. 세 가지로 푼다.
+
+1. **열 수를 화면 폭에서 계산한다**(`fitCols`, `src/domain/dotGrid.ts`). 양옆에 `GESTURE_GUTTER = 40`pt 이상이 남는 최대 열 수를 고르고 10열을 넘지 않는다(점이 흩어지면 한 책을 한눈에 못 본다). 칸을 좁히는 대신 열을 줄인다 — 점이 작아지면 누르기 어려워진다. 393pt → 9열, 360dp → 8열, 320pt → 7열. 아주 좁은 화면에서는 띠보다 읽기를 앞세워 최소 5열을 지킨다. 격자는 가운데 놓고, 라벨(책 이름)을 따로 그리는 화면은 `useDotGridWidth()`로 같은 폭을 받아 점과 왼쪽 선을 맞춘다. 안드로이드 제외 영역(`setSystemGestureExclusionRects`)은 RN에 JS API가 없어 이 기하 조정이 유일한 방법이다.
+2. **절 격자 화면은 스와이프 백을 끈다**(`gestureEnabled: false`). 스택으로 푸시된 화면이라 iOS 기본 스와이프 백이 켜져 있었고, 드래그가 가장 잦은 화면이다. 헤더의 ‹ 버튼이 이미 있어 돌아가는 길은 잃지 않는다. 트래커는 탭이라 스와이프 백 자체가 없다.
+3. **끌지 않는 길을 둔다 — 범위 선택 모드**(`rangeMode`). 토글을 켜고 시작 점을 누르고 끝 점을 누르면 그 사이가 한 번에 적용된다(`dotsInRange`: 번호의 범위이므로 `dotsBetween`의 격자 경로와 달리 줄이 바뀌어도 사이가 빠지지 않는다). 의도(체크/해제)는 드래그와 같은 규칙으로 **시작 점**에서 정해진다. 같은 점을 다시 누르면 취소다 — 잡아 둔 뒤 그만둘 길이 있어야 한다. 모드를 끄거나 다른 장으로 옮기면 잡아 둔 점을 버린다. 범위 선택 중에는 드래그를 받지 않는다(두 방식이 같은 점을 다투면 결과를 예측할 수 없다). 손가락을 끌지 않으므로 어느 가장자리에서도 시스템 제스처와 겹치지 않고, 10열을 두 줄 넘기는 범위(1~25절)는 드래그보다 오히려 빠르며 스크린리더에서도 쓸 수 있다. 시작 점으로 잡아 둔 칸은 배경으로 표시하고 `accessibilityState.selected`로도 알린다.
+
+드래그는 남겨 둔다 — 띠를 피한 뒤에는 가장 빠른 길이다. 다만 **유일한 길은 아니다**: 같은 일을 탭만으로 할 수 있어야 접근성과 한 손 조작이 선다.
 
 ### 5.3 상태/접근성
 
@@ -599,6 +707,9 @@ Presentation → Application → Domain ← Infrastructure
 | BibleBook/ReadingLog 타입 | Domain | `src/types/*.ts` |
 | sqlite 클라이언트·쿼리 | Infrastructure | `src/db/` |
 | supabase 클라이언트 | Infrastructure | `src/lib/supabase.ts` |
+| entitlement / adPolicy | Domain | `src/domain/entitlement.ts`·`adPolicy.ts` (순수) |
+| premiumService / adService | Application | `src/services/premiumService.ts`·`adService.ts` |
+| 스토어 결제·AdMob 어댑터 | Infrastructure | `lib/billing/storeBilling.ts`·`lib/ads/` |
 
 ---
 
@@ -681,10 +792,11 @@ bible-reading-tracker/
 | Plan FR | 설계 반영 위치 |
 |---------|---------------|
 | FR-01/02/03 장 체크·진행률·시각화 | §3.3 reading_log, §5.2 DotMatrix, §4.2 진행률 |
+| FR-01c 역본별 읽음 기록 | §3.4a 역본 차원, `src/types/bible.ts`(BibleVersion), `src/db/schema.ts`(v2 마이그레이션·claimLegacyVersion), `src/db/readingRepo.ts`(ChapterRef), `supabase/migrations/0002_reading_log_version.sql` |
 | FR-04/24 통독 목표(범위·기간)·맞춤 범위 | §3.6 goal 도메인, `src/domain/goal.ts`, 목표 설정 화면(`app/goal.tsx`) |
 | FR-04a 읽기 순서 | §3.6a order 도메인, `src/domain/readingOrder.ts`, `components/ReadingOrderPicker.tsx` + `BookOrderList.tsx` (목표 화면·온보딩 공용) |
 | FR-05 오늘 분량 | domain/recommend + 목표의 `chaptersPerDay` |
-| FR-42 절/장 체크 단위·드래그 | §5.2 체크 단위 전환·드래그, `src/domain/dotGrid.ts`, `setChapterUnitRead` |
+| FR-42 절/장 체크 단위·드래그 | §5.2 체크 단위 전환·드래그·시스템 제스처 충돌(`fitCols`·`dotsInRange`·범위 선택 모드), `src/domain/dotGrid.ts`, `setChapterUnitRead` |
 | FR-06 streak | §3.3 streak, domain/streak |
 | FR-07 통계 | §4.2 RPC, Stats 화면 |
 | FR-08 배지 | §3.3 achievement, BadgeShelf |
@@ -693,9 +805,9 @@ bible-reading-tracker/
 | FR-12/13 동기화/오프라인 | §2.3 Sync, §3.4 SQLite, §8 테스트 |
 | FR-14 다크/다국어 | §5.3, §11 |
 | FR-15 백업/복원 | 계정 기반 Supabase 동기화로 충족(별도 export/import 화면 불요). 전체 재설치 시 로그인→pull로 복원 |
-| FR-26 회독 누적 추적 | §3.3 reading_log.cycle + reading_cycle, §3.5 도메인 규칙 |
+| FR-26 회독 누적 추적 | §3.3 reading_log.cycle + reading_cycle(역본별), §3.5 도메인 규칙, §3.4a 역본·회차 축 |
 | FR-27 회독 미션 사다리 | §3.3 reading_mission, §3.5 미션/커스텀 규칙 |
-| FR-28 누적 회독 시각화 | §5.2 회독 누적 렌더(depth→농도/링), §3.5 depthToInkStep |
+| FR-28 누적 회독 시각화 | §5.2 회독 누적 렌더(depth→농도/링), §3.5 depthToInkStep, `mergeDepthMaps`(역본 합산) |
 | FR-16~21 소셜(Phase 2) | §3.1·§7 전방호환 스키마/RLS |
 
 ---
@@ -710,6 +822,10 @@ bible-reading-tracker/
 | 0.4 | 2026-06-20 | Plan v2.0 커뮤니티 전환 범위노트 + 재검토 DM-6 반영 — progress_summary RPC를 current_cycle 기준으로 수정(2독+ 진행률 100% 초과 버그 방지), 진행률은 현재 회차 기준·전체 누적과 분리 명시. 커뮤니티 상세 설계는 *-community.design.md로 분리 | jhkim8 |
 | 0.5 | 2026-06-20 | 데이터 정정 — `verse-counts.json` 시편 `name_en` 단수 "Psalm" → "Psalms"(정식 명칭)로 수정. 두 데이터셋 키가 정확 일치하게 되어 §3.2.1 정규화(Psalm→Psalms) 제거, 어댑터는 정확 일치만 허용 | jhkim8 |
 | 0.6 | 2026-06-21 | PDCA Check(Gap 분석, Match 96%) 반영 — §2.3 타이브레이커 명확화(불리언 read는 read=true 우선으로 결정론적 수렴, id 사전순은 비불리언 전용, D-1), sync_queue는 멱등 엔티티 미사용·비멱등 작업용 예약(D-2). 분석 리포트 docs/03-analysis/bible-reading-tracker.analysis.md | jhkim8 |
+| 1.9 | 2026-12-08 | **수익화 리뷰 반영(§3.7)** — 빈 스토어 응답 3일 유예(환불과 일시 로그아웃을 구분할 수 없으므로 캐시 유지), 구매 결과·재조회 병합(안드로이드 승인 직후 조회 공백), 안드로이드 유효 기간 7일→**30일**, 만료를 적을 수 없는 구독은 보고하지 않음, `subscriptionExpiry` 도메인 분리, SDK가 버리는 광고 설정 키 제거, **ATT 요청 철회**(`expo-tracking-transparency` 제거), 운영 빌드에 광고 단위 ID 없으면 광고 미노출, Apple 3.1.2 구매 지점 고지 | jhkim8 |
+| 1.8 | 2026-12-08 | **수익화 설계 신설(§3.7)** — 광고·결제를 순수 도메인(`entitlement`·`adPolicy`) + 포트(`BillingApi`·`KeyValueStore`) + 어댑터(`lib/billing`·`lib/ads`)로 분리. 권한 판정 규칙(평생 우선, 만료 불명 구독은 무효, 모르는 상품 무시, 시계 불명 시 만료 판정 건너뛰기), 오프라인 우선 캐시와 안드로이드 7일 유예, 전면광고 상한·쿨다운의 확인·기록 원자성, 절 단위·맞춤 계획의 유료 전환(저장값을 덮지 않고 판정만 덮음), FR-48 광고 안전 설정을 기록. 레이어 배치 표에 수익화 3행 추가 | jhkim8 |
+| 1.7 | 2026-12-08 | **드래그와 시스템 뒤로가기 제스처 충돌 해소(§5.2)** — 점 격자의 열 수를 화면 폭에서 계산해 양옆에 제스처 띠(40pt)를 남기고(`fitCols`, 393→9열·360→8열·320→7열, 최대 10·최소 5), 절 격자 화면의 iOS 스와이프 백을 끄고(`gestureEnabled: false`), 끌지 않는 길로 범위 선택 모드를 추가(`dotsInRange`, 시작 탭 → 끝 탭, 의도는 시작 점에서, 같은 점 다시 누르면 취소, 모드 중 드래그 정지). 라벨은 `useDotGridWidth()`로 점과 같은 선에 맞춤 | jhkim8 |
+| 1.6 | 2026-12-07 | **FR-01c 역본별 읽음 기록 설계(§3.4a)** — 역본을 자연 키에 넣고(reading_log·verse_log·reading_cycle), 역본별인 것(체크·진행률·추천·회차)과 합산하는 것(streak·누적 완독 횟수·누적 깊이)을 표로 고정. 로컬 스키마 버전을 `PRAGMA user_version`으로 관리(v2)하고 역본 없던 기록은 `claimLegacyVersion`이 선택 역본으로 확정. 조회 좌표를 `ChapterRef`/`CycleRef` 객체로 받아 역본 누락을 컴파일에서 막음. §4.2 RPC에 역본 인자 추가(left join + `coalesce`로 회차 행 없는 역본도 셈). 서버도 옛 행의 역본을 추측하지 않고 로컬과 같은 미정 표시(`''`)를 쓰며, 모르는 역본 행은 pull에서 건너뛴다. 배지·완독 축하·미션 목표는 합산 기준으로 통일(`unionKeys`), dirty push는 200행씩 나눠 보냄. §3.6a의 낡은 `setReadingOrder` 서술을 `setGoal` 단일 쓰기로 정정 | jhkim8 |
 | 1.3 | 2026-12-07 | **통독 목표 + 체크 단위 + 드래그 설계 반영**(code-reviewer 지적 반영: 드래그는 절대 좌표 측정 대신 눌린 셀 + 상대 이동량, 보간, 종료 시 1회 집계) — §3.6 goal 도메인(범위 3종·기간·진도 공식·0.9.x 죽은 설정 마이그레이션), §5.2 체크 단위(절/장) 전환과 장 단위 체크의 트랜잭션·soft-delete 규약, 드래그 체크·해제 규칙(의도 고정·세로는 스크롤 양보·시작마다 좌표 재측정), 추적성에 FR-04/04a/05/24/42 정정. 참고: 1.0~1.2는 이력 행이 누락된 채 frontmatter만 올라가 있었다 | jhkim8 |
 | 1.5 | 2026-12-07 | FR-04a 읽기 순서 설계 추가(§3.6a) — 성경순·신약 먼저·장르별 + 사용자 지정 4가지와 `readingSequence`(전체 정경으로 차례를 세운 뒤 고른 권만 남김), `settings.order`/`customOrder` 타입 좁힘·검역, 목표 화면·온보딩 공용 선택 UI(위·아래·맨 위 버튼 재배열, 자리 옮기기는 `swapBookOrders`/`moveBookOrderToFront` 순수 함수) | jhkim8 |
 | 1.4 | 2026-12-07 | 드래그 성능 설계 보강 — 장 단위 체크의 절 행 쓰기를 100행씩 한 문장으로(`setVersesRead`), 트래커 재렌더 범위를 책 한 줄로 좁힘(`BookDotRow` + `React.memo`, 책별 읽음 마스크) | jhkim8 |
