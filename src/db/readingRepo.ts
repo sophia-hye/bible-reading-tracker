@@ -6,6 +6,10 @@
 
 import { BibleVersion, isBibleVersion, ReadingLogEntry } from '../types/bible';
 import { SqliteDriver, SqlValue, withTransaction } from './driver';
+import { DirtyRow, MergeResult, SyncedRow } from './syncTypes';
+
+// 동기화 공통 타입은 메모 저장소도 쓴다(syncTypes). 여기서 다시 내보내 기존 호출부를 그대로 둔다.
+export type { DirtyRow, MergeResult, SyncedRow } from './syncTypes';
 
 /** 한 역본의 한 회차 */
 export interface CycleRef {
@@ -139,28 +143,24 @@ export function getDirtyReadingLogs(driver: SqliteDriver, userId: string): Readi
 export function getDirtyReadingRows(
   driver: SqliteDriver,
   userId: string,
-): Array<{ id: string } & RemoteReadingLog> {
+): Array<DirtyRow<RemoteReadingLog>> {
   return driver
     .all<ReadingLogRow>(`SELECT * FROM reading_log ${DIRTY_WHERE}`, [userId])
     .filter((r): r is ReadingLogRow & { version: BibleVersion } => isBibleVersion(r.version))
     .map((r) => ({
       id: r.id,
-      userId: r.user_id,
-      version: r.version,
-      cycle: r.cycle,
-      bookOrder: r.book_order,
-      chapter: r.chapter,
-      read: r.read === 1,
-      readAt: r.read_at,
-      updatedAt: r.updated_at,
-      source: r.source,
+      row: {
+        userId: r.user_id,
+        version: r.version,
+        cycle: r.cycle,
+        bookOrder: r.book_order,
+        chapter: r.chapter,
+        read: r.read === 1,
+        readAt: r.read_at,
+        updatedAt: r.updated_at,
+        source: r.source,
+      },
     }));
-}
-
-/** 서버로 보낸 행 한 건을 가리키는 좌표 — 보낸 그 판(updated_at)까지 함께 본다 */
-export interface SyncedRow {
-  id: string;
-  updatedAt: string;
 }
 
 /**
@@ -440,8 +440,6 @@ export interface RemoteReadingLog {
   updatedAt: string;
   source?: string;
 }
-
-export type MergeResult = 'inserted' | 'updated' | 'skipped';
 
 /**
  * 서버 행을 로컬에 머지.

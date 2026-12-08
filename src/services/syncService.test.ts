@@ -8,7 +8,7 @@ import {
   getReadingEntries,
   setChapterRead,
 } from '../db/readingRepo';
-import { createFakeRemote } from './testing/fakeRemote';
+import { createFakeRemote, readingLogOnlyRemote } from './testing/fakeRemote';
 import { pull, pushDirty, recomputeCycleState, sync } from './syncService';
 import { BIBLE_BOOKS } from '../data/bibleData';
 
@@ -224,13 +224,13 @@ describe('pull 커서는 건너뛴 행 뒤로도 전진한다', () => {
     const d = newDevice();
     const seen: (string | null)[] = [];
     // 아는 역본이 아닌 행은 어댑터가 버리고(rows 비어 있음) 커서 값만 알려 준다
-    const remote = {
+    const remote = readingLogOnlyRemote({
       async pushReadingLogs(): Promise<void> {},
       async pullReadingLogs(_userId: string, since: string | null) {
         seen.push(since);
         return { rows: [], maxUpdatedAt: '2026-05-01T00:00:00Z' };
       },
-    };
+    });
 
     expect((await pull(d, remote, U)).pulled).toBe(0);
     await pull(d, remote, U);
@@ -243,13 +243,13 @@ describe('pull 커서는 건너뛴 행 뒤로도 전진한다', () => {
     const d = newDevice();
     const seen: (string | null)[] = [];
     let maxUpdatedAt = '2026-05-01T00:00:00Z';
-    const remote = {
+    const remote = readingLogOnlyRemote({
       async pushReadingLogs(): Promise<void> {},
       async pullReadingLogs(_userId: string, since: string | null) {
         seen.push(since);
         return { rows: [], maxUpdatedAt };
       },
-    };
+    });
 
     await pull(d, remote, U);
     maxUpdatedAt = '2026-01-01T00:00:00Z';
