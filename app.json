@@ -53,9 +53,12 @@
       ]
     ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.dolfstory.hanjanghanjeol"
     },
-    "android": {},
+    "android": {
+      "package": "com.dolfstory.hanjanghanjeol"
+    },
     "web": {
       "bundler": "metro"
     },

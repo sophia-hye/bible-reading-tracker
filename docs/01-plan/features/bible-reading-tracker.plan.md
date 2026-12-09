@@ -1,6 +1,6 @@
 ---
 template: plan
-version: 2.14
+version: 2.15
 feature: bible-reading-tracker
 date: 2026-06-17
 author: jhkim8
@@ -609,7 +609,7 @@ version_project: 0.9.0
   2. 개인정보처리방침 URL 게시 → `extra.legal.privacyUrl`에 입력(비어 있으면 페이월에 링크가 빠지는데, 이는 Apple 3.1.2·Play 데이터 안전 요건 위반이다)
   3. App Store Connect·Play Console에 상품 ID 3종(`premium.monthly|yearly|lifetime`) 등록 + 가격·갱신 주기 설정
   4. **EAS 개발 빌드**로 광고·결제 실기기 검증(Expo Go는 네이티브 모듈을 못 싣는다 — 현재 코드는 타입체크·단위 테스트·번들링까지만 검증됨)
-  5. `app.json`에 `ios.bundleIdentifier`·`android.package` 지정(현재 없음 → Expo CLI가 `com.placeholder.appid`로 채운다). 위젯 익스텐션 번들 ID(`<앱 ID>.ExpoWidgetsTarget`)와 App Group(`group.<앱 ID>`), IAP 상품 등록이 모두 이 값에서 나오므로 **사후 변경 불가**에 가깝다
+  5. ~~`app.json`에 `ios.bundleIdentifier`·`android.package` 지정~~ → **완료(2026-12-09)**: 양쪽 모두 `com.dolfstory.hanjanghanjeol`. 보유 도메인 `dolfstory.com`의 역방향 표기이며, Play·App Store 모두 비어 있음을 확인했다. 위젯 익스텐션 번들 ID(`<앱 ID>.ExpoWidgetsTarget`)와 App Group(`group.<앱 ID>`), IAP 상품 등록이 모두 이 값에서 나오고 **출시 후에는 바꿀 수 없다**. 안드로이드는 이 값이 Play 스토어 URL에 그대로 공개된다(`?id=<앱 ID>`)
   6. Supabase에 `supabase/migrations/0003_notes.sql` 적용(메모·하이라이트 표 + RLS). 적용 전에는 메모 동기화가 매번 실패하고 로컬에만 남는다 — 사용자에게는 조용하다
   7. Supabase Auth의 **Phone 공급자 활성화 + SMS 공급자(Twilio 등) 연결**(FR-54). 지금은 꺼져 있어 인증번호가 발송되지 않는다 — 무료 시작과 로그인이 모두 전화번호 경로를 먼저 보여 주므로, 이것이 없으면 첫 화면에서 막힌다. 발송 건당 요금이 붙으므로 재발송 제한도 공급자 쪽에서 함께 설정한다
   8. 역본 단품 상품 ID(`version.krv_revised`, `version.niv`) 등록은 **라이선스 확보 후**에 한다. 사후 분리가 불가능하므로(FR-53) 요율이 확정되기 전에 등록하지 않는다 — 코드는 `sellableVersions()`가 빈 목록이라 판매가 열리지 않는다
@@ -879,6 +879,7 @@ bible-reading-tracker/
 | 0.9 | 2026-06-19 | 4.3 온보딩 번역본 선택(개역한글/NIV) → 번역본별 절 수로 절 동그라미 생성. 앱 절그리드에 절번호 표시(안읽음)·검정 채움(읽음). Figma 시안: 온보딩 선택 화면, 절번호 그리드 | jhkim8 |
 | 1.0 | 2026-06-20 | **회독(N독) 누적 컨셉 추가** — 1독으로 끝나지 않고 여러 회독을 누적하는 "평생 통독" 목표. §4.4 신설(회차별 순차 트래킹 + 미션 사다리 1/3/5/7/10독+커스텀 + 누적 농도/링 시각화), FR-26~28, 회독 배지, 데이터모델에 cycle 차원·reading_cycle·reading_mission 추가, 멱등키에 cycle 포함 | jhkim8 |
 | 2.0 | 2026-06-20 | **제품 정체성 전환 — 커뮤니티-first 교회 SNS**. 피드가 홈(인스타형), 통독 트래커는 핵심 엔진. §4.5 커뮤니티&피드 신설(게시물 4종: QT/통독인증/자유글/기도제목, 게시물별 공개범위 그룹·공개·비공개, 좋아요·댓글·팔로우·알림·신고·차단·모더레이션). FR-29~41 추가, FR 재단계화(챌린지/리더보드→P3). 출시 경로=트래커 MVP→커뮤니티 비공개 베타(P2)→공개(P3). 데이터모델 9개 엔티티(post/post_media/comment/reaction/follow/notification/report/block) 추가. 위험에 UGC 안전·모더레이션·이미지비용·피드 스케일 추가. 아키텍처에 Supabase Storage·Realtime·모더레이션 추가. "공개 SNS 피드 제외" 조항 철회 | jhkim8 |
+| 2.15 | 2026-12-09 | **번들 식별자 확정 — `com.dolfstory.hanjanghanjeol`**(출시 차단 항목 5 해소). iOS·안드로이드 동일 문자열, 보유 도메인의 역방향 표기. Play·App Store 모두 미사용 확인. 출시 후 변경이 불가능하고 위젯 익스텐션 번들 ID·App Group·IAP 상품 등록이 모두 여기서 파생된다. 안드로이드는 Play 스토어 URL에 공개되는 값이라는 점을 명시 | jhkim8 |
 | 2.14 | 2026-12-09 | **영문 표기 확정 — One Chapter, One Verse**(§1.5 보강). 로마자 음차 대신 직역을 택했다 — 음차는 영어권에서 뜻도 발음도 전달되지 않는다. `lib/brand.ts`의 `APP_NAME_EN`에 두고 시작 화면 한글 워드마크 아래 작은 줄로 배치. 해외 스토어 표시 이름은 쓰지 않는다(스토어프런트별 현지화라 미리 정할 실익 없음). 막힌 후보 기록 — Chapter & Verse·1189·Verse by Verse·One Chapter 모두 동명 성경 앱 존재, 특히 `1189: Bible Chapter Tracker`는 같은 통독 체크 앱. USPTO 미확인 | jhkim8 |
 | 2.13 | 2026-12-09 | **앱 이름 확정 — 한장한절**(§1.5 신설). App Store·Google Play 동일명 0건, KIPRIS 상표 포함 검색 0건으로 확인. 후보 4종(하루한장·채움·한장·묵묵) 제외 근거 기록 — 특히 하루한장은 미래엔 `하루 한장`이 16류·41류 등록을 보유하고 거절·포기가 많아 식별력이 약하다. 표시 이름만 교체하고 슬러그·scheme·패키지 이름은 유지, 화면 문자열은 `lib/brand.ts` 한 곳으로 모음. 상표 출원(9류·42류)과 변리사 검토는 미완 | jhkim8 |
 | 2.12 | 2026-12-08 | **첫 실행 진입 경로·전화번호 계정·마이페이지 신설(FR-54 Done)** — 시작 화면 글자 낙하 애니메이션(2.5초, 네이티브 드라이버 한 시계 + 글자별 보간, 동작 줄이기면 완성 프레임), 애니메이션이 끝난 뒤 **무료 시작 / 로그인** 두 갈래. 무료 시작도 전화번호 + 인증번호로 **실계정**을 만들어 그 자리에서 마이페이지를 쓴다(임의 이메일을 넣지 않는다 — Supabase 전화 계정은 이메일이 없고, 가짜 주소는 계정 복구와 5.1.1(v) 모두에서 짐이 된다). 마이페이지에서 계정·구독·구매 복원·유료 역본을 한곳에 모으고, 읽기 화면의 역본 줄에도 유료 역본을 자리만 잡아 둔다. 유료 역본은 **배선 전부 + 판매 잠금**(`versionCatalog.blocked`) — 저작권 답이 오기 전에는 돈이 오가지 않는다. 출시 차단 항목 2건 추가(SMS 공급자, 역본 상품 등록 시점) | jhkim8 |
