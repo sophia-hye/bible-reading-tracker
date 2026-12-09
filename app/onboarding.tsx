@@ -16,7 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Modal } from 'react-native';
 import { FallingGlyphs } from '../components/FallingGlyphs';
 import { ReadingOrderPicker } from '../components/ReadingOrderPicker';
-import { APP_NAME } from '../lib/brand';
+import { APP_NAME, APP_NAME_EN } from '../lib/brand';
 import { useLocale } from '../lib/i18n';
 import { type Translation } from '../lib/bibleText';
 import { usePremiumStore } from '../lib/store/premiumStore';
@@ -145,6 +145,7 @@ export default function Onboarding() {
       <SafeAreaView style={styles.safe}>
         <View style={styles.startTop}>
           <Text style={styles.brand}>{APP_NAME}</Text>
+          <Text style={styles.brandEn}>{APP_NAME_EN}</Text>
           <Text style={styles.verse}>In the beginning</Text>
         </View>
         <FallingGlyphs style={styles.artBox} onSettled={() => setArtDone(true)} />
@@ -487,6 +488,7 @@ const styles = StyleSheet.create({
   dayText: { fontSize: 13, color: '#8A8780' },
   dayTextOn: { color: '#FFF', fontWeight: '600' },
   brand: { fontSize: 12, letterSpacing: 2, color: '#9A968E' },
+  brandEn: { fontSize: 10, letterSpacing: 1.6, color: '#B9B5AC', textTransform: 'uppercase', marginTop: 5 },
   verse: { fontSize: 22, fontStyle: 'italic', fontFamily: SERIF, color: '#222', marginTop: 16 },
   startTop: { alignItems: 'center', paddingTop: 40 },
   artBox: { flex: 1, alignSelf: 'stretch', marginHorizontal: 40, marginTop: 28, marginBottom: 36, position: 'relative' },
