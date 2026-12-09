@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Bible Reading Tracker",
+    "name": "한장한절",
     "slug": "bible-reading-tracker",
     "scheme": "bibletracker",
     "version": "0.9.0",

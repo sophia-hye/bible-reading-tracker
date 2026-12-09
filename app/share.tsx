@@ -4,6 +4,7 @@ import React from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
+import { APP_NAME, APP_TAGLINE } from '../lib/brand';
 import { useReadingStore } from '../lib/store/readingStore';
 import { progressSummary } from '../src/domain/progress';
 import { currentStreak } from '../src/domain/streak';
@@ -35,7 +36,7 @@ export default function ShareScreen() {
 
   const onShare = () =>
     Share.share({
-      message: `성경 통독 ${cycle}회독 ${pct}% (${summary.read}/${TOTAL_CHAPTERS}장) · ${streak}일 연속\n한 절씩, 끝까지. — Bible Reading Tracker`,
+      message: `성경 통독 ${cycle}회독 ${pct}% (${summary.read}/${TOTAL_CHAPTERS}장) · ${streak}일 연속\n${APP_TAGLINE}. — ${APP_NAME}`,
     });
 
   return (
@@ -57,8 +58,8 @@ export default function ShareScreen() {
           <Text style={styles.cardSub}>
             {cycle}회독 · {streak}일 연속
           </Text>
-          <Text style={styles.cardQuote}>“한 절씩, 끝까지”</Text>
-          <Text style={styles.cardBrand}>THE BIBLE READING TRACKER</Text>
+          <Text style={styles.cardQuote}>“{APP_TAGLINE}”</Text>
+          <Text style={styles.cardBrand}>{APP_NAME}</Text>
         </View>
 
         <Pressable style={styles.primary} onPress={onShare}>

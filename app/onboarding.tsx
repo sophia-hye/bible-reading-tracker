@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Modal } from 'react-native';
 import { FallingGlyphs } from '../components/FallingGlyphs';
 import { ReadingOrderPicker } from '../components/ReadingOrderPicker';
+import { APP_NAME } from '../lib/brand';
 import { useLocale } from '../lib/i18n';
 import { type Translation } from '../lib/bibleText';
 import { usePremiumStore } from '../lib/store/premiumStore';
@@ -143,7 +144,7 @@ export default function Onboarding() {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.startTop}>
-          <Text style={styles.brand}>THE BIBLE READING TRACKER</Text>
+          <Text style={styles.brand}>{APP_NAME}</Text>
           <Text style={styles.verse}>In the beginning</Text>
         </View>
         <FallingGlyphs style={styles.artBox} onSettled={() => setArtDone(true)} />
@@ -172,7 +173,7 @@ export default function Onboarding() {
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <ScrollView contentContainerStyle={styles.body}>
           <Dots active={0} />
-          <Text style={styles.kicker}>THE BIBLE READING TRACKER</Text>
+          <Text style={styles.kicker}>{APP_NAME}</Text>
           <Text style={styles.h1}>시작하기 전에</Text>
           <Text style={styles.sub}>통독할 번역본을 선택하세요.</Text>
 
