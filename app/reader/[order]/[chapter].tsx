@@ -1,14 +1,27 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { loadChapterText, Translation, TRANSLATIONS } from '../../../lib/bibleText';
+import { ChapterNoteSheet } from '../../../components/ChapterNoteSheet';
+import { HIGHLIGHT_FILL, HighlightPicker } from '../../../components/HighlightPicker';
+import { attributionFor, loadChapterText, TRANSLATIONS } from '../../../lib/bibleText';
 import { getDriver } from '../../../lib/db/database';
 import { bookName, useLocale, useT } from '../../../lib/i18n';
+import { usePremiumStore } from '../../../lib/store/premiumStore';
 import { useReadingStore } from '../../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../../src/data/bibleData';
-import { getReadVerses, setVerseRead, VerseText } from '../../../src/db/readingRepo';
+import {
+  getChapterHighlights,
+  getChapterNote,
+  setChapterNote,
+  setVerseHighlight,
+} from '../../../src/db/noteRepo';
+import { countVerseReads, getReadVerses, setVerseRead } from '../../../src/db/readingRepo';
+import { isChapterComplete } from '../../../src/domain/chapterCompletion';
+import type { HighlightColor } from '../../../src/domain/note';
+import { PAID_VERSIONS } from '../../../src/domain/versionCatalog';
+import type { VerseLine } from '../../../src/types/bundledBible';
 
 const FONT_SIZES = [16, 18, 21];
 
@@ -19,61 +32,118 @@ export default function ReaderScreen() {
   const t = useT();
   const locale = useLocale();
   const ch = (n: number) => (locale === 'en' ? `${n}` : `${n}장`);
-  const { settings, userId, cycle, isRead, toggle, updateSettings } = useReadingStore();
-  const [version, setVersion] = useState<Translation>(settings.translation === 'KJV' ? 'KJV' : 'KRV');
+  // 역본은 스토어 한 곳에서만 고른다 — 읽음 기록이 역본별이므로 본문과 점이 어긋나면 안 된다
+  const { userId, version, cycle, isRead, toggle, updateSettings } = useReadingStore();
   const [bookOrder, setBookOrder] = useState(Number(params.order) || 1);
   const [chapter, setChapter] = useState(Number(params.chapter) || 1);
-  const [verses, setVerses] = useState<VerseText[]>([]);
+  const [verses, setVerses] = useState<VerseLine[]>([]);
   const [readVerses, setReadVerses] = useState<Set<number>>(new Set());
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [fontIdx, setFontIdx] = useState(1);
+
+  // 메모·하이라이트는 프리미엄이다(FR-22·49). 판정이 끝나기 전에는 잠금으로 보내지 않는다.
+  const premiumReady = usePremiumStore((s) => s.ready);
+  const canNotes = usePremiumStore((s) => s.can('notes'));
+  const ownsVersion = usePremiumStore((s) => s.ownsVersion);
+  const [note, setNote] = useState<string | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [highlights, setHighlights] = useState<Record<number, HighlightColor>>({});
+  // 색을 고르는 중인 절
+  const [coloring, setColoring] = useState<number | null>(null);
 
   // 책/장 선택 모달
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerBook, setPickerBook] = useState<number | null>(null);
 
   const book = BIBLE_BOOKS.find((b) => b.order === bookOrder);
+  const valid = book !== undefined && chapter >= 1 && chapter <= book.chapterCount;
+
+  // 번들 본문이라 네트워크가 없다. 동기로 읽고 실패만 화면에 알린다.
+  useEffect(() => {
+    if (!valid) return;
+    try {
+      setVerses(loadChapterText(version, bookOrder, chapter));
+      setError(null);
+    } catch {
+      // 내부 식별자가 섞인 메시지를 그대로 보여주지 않는다
+      setVerses([]);
+      setError('load');
+    }
+  }, [valid, version, bookOrder, chapter]);
 
   useEffect(() => {
-    if (!book) return;
-    let alive = true;
-    setLoading(true);
-    setError(null);
-    loadChapterText(version, bookOrder, chapter)
-      .then((v) => alive && setVerses(v))
-      .catch((e) => alive && setError(e instanceof Error ? e.message : '오류'))
-      .finally(() => alive && setLoading(false));
-    return () => {
-      alive = false;
-    };
-  }, [book, version, bookOrder, chapter]);
+    setReadVerses(new Set(getReadVerses(getDriver(), { userId, version, cycle, bookOrder, chapter })));
+  }, [userId, version, cycle, bookOrder, chapter]);
 
+  // 메모·하이라이트는 역본·회차를 가리지 않는다(src/domain/note.ts) — 좌표는 장까지다
   useEffect(() => {
-    setReadVerses(new Set(getReadVerses(getDriver(), userId, cycle, bookOrder, chapter)));
-  }, [userId, cycle, bookOrder, chapter]);
+    const ref = { userId, bookOrder, chapter };
+    setNote(getChapterNote(getDriver(), ref));
+    setHighlights(getChapterHighlights(getDriver(), ref));
+  }, [userId, bookOrder, chapter]);
 
-  if (!book) {
+  if (!book || !valid) {
     return (
       <SafeAreaView style={styles.safe}>
-        <Text style={styles.missing}>책을 찾을 수 없습니다.</Text>
+        <Text style={styles.missing}>{t('reader.notFound')}</Text>
       </SafeAreaView>
     );
   }
 
-  const verseCount = book.verses[chapter - 1] ?? verses.length;
+  // 장 완독 기준은 번들 역본 중 최소 절 수(verse-counts). 역본에 따라 실제 표시 절 수가 더 많을 수 있다.
+  const verseCount = book.verses[chapter - 1]!;
+  const shownCount = verses.length > 0 ? verses.length : verseCount;
   const fontSize = FONT_SIZES[fontIdx]!;
 
   const toggleVerse = (verse: number) => {
+    const driver = getDriver();
+    const ref = { userId, version, cycle, bookOrder, chapter };
     const willRead = !readVerses.has(verse);
-    setVerseRead(getDriver(), { userId, cycle, bookOrder, chapter, verse, read: willRead, now: new Date().toISOString() });
-    const next = new Set(readVerses);
-    if (willRead) next.add(verse);
-    else next.delete(verse);
-    setReadVerses(next);
-    // 장 읽음 = 절 전부 읽음 (양방향 동기화)
-    const allRead = next.size === verseCount;
+    setVerseRead(driver, { ...ref, verse, read: willRead, now: new Date().toISOString() });
+    setReadVerses((prev) => {
+      const next = new Set(prev);
+      if (willRead) next.add(verse);
+      else next.delete(verse);
+      return next;
+    });
+    // 장 읽음 = 절 전부 읽음 (양방향 동기화).
+    // 판정은 방금 쓴 DB를 세어 연타로 화면 상태가 밀려도 어긋나지 않게 한다.
+    const allRead = isChapterComplete(countVerseReads(driver, ref), verseCount);
     if (allRead !== isRead(bookOrder, chapter)) toggle(bookOrder, chapter);
+  };
+
+  const openNote = () => {
+    if (!premiumReady) return;
+    if (!canNotes) {
+      router.push({ pathname: '/premium', params: { reason: 'notes' } });
+      return;
+    }
+    setNoteOpen(true);
+  };
+
+  const saveNote = (body: string) => {
+    const ref = { userId, bookOrder, chapter };
+    setChapterNote(getDriver(), { ...ref, body, now: new Date().toISOString() });
+    // 저장소가 정규화(공백 정리·길이 자르기)한 결과를 그대로 다시 읽는다 —
+    // 화면이 들고 있는 초안과 DB가 어긋나면 다음에 열 때 글이 달라 보인다
+    setNote(getChapterNote(getDriver(), ref));
+    setNoteOpen(false);
+  };
+
+  const startColoring = (verse: number) => {
+    if (!premiumReady) return;
+    if (!canNotes) {
+      router.push({ pathname: '/premium', params: { reason: 'notes' } });
+      return;
+    }
+    setColoring(verse);
+  };
+
+  const pickColor = (verse: number, color: HighlightColor | null) => {
+    const ref = { userId, bookOrder, chapter };
+    setVerseHighlight(getDriver(), { ...ref, verse, color, now: new Date().toISOString() });
+    setHighlights(getChapterHighlights(getDriver(), ref));
+    setColoring(null);
   };
 
   const openPicker = () => {
@@ -100,57 +170,122 @@ export default function ReaderScreen() {
           </Text>
           <Ionicons name="chevron-down" size={16} color="#8A8780" />
         </Pressable>
-        <Pressable onPress={() => setFontIdx((i) => (i + 1) % FONT_SIZES.length)} hitSlop={10}>
-          <Text style={styles.aa}>Aa</Text>
-        </Pressable>
+        <View style={styles.headActions}>
+          {/* 메모가 있으면 채운 아이콘 — 적어 둔 장을 다시 찾을 수 있게 */}
+          <Pressable onPress={openNote} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('reader.note')}>
+            <Ionicons
+              name={note === null ? 'document-text-outline' : 'document-text'}
+              size={22}
+              color={note === null ? '#8A8780' : '#B91C1C'}
+            />
+          </Pressable>
+          <Pressable onPress={() => setFontIdx((i) => (i + 1) % FONT_SIZES.length)} hitSlop={10}>
+            <Text style={styles.aa}>Aa</Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.subRow}>
         <Text style={styles.subtitle}>{t('reader.subtitle')}</Text>
         <View style={styles.transToggle}>
-          {TRANSLATIONS.map((t) => (
+          {TRANSLATIONS.map((item) => (
             <Pressable
-              key={t.id}
+              key={item.id}
               onPress={() => {
-                setVersion(t.id);
-                updateSettings({ translation: t.id });
+                // 저장 실패는 화면을 막을 일이 아니다 (다음 진입에 이전 역본으로 보일 뿐)
+                void updateSettings({ translation: item.id }).catch(() => undefined);
               }}
             >
-              <Text style={[styles.transText, version === t.id && styles.transOn]}>{t.label}</Text>
+              <Text style={[styles.transText, version === item.id && styles.transOn]}>{item.label}</Text>
+            </Pressable>
+          ))}
+          {/*
+            유료 역본도 같은 줄에 둔다 (FR-50). 여기서 바로 사게 하지 않고 마이페이지로 보내는
+            이유: 역본 구매는 저작권 표시와 복원 버튼을 함께 보여 줘야 하고(심사 3.1.1),
+            본문을 읽는 중에 결제 창을 띄우면 읽던 자리를 잃는다.
+          */}
+          {PAID_VERSIONS.map((item) => (
+            <Pressable
+              key={item.id}
+              style={styles.transPaid}
+              onPress={() => router.push('/account')}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.label} · ${t('account.versionLocked')}`}
+            >
+              <Ionicons
+                name={ownsVersion(item.id) ? 'checkmark-circle-outline' : 'lock-closed'}
+                size={11}
+                color="#C4C0B8"
+              />
+              <Text style={styles.transText}>{item.label}</Text>
             </Pressable>
           ))}
         </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {loading ? (
-          <ActivityIndicator color="#B91C1C" style={{ marginTop: 40 }} />
-        ) : error ? (
-          <Text style={styles.error}>{error}{'\n'}인터넷 연결 후 다시 시도하세요.</Text>
+        {error ? (
+          <Text style={styles.error}>{t('reader.loadFailed')}</Text>
         ) : (
           verses.map((v) => {
             const read = readVerses.has(v.verse);
+            const color = highlights[v.verse];
             return (
               <View key={v.verse} style={styles.verseRow}>
                 <Pressable onPress={() => toggleVerse(v.verse)} hitSlop={6} style={[styles.circle, read ? styles.circleOn : styles.circleOff]}>
                   <Text style={[styles.circleNum, read && styles.circleNumOn]}>{v.verse}</Text>
                 </Pressable>
-                <Text style={[styles.verseText, { fontSize, lineHeight: fontSize * 1.55 }]}>{v.text}</Text>
+                {/* 길게 눌러 색을 고른다 — 짧게 누르는 손짓은 본문 스크롤과 겹치지 않아야 한다 */}
+                <Pressable
+                  style={styles.verseTextBox}
+                  onLongPress={() => startColoring(v.verse)}
+                  delayLongPress={300}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('reader.highlightA11y', { verse: v.verse })}
+                >
+                  <Text
+                    style={[
+                      styles.verseText,
+                      { fontSize, lineHeight: fontSize * 1.55 },
+                      color !== undefined && { backgroundColor: HIGHLIGHT_FILL[color] },
+                    ]}
+                  >
+                    {v.text}
+                  </Text>
+                </Pressable>
               </View>
             );
           })
         )}
+        {error === null && verses.length > 0 ? (
+          <Text style={styles.attribution}>{attributionFor(version)}</Text>
+        ) : null}
       </ScrollView>
 
       <View style={styles.footer}>
         <Pressable style={styles.nav} disabled={chapter <= 1} onPress={() => setChapter((c) => Math.max(1, c - 1))}>
           <Text style={[styles.navText, chapter <= 1 && styles.navDisabled]}>‹ {ch(chapter - 1)}</Text>
         </Pressable>
-        <Text style={styles.count}>{t('reader.versesRead', { read: readVerses.size, total: verseCount })}</Text>
+        <Text style={styles.count}>{t('reader.versesRead', { read: Math.min(readVerses.size, shownCount), total: shownCount })}</Text>
         <Pressable style={styles.nav} disabled={chapter >= book.chapterCount} onPress={() => setChapter((c) => Math.min(book.chapterCount, c + 1))}>
           <Text style={[styles.navText, chapter >= book.chapterCount && styles.navDisabled]}>{ch(chapter + 1)} ›</Text>
         </Pressable>
       </View>
+
+      <ChapterNoteSheet
+        visible={noteOpen}
+        title={`${bookName(book, locale)} ${ch(chapter)}`}
+        note={note}
+        onSave={saveNote}
+        onClose={() => setNoteOpen(false)}
+      />
+
+      <HighlightPicker
+        verse={coloring}
+        current={coloring === null ? null : highlights[coloring] ?? null}
+        onPick={pickColor}
+        onClose={() => setColoring(null)}
+      />
 
       <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
         <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -181,9 +316,9 @@ export default function ReaderScreen() {
             </ScrollView>
           ) : (
             <ScrollView contentContainerStyle={styles.chGrid}>
-              {Array.from({ length: pickerBookObj?.chapterCount ?? 0 }, (_v, i) => i + 1).map((ch) => (
-                <Pressable key={ch} style={styles.chCell} onPress={() => pickChapter(ch)}>
-                  <Text style={styles.chText}>{ch}</Text>
+              {Array.from({ length: pickerBookObj?.chapterCount ?? 0 }, (_v, i) => i + 1).map((n) => (
+                <Pressable key={n} style={styles.chCell} onPress={() => pickChapter(n)}>
+                  <Text style={styles.chText}>{n}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -199,10 +334,12 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4 },
   titleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   title: { fontSize: 18, fontWeight: '700', color: '#111' },
+  headActions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   aa: { fontSize: 17, fontWeight: '700', color: '#8A8780' },
   subRow: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#ECEAE4' },
   subtitle: { fontSize: 12, color: '#A8A59E' },
-  transToggle: { flexDirection: 'row', gap: 14, marginTop: 8 },
+  transToggle: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, marginTop: 8 },
+  transPaid: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   transText: { fontSize: 13, color: '#A8A59E', fontWeight: '600' },
   transOn: { color: '#B91C1C' },
   content: { padding: 20, paddingBottom: 30 },
@@ -212,8 +349,10 @@ const styles = StyleSheet.create({
   circleOff: { borderWidth: 1.5, borderColor: '#CBC9C4' },
   circleNum: { fontSize: 12, fontWeight: '700', color: '#A8A59E' },
   circleNumOn: { color: '#FFF' },
-  verseText: { flex: 1, color: '#222' },
+  verseTextBox: { flex: 1 },
+  verseText: { color: '#222' },
   error: { marginTop: 40, textAlign: 'center', color: '#8A8780', fontSize: 14, lineHeight: 21 },
+  attribution: { marginTop: 10, fontSize: 11, color: '#B3B0A9', textAlign: 'center' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingVertical: 14, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
   nav: { minWidth: 60 },
   navText: { fontSize: 14, color: '#222', fontWeight: '600' },

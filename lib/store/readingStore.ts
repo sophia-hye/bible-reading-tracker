@@ -2,12 +2,14 @@
 // Wraps the tested core repo/domain. Supports guest('local') + Supabase auth/sync.
 
 import { create } from 'zustand';
-import { BIBLE_BOOKS } from '../../src/data/bibleData';
+import { BIBLE_BOOKS, NT_TOTAL_CHAPTERS, OT_TOTAL_CHAPTERS } from '../../src/data/bibleData';
 import { BadgeInput, earnedBadges } from '../../src/domain/achievements';
 import { chapterKey } from '../../src/domain/chapterKey';
-import { completedCycles, depthByChapter } from '../../src/domain/cycle';
+import { completedCycles, depthByChapter, mergeDepthMaps } from '../../src/domain/cycle';
+import { readKeysForCycle } from '../../src/domain/readKeys';
 import { currentStreak } from '../../src/domain/streak';
-import { LAST_OT_ORDER } from '../../src/types/bible';
+import { BIBLE_VERSIONS, BibleVersion, LAST_OT_ORDER } from '../../src/types/bible';
+import { claimLegacyVersion } from '../../src/db/schema';
 import {
   clearVerseCache,
   countVerseReads,
@@ -16,39 +18,67 @@ import {
   getReadingEntries,
   reassignUser,
   setChapterRead,
+  setChapterUnitRead,
   upsertCycleState,
 } from '../../src/db/readingRepo';
 import { sync as runSync } from '../../src/services/syncService';
 import { ReadingLogEntry } from '../../src/types/bible';
+import type { ReadingGoal } from '../../src/domain/goal';
+import type { ReadingOrder } from '../../src/domain/readingOrder';
 import {
   getUserEmail,
   getUserId,
+  getUserPhone,
+  sendPhoneOtp,
   signIn as authSignIn,
   signOut as authSignOut,
   signUp as authSignUp,
+  verifyPhoneOtp,
 } from '../auth';
+import { normalizePhone } from '../../src/domain/phone';
 import { getDriver } from '../db/database';
+import { isBundledTranslation, toTranslation } from '../bibleText';
+import { syncRemindersFromSettings, type ReminderSyncResult } from '../notifications';
 import { createSupabaseRemote } from '../remote/supabaseRemote';
-import { AppSettings, DEFAULT_SETTINGS, loadSettings, saveSettings, VERSE_CACHE_VERSION } from '../settings';
+import {
+  AppSettings,
+  CheckUnit,
+  DEFAULT_SETTINGS,
+  goalToSettings,
+  loadSettings,
+  saveSettings,
+  VERSE_CACHE_VERSION,
+} from '../settings';
 import { isSupabaseConfigured } from '../supabase';
 
-const GUEST = 'local';
+/** 로그인하지 않은 사용자의 user_id. 화면에서도 "게스트인가"를 이 값으로 판정한다 */
+export const GUEST = 'local';
 const remote = isSupabaseConfigured ? createSupabaseRemote() : null;
 const now = () => new Date().toISOString();
+
+/** 이 설정이 바뀌면 OS 알림 스케줄을 다시 예약해야 한다 */
+const REMINDER_KEYS: (keyof AppSettings)[] = ['reminderOn', 'reminderTime', 'reminderDays', 'locale'];
 
 interface ReadingStore {
   ready: boolean;
   userId: string;
   email: string | null;
+  /** 전화번호로 만든 계정의 번호 (E.164). 이메일 계정·게스트는 null */
+  phone: string | null;
   syncing: boolean;
+  /** 지금 읽고 있는 역본 — 읽음 기록은 역본별이므로 아래 파생 상태는 모두 이 역본 것이다 */
+  version: BibleVersion;
   cycle: number;
   completed: number;
+  /** 현재 역본의 읽기 기록 (진행률·추천의 입력) */
   entries: ReadingLogEntry[];
   readKeys: Set<string>;
   depth: Map<string, number>;
   maxDepth: number;
   readDates: string[];
   settings: AppSettings;
+  /** 마지막 알림 동기화 결과 (권한·예약 수) — 화면이 실제 상태를 표시하는 근거 */
+  reminderSync: ReminderSyncResult | null;
   justCompleted: boolean;
   badges: Set<string>;
   newBadge: string | null;
@@ -56,22 +86,41 @@ interface ReadingStore {
   clearCompleted: () => void;
   clearBadge: () => void;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  /**
+   * 통독 목표(범위·기간) 저장. 읽기 순서를 함께 넘기면 한 번의 쓰기로 묶는다 —
+   * 목표만 저장되고 순서가 빠지면 "저장 실패"를 알리면서 절반은 저장된 상태가 된다.
+   */
+  setGoal: (goal: ReadingGoal, reading?: { order: ReadingOrder; customOrder: number[] }) => Promise<void>;
+  /** 읽음 체크 단위 전환 */
+  setCheckUnit: (unit: CheckUnit) => Promise<void>;
+  /** 현재 설정으로 OS 알림 스케줄을 재예약. requestPermission=true면 권한 팝업 허용 */
+  syncReminders: (options?: { requestPermission?: boolean }) => Promise<ReminderSyncResult>;
   setMission: (target: number | null) => Promise<void>;
   /** 절을 다 안 읽었는데 체크된 장을 안읽음으로 되돌림. 되돌린 장 수 반환 */
   reconcileChapters: () => number;
   isRead: (bookOrder: number, chapter: number) => boolean;
   depthOf: (bookOrder: number, chapter: number) => number;
   toggle: (bookOrder: number, chapter: number) => void;
+  /**
+   * 장 단위 체크 — 장과 그 장의 절을 함께 맞춘다.
+   * `defer`는 드래그 중 호출용: 쓰기와 점 채움만 하고 집계·동기화는 미룬다.
+   */
+  setChapterUnit: (bookOrder: number, chapter: number, read: boolean, defer?: boolean) => void;
+  /** 미뤄 둔 뒷처리(회차 승급·배지·스트릭·동기화)를 한 번에 — 드래그가 끝날 때 호출 */
+  flushChapterWrites: () => void;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
+  /**
+   * 인증번호(SMS)를 보낸다. 모아 둔 E.164 번호를 돌려주므로 화면이 그 값으로 확인을 건다 —
+   * 사용자가 입력창을 고쳐도 보낸 번호와 확인할 번호가 어긋나지 않는다.
+   *
+   * allowSignUp=false면 없는 번호로는 들어갈 수 없다 (로그인 길).
+   */
+  requestPhoneCode: (phone: string, allowSignUp: boolean) => Promise<string>;
+  /** 인증번호 확인 → 게스트 기록을 계정으로 이관하고 동기화 */
+  confirmPhoneCode: (phone: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
   sync: () => Promise<void>;
-}
-
-function readKeysForCycle(entries: ReadingLogEntry[], cycle: number): Set<string> {
-  return new Set(
-    entries.filter((e) => e.cycle === cycle && e.read).map((e) => chapterKey(e.bookOrder, e.chapter)),
-  );
 }
 
 function maxOf(depth: Map<string, number>): number {
@@ -79,9 +128,6 @@ function maxOf(depth: Map<string, number>): number {
   for (const v of depth.values()) if (v > m) m = v;
   return m;
 }
-
-const OT_TOTAL = BIBLE_BOOKS.filter((b) => b.order <= LAST_OT_ORDER).reduce((s, b) => s + b.chapterCount, 0);
-const NT_TOTAL = BIBLE_BOOKS.reduce((s, b) => s + b.chapterCount, 0) - OT_TOTAL;
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
@@ -111,41 +157,125 @@ function computeBadges(readKeys: Set<string>, completed: number, streak: number)
     completedBooks,
     pentateuchDone: pent === 5,
     gospelsDone: gos === 4,
-    otDone: otRead === OT_TOTAL,
-    ntDone: ntRead === NT_TOTAL,
+    otDone: otRead === OT_TOTAL_CHAPTERS,
+    ntDone: ntRead === NT_TOTAL_CHAPTERS,
     completedCycles: completed,
   };
   return earnedBadges(input);
 }
 
-/** 특정 사용자의 로컬 데이터를 읽어 파생 상태 계산 */
-function loadFor(userId: string) {
+/**
+ * 특정 사용자·역본의 로컬 데이터를 읽어 파생 상태 계산.
+ *
+ * 진행률·추천·점 채움은 고른 역본 것만 본다(개역한글을 읽은 것과 WEB을 읽은 것은 다른 읽음이다).
+ * 반면 연속 기록과 완독 횟수·누적 깊이는 역본을 가리지 않는다 — 무엇으로 읽었든 성경을 읽은 것이고,
+ * 역본을 바꿨다고 지난 N독이 사라지지는 않는다.
+ */
+function loadFor(userId: string, version: BibleVersion) {
   const driver = getDriver();
-  const entries = getReadingEntries(driver, userId);
-  const cycle = getCycleState(driver, userId).currentCycle;
-  const completed = completedCycles(entries);
-  const depth = depthByChapter(entries);
-  const readKeys = readKeysForCycle(entries, cycle);
+  // 역본을 키로 담는다 — 배열 인덱스를 맞추는 방식은 역본이 하나 늘면 조용히 어긋난다
+  const byVersion = new Map<BibleVersion, { entries: ReadingLogEntry[]; cycle: number }>(
+    BIBLE_VERSIONS.map((v) => [
+      v,
+      {
+        entries: getReadingEntries(driver, userId, v),
+        cycle: getCycleState(driver, userId, v).currentCycle,
+      },
+    ]),
+  );
+  const mine = byVersion.get(version) ?? { entries: [], cycle: 1 };
+  const all = [...byVersion.values()];
+  const completed = all.reduce((sum, v) => sum + completedCycles(v.entries), 0);
+  const depth = mergeDepthMaps(all.map((v) => depthByChapter(v.entries)));
+  const readKeys = readKeysForCycle(mine.entries, mine.cycle);
+  // 배지는 "지금까지 지나간 모든 장"으로 센다 — 받은 배지는 사라지지 않아야 한다.
+  // 역본을 합치는 것만으로는 부족하다: 완독하면 그 역본이 다음 회차로 올라가 현재 회차가
+  // 비므로, 완독하는 순간 창세기 완독·구약 완독 배지가 통째로 사라진다.
+  // depth의 키가 바로 그 집합이다(역본·회차를 모두 가로지른 읽은 장).
+  const everRead = new Set(depth.keys());
   const readDates = getReadDates(driver, userId);
   const streak = currentStreak(readDates, todayISO());
   return {
     userId,
-    entries,
-    cycle,
+    version,
+    entries: mine.entries,
+    cycle: mine.cycle,
     completed,
     readKeys,
     depth,
     maxDepth: maxOf(depth),
     readDates,
-    badges: computeBadges(readKeys, completed, streak),
+    badges: computeBadges(everRead, completed, streak),
   };
+}
+
+/**
+ * 장 읽음 기록이 바뀐 뒤의 공통 뒷처리: 회차 승급, 파생 상태 재계산, 새 배지 감지, 백그라운드 동기화.
+ * 절 단위 경로(toggle)와 장 단위 경로(setChapterUnit)가 같은 규칙을 쓰도록 한곳에 둔다.
+ */
+/**
+ * 로그인한 계정의 전화번호. Supabase는 번호를 `+` 없이 돌려주기도 하므로 다시 모은다 —
+ * 그대로 화면에 넣으면 '821062918111'이 보인다.
+ */
+async function accountPhone(): Promise<string | null> {
+  const raw = await getUserPhone();
+  return raw === null ? null : normalizePhone(raw);
+}
+
+/**
+ * 방금 생긴 세션을 이 기기의 주인으로 삼는다 — 게스트로 쌓은 기록을 계정으로 옮기고,
+ * 그 계정의 기록을 다시 읽고 동기화한다. 세 가지 로그인 길이 모두 이 뒷처리를 쓴다.
+ *
+ * 세션이 없으면(이메일 확인 대기 등) 아무것도 옮기지 않고 그 사정을 그대로 알린다 —
+ * 이관을 먼저 해 버리면 들어가지도 못한 계정으로 기록이 넘어가 게스트에게 빈 화면이 남는다.
+ */
+async function adoptSession(
+  get: () => ReadingStore,
+  set: (partial: Partial<ReadingStore>) => void,
+  noSessionMessage: string,
+): Promise<void> {
+  const uid = await getUserId();
+  if (!uid) throw new Error(noSessionMessage);
+  reassignUser(getDriver(), GUEST, uid);
+  const [email, phone] = await Promise.all([getUserEmail(), accountPhone()]);
+  set({ email, phone, ...loadFor(uid, get().version) });
+  await get().sync();
+}
+
+function afterChapterWrite(
+  get: () => ReadingStore,
+  set: (partial: Partial<ReadingStore>) => void,
+): void {
+  const driver = getDriver();
+  const { cycle, userId, version, completed: prevCompleted, badges: prevBadges } = get();
+  // 회차 승급은 그 역본의 완독만 본다 — 개역한글을 다 읽어도 WEB은 아직 1회차다
+  const completedHere = completedCycles(getReadingEntries(driver, userId, version));
+  if (completedHere >= cycle) {
+    upsertCycleState(
+      driver,
+      userId,
+      version,
+      { currentCycle: completedHere + 1, completedCycles: completedHere },
+      now(),
+    );
+  }
+  const next = loadFor(userId, version);
+  // 새로 획득한 배지 감지 (모달 트리거)
+  const fresh = [...next.badges].find((k) => !prevBadges.has(k)) ?? null;
+  // 완독 축하는 역본을 합친 수(state.completed)끼리 비교한다 —
+  // 역본별 수와 합계를 섞으면 두 역본을 읽는 사용자에게는 영원히 안 뜬다
+  set({ ...next, justCompleted: next.completed > prevCompleted, newBadge: fresh });
+  // 온라인이면 백그라운드 동기화 (실패해도 무시 — 오프라인 우선)
+  if (remote && userId !== GUEST) void get().sync();
 }
 
 export const useReadingStore = create<ReadingStore>((set, get) => ({
   ready: false,
   userId: GUEST,
   email: null,
+  phone: null,
   syncing: false,
+  version: 'KRV',
   cycle: 1,
   completed: 0,
   entries: [],
@@ -154,6 +284,7 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   maxDepth: 0,
   readDates: [],
   settings: DEFAULT_SETTINGS,
+  reminderSync: null,
   justCompleted: false,
   badges: new Set<string>(),
   newBadge: null,
@@ -168,16 +299,31 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
       clearVerseCache(getDriver());
       settings = await saveSettings({ verseCacheVersion: VERSE_CACHE_VERSION });
     }
+    // 0.9.x의 'KJV' 등 번들에 없는 역본 설정을 저장소에서도 한 번 정리한다
+    if (!isBundledTranslation(settings.translation)) {
+      settings = await saveSettings({ translation: toTranslation(settings.translation) });
+    }
+    const version = toTranslation(settings.translation);
+    // 역본 차원이 없던 때의 기록을 지금 보고 있는 역본 것으로 확정한다 (1회, 설계 §3.4)
+    claimLegacyVersion(getDriver(), version);
+    // 목표 시작일을 한 번 못박는다 — 비어 있으면 기한이 날마다 밀려 진도 기준이 흐려진다
+    if (!settings.goalStartedOn) {
+      settings = await saveSettings({ goalStartedOn: todayISO() });
+    }
     let userId = GUEST;
     let email: string | null = null;
+    let phone: string | null = null;
     if (remote) {
       const uid = await getUserId();
       if (uid) {
         userId = uid;
-        email = await getUserEmail();
+        [email, phone] = await Promise.all([getUserEmail(), accountPhone()]);
       }
     }
-    set({ ready: true, settings, email, ...loadFor(userId) });
+    set({ ready: true, settings, email, phone, ...loadFor(userId, version) });
+    // 저장된 리마인더 설정을 OS 스케줄에 재반영 (권한 팝업은 띄우지 않음)
+    // 이미 syncReminders 내부에서 로깅하므로 여기서는 미처리 거부만 막는다
+    void get().syncReminders().catch(() => undefined);
     if (remote && userId !== GUEST) await get().sync();
     // 불변식 강제: 장 읽음 = 그 장의 절을 모두 읽음. 절이 덜 찬 장은 안읽음 처리.
     get().reconcileChapters();
@@ -186,7 +332,45 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   updateSettings: async (patch) => {
     const settings = await saveSettings(patch);
     set({ settings });
+    // 역본을 바꾸면 읽음 기록이 통째로 달라진다 — 점·진도·추천을 그 역본 것으로 다시 읽는다
+    if ('translation' in patch) {
+      const version = toTranslation(settings.translation);
+      if (version !== get().version) {
+        set(loadFor(get().userId, version));
+        // 불변식(장 읽음 = 그 장의 절을 모두 읽음)은 역본마다 따로 성립해야 한다.
+        // 넘어온 역본은 이번 실행에서 아직 검사된 적이 없으므로 여기서 맞춘다.
+        get().reconcileChapters();
+      }
+    }
+    if (REMINDER_KEYS.some((key) => key in patch)) {
+      // 사용자가 알림을 켜는 변경일 때만 권한 팝업을 띄운다 (온보딩·알림 화면 공통 경로)
+      await get().syncReminders({ requestPermission: patch.reminderOn === true });
+    }
   },
+
+  syncReminders: async (options = {}) => {
+    try {
+      const result = await syncRemindersFromSettings(get().settings, options);
+      // 더 최신 동기화에 밀린 결과는 상태를 덮어쓰지 않는다
+      if (!result.superseded) set({ reminderSync: result });
+      return result;
+    } catch (error) {
+      console.error('리마인더 동기화 실패:', error);
+      throw new Error('알림 예약에 실패했습니다.');
+    }
+  },
+
+  setGoal: async (goal, reading) => {
+    await get().updateSettings({
+      ...goalToSettings(goal),
+      ...(reading ? { order: reading.order, customOrder: [...reading.customOrder] } : {}),
+    });
+  },
+
+  setCheckUnit: async (unit) => {
+    await get().updateSettings({ checkUnit: unit });
+  },
+
 
   setMission: async (target) => {
     await get().updateSettings({ missionTarget: target });
@@ -194,20 +378,20 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
 
   reconcileChapters: () => {
     const driver = getDriver();
-    const { userId, cycle } = get();
-    const readChapters = getReadingEntries(driver, userId).filter((e) => e.cycle === cycle && e.read);
+    const { userId, version, cycle } = get();
+    const readChapters = getReadingEntries(driver, userId, version).filter((e) => e.cycle === cycle && e.read);
     let cleared = 0;
     for (const e of readChapters) {
       const book = BIBLE_BOOKS.find((b) => b.order === e.bookOrder);
       if (!book) continue;
       const total = book.verses[e.chapter - 1] ?? 0;
-      const vcount = countVerseReads(driver, userId, cycle, e.bookOrder, e.chapter);
-      if (vcount < total) {
-        setChapterRead(driver, { userId, cycle, bookOrder: e.bookOrder, chapter: e.chapter, read: false, now: now() });
+      const ref = { userId, version, cycle, bookOrder: e.bookOrder, chapter: e.chapter };
+      if (countVerseReads(driver, ref) < total) {
+        setChapterRead(driver, { ...ref, read: false, now: now() });
         cleared += 1;
       }
     }
-    set(loadFor(userId));
+    set(loadFor(userId, version));
     return cleared;
   },
 
@@ -215,59 +399,91 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   depthOf: (bookOrder, chapter) => get().depth.get(chapterKey(bookOrder, chapter)) ?? 0,
 
   toggle: (bookOrder, chapter) => {
-    const driver = getDriver();
-    const { cycle, readKeys, userId, completed: prevCompleted, badges: prevBadges } = get();
+    // 절 데이터는 건드리지 않는다 — 절 체크 변화에 맞춰 장 행만 따라가는 경로다
+    const { cycle, readKeys, userId, version } = get();
     const willRead = !readKeys.has(chapterKey(bookOrder, chapter));
-    setChapterRead(driver, { userId, cycle, bookOrder, chapter, read: willRead, now: now() });
+    setChapterRead(getDriver(), { userId, version, cycle, bookOrder, chapter, read: willRead, now: now() });
+    afterChapterWrite(get, set);
+  },
 
-    const entries = getReadingEntries(driver, userId);
-    const completed = completedCycles(entries);
-    if (completed >= cycle) {
-      upsertCycleState(driver, userId, { currentCycle: completed + 1, completedCycles: completed }, now());
+  setChapterUnit: (bookOrder, chapter, read, defer = false) => {
+    const { cycle, userId, version, readKeys } = get();
+    const book = BIBLE_BOOKS.find((b) => b.order === bookOrder);
+    const verseCount = book?.verses[chapter - 1];
+    if (!book || verseCount === undefined) {
+      // 데이터에 없는 장은 화면에 그려지지 않으므로 정상 경로에서는 올 수 없다
+      console.error('장 단위 체크 대상을 찾지 못했습니다:', bookOrder, chapter);
+      return;
     }
-    const next = loadFor(userId);
-    // 새로 획득한 배지 감지 (모달 트리거)
-    const fresh = [...next.badges].find((k) => !prevBadges.has(k)) ?? null;
-    set({ ...next, justCompleted: completed > prevCompleted, newBadge: fresh });
-    // 온라인이면 백그라운드 동기화 (실패해도 무시 — 오프라인 우선)
-    if (remote && userId !== GUEST) void get().sync();
+    setChapterUnitRead(getDriver(), {
+      userId,
+      version,
+      cycle,
+      bookOrder,
+      chapter,
+      verseCount,
+      read,
+      now: now(),
+    });
+    if (!defer) {
+      afterChapterWrite(get, set);
+      return;
+    }
+    // 드래그 중: 점이 손가락을 바로 따라오도록 읽음 키만 갱신하고(새 Set으로 교체 — 변형하지 않는다)
+    // 무거운 집계·동기화는 flushChapterWrites로 미룬다
+    const key = chapterKey(bookOrder, chapter);
+    if (readKeys.has(key) === read) return;
+    const nextKeys = new Set(readKeys);
+    if (read) nextKeys.add(key);
+    else nextKeys.delete(key);
+    set({ readKeys: nextKeys });
+  },
+
+  flushChapterWrites: () => {
+    afterChapterWrite(get, set);
   },
 
   sync: async () => {
-    const { userId } = get();
+    const { userId, syncing } = get();
     if (!remote || userId === GUEST) return;
+    // 이미 돌고 있으면 겹치지 않는다 — 두 동기화가 서로의 커서·상태를 덮어쓴다
+    if (syncing) return;
     set({ syncing: true });
     try {
       await runSync(getDriver(), remote, userId, now());
     } catch {
       // 오프라인/네트워크 오류는 무시 (로컬 우선)
     }
-    set({ syncing: false, ...loadFor(get().userId) });
+    set({ syncing: false, ...loadFor(get().userId, get().version) });
   },
 
   signIn: async (email, password) => {
     await authSignIn(email, password);
-    const uid = await getUserId();
-    if (!uid) throw new Error('로그인 세션을 가져오지 못했습니다.');
-    reassignUser(getDriver(), GUEST, uid);
-    set({ email: await getUserEmail(), ...loadFor(uid) });
-    await get().sync();
+    await adoptSession(get, set, '로그인 세션을 가져오지 못했습니다.');
   },
 
   signUp: async (email, password) => {
     await authSignUp(email, password);
-    const uid = await getUserId();
-    if (!uid) {
-      // 이메일 확인이 필요한 설정인 경우 세션이 없음
-      throw new Error('확인 메일을 보냈습니다. 메일 인증 후 로그인해 주세요.');
-    }
-    reassignUser(getDriver(), GUEST, uid);
-    set({ email: await getUserEmail(), ...loadFor(uid) });
-    await get().sync();
+    // 이메일 확인이 필요한 설정인 경우 세션이 없다
+    await adoptSession(get, set, '확인 메일을 보냈습니다. 메일 인증 후 로그인해 주세요.');
+  },
+
+  requestPhoneCode: async (phone, allowSignUp) => {
+    const e164 = normalizePhone(phone);
+    if (e164 === null) throw new Error('전화번호를 다시 확인해 주세요.');
+    await sendPhoneOtp(e164, allowSignUp);
+    return e164;
+  },
+
+  confirmPhoneCode: async (phone, code) => {
+    const e164 = normalizePhone(phone);
+    if (e164 === null) throw new Error('전화번호를 다시 확인해 주세요.');
+    await verifyPhoneOtp(e164, code);
+    await adoptSession(get, set, '인증을 끝내지 못했습니다. 다시 시도해 주세요.');
   },
 
   signOut: async () => {
     await authSignOut();
-    set({ email: null, ...loadFor(GUEST) });
+    set({ email: null, phone: null, ...loadFor(GUEST, get().version) });
   },
 }));

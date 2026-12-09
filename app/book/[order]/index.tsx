@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChapterDot, DotMatrix } from '../../../components/DotMatrix';
 import { bookName, useLocale } from '../../../lib/i18n';
+import { usePremiumStore } from '../../../lib/store/premiumStore';
 import { useReadingStore } from '../../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../../src/data/bibleData';
 import { depthToInkStep } from '../../../src/domain/cycle';
@@ -18,6 +19,7 @@ type Mode = 'current' | 'cumulative';
 
 export default function BookDetailScreen() {
   const router = useRouter();
+  const canVerseUnit = usePremiumStore((s) => s.can('verseUnit'));
   const { order } = useLocalSearchParams<{ order: string }>();
   const bookOrder = Number(order);
   const book = BIBLE_BOOKS.find((b) => b.order === bookOrder);
@@ -71,7 +73,7 @@ export default function BookDetailScreen() {
         </Pressable>
       </View>
       <Text style={styles.count}>
-        절 트래커 · {readCount} / {book.chapterCount} 장 읽음
+        {canVerseUnit ? '절 트래커' : '장 트래커'} · {readCount} / {book.chapterCount} 장 읽음
       </Text>
 
       <View style={styles.toggle}>
@@ -99,7 +101,11 @@ export default function BookDetailScreen() {
           </View>
         )}
 
-        <Text style={styles.hint}>장을 누르면 그 장의 절을 체크할 수 있어요. 점 크기는 장 길이(절 수)입니다.</Text>
+        <Text style={styles.hint}>
+          {canVerseUnit
+            ? '장을 누르면 그 장의 절을 체크할 수 있어요. 점 크기는 장 길이(절 수)입니다.'
+            : '절 단위 체크는 프리미엄 기능이에요. 점 크기는 장 길이(절 수)입니다.'}
+        </Text>
       </ScrollView>
     </SafeAreaView>
   );

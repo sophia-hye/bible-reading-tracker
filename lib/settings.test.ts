@@ -1,0 +1,167 @@
+// lib/settings.ts 단위 테스트 — AsyncStorage는 메모리로 모킹.
+
+const store = new Map<string, string>();
+
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn(async (k: string) => store.get(k) ?? null),
+  setItem: jest.fn(async (k: string, v: string) => {
+    store.set(k, v);
+  }),
+}));
+
+import {
+  DEFAULT_SETTINGS,
+  goalFromSettings,
+  goalToSettings,
+  loadSettings,
+  migrateSettings,
+  saveSettings,
+} from './settings';
+
+const KEY = 'brt_settings';
+
+beforeEach(() => {
+  store.clear();
+});
+
+describe('기본 설정', () => {
+  it('목표는 1년 성경 완독, 체크는 절 단위 — 0.9.x 동작을 유지한다', () => {
+    expect(DEFAULT_SETTINGS.goalKind).toBe('whole');
+    expect(DEFAULT_SETTINGS.goalDays).toBe(365);
+    expect(DEFAULT_SETTINGS.checkUnit).toBe('verse');
+  });
+});
+
+describe('goalFromSettings / goalToSettings', () => {
+  it('왕복해도 같은 목표', () => {
+    const goal = { kind: 'books' as const, preset: null, books: [19, 20], days: 60, startedOn: '2026-03-01' };
+    const roundTrip = goalFromSettings({ ...DEFAULT_SETTINGS, ...goalToSettings(goal) });
+    expect(roundTrip).toEqual(goal);
+  });
+
+  it('고른 책 배열을 복사해 담는다 — 원본과 엮이지 않는다', () => {
+    const books = [1, 2];
+    const patch = goalToSettings({ kind: 'books', preset: null, books, days: 30, startedOn: '2026-03-01' });
+    expect(patch.goalBooks).toEqual([1, 2]);
+    expect(patch.goalBooks).not.toBe(books);
+  });
+});
+
+describe('migrateSettings — 0.9.x 통독 계획을 목표로', () => {
+  it('year-1은 성경 완독 365일', () => {
+    const next = migrateSettings({ planId: 'year-1', locale: 'en' });
+    expect(next.goalKind).toBe('whole');
+    expect(next.goalDays).toBe(365);
+    expect(next.locale).toBe('en');
+  });
+
+  it('nt-90은 신약 프리셋 90일', () => {
+    const next = migrateSettings({ planId: 'nt-90' });
+    expect(next.goalKind).toBe('preset');
+    expect(next.goalPreset).toBe('nt');
+    expect(next.goalDays).toBe(90);
+  });
+
+  it('psalms-30은 시편·잠언 30일', () => {
+    const next = migrateSettings({ planId: 'psalms-30' });
+    expect(next.goalPreset).toBe('psalms-proverbs');
+    expect(next.goalDays).toBe(30);
+  });
+
+  it('custom은 고른 범위를 책 목록으로 펼친다', () => {
+    const next = migrateSettings({ planId: 'custom', customStartOrder: 40, customEndOrder: 43, customDays: 45 });
+    expect(next.goalKind).toBe('books');
+    expect(next.goalBooks).toEqual([40, 41, 42, 43]);
+    expect(next.goalDays).toBe(45);
+  });
+
+  it('옛 계획 키는 남기지 않는다', () => {
+    const next = migrateSettings({ planId: 'year-1', customStartOrder: 1 }) as unknown as Record<string, unknown>;
+    expect(next.planId).toBeUndefined();
+    expect(next.customStartOrder).toBeUndefined();
+  });
+
+  it('이미 목표가 있으면 그대로 둔다', () => {
+    const next = migrateSettings({ goalKind: 'preset', goalPreset: 'gospels', goalDays: 21, planId: 'year-1' });
+    expect(next.goalPreset).toBe('gospels');
+    expect(next.goalDays).toBe(21);
+  });
+
+  it('비어 있는 저장값도 기본 설정으로 채운다', () => {
+    expect(migrateSettings({})).toEqual({ ...DEFAULT_SETTINGS });
+  });
+});
+
+describe('migrateSettings — 깨진 저장값 검역', () => {
+  it('날짜 형식이 아닌 시작일은 비운다 — NaN 진도를 막는다', () => {
+    expect(migrateSettings({ goalKind: 'whole', goalStartedOn: 'yesterday' }).goalStartedOn).toBe('');
+    expect(migrateSettings({ goalKind: 'whole', goalStartedOn: 12345 }).goalStartedOn).toBe('');
+    expect(migrateSettings({ goalKind: 'whole', goalStartedOn: '2026-12-07' }).goalStartedOn).toBe('2026-12-07');
+  });
+
+  it('책 목록이 배열이 아니거나 범위를 벗어난 값은 걸러낸다', () => {
+    expect(migrateSettings({ goalKind: 'books', goalBooks: 'nope' }).goalBooks).toEqual([]);
+    expect(migrateSettings({ goalKind: 'books', goalBooks: [1, 0, 67, 2.5, 66, '3'] }).goalBooks).toEqual([1, 66]);
+  });
+
+  it('기간은 양의 정수로 맞춘다', () => {
+    expect(migrateSettings({ goalKind: 'whole', goalDays: '90' }).goalDays).toBe(90);
+    expect(migrateSettings({ goalKind: 'whole', goalDays: 0 }).goalDays).toBe(DEFAULT_SETTINGS.goalDays);
+    expect(migrateSettings({ goalKind: 'whole', goalDays: 'many' }).goalDays).toBe(DEFAULT_SETTINGS.goalDays);
+    expect(migrateSettings({ goalKind: 'whole', goalDays: 45.7 }).goalDays).toBe(45);
+  });
+
+  it('모르는 범위 종류와 체크 단위는 기본값으로 떨어진다', () => {
+    const next = migrateSettings({ goalKind: 'everything', checkUnit: 'paragraph' });
+    expect(next.goalKind).toBe('whole');
+    expect(next.checkUnit).toBe('verse');
+  });
+
+  it('프리셋 아이디가 문자열이 아니면 비운다', () => {
+    expect(migrateSettings({ goalKind: 'preset', goalPreset: 7 }).goalPreset).toBeNull();
+  });
+
+  it('읽기 순서를 아는 값만 받는다', () => {
+    expect(migrateSettings({ goalKind: 'whole', order: 'genre' }).order).toBe('genre');
+    expect(migrateSettings({ goalKind: 'whole', order: 'nt-first' }).order).toBe('nt-first');
+    // 모르는 값·빠진 값은 정경 순서로 — 추천 경로가 비지 않게
+    expect(migrateSettings({ goalKind: 'whole', order: 'topical' }).order).toBe('canonical');
+    expect(migrateSettings({ goalKind: 'whole', order: 3 }).order).toBe('canonical');
+    expect(migrateSettings({ goalKind: 'whole' }).order).toBe('canonical');
+    expect(migrateSettings({ goalKind: 'whole', order: 'custom' }).order).toBe('custom');
+  });
+
+  it('사용자 지정 차례는 1..66 정수만, 중복 없이 적힌 순서대로', () => {
+    expect(migrateSettings({ goalKind: 'whole', customOrder: [40, 1, 19] }).customOrder).toEqual([40, 1, 19]);
+    expect(migrateSettings({ goalKind: 'whole', customOrder: [40, 40, 1] }).customOrder).toEqual([40, 1]);
+    expect(migrateSettings({ goalKind: 'whole', customOrder: [0, 67, 1.5, '3', null, 5] }).customOrder).toEqual([5]);
+    expect(migrateSettings({ goalKind: 'whole', customOrder: 'nope' }).customOrder).toEqual([]);
+    expect(migrateSettings({ goalKind: 'whole' }).customOrder).toEqual([]);
+  });
+});
+
+describe('loadSettings / saveSettings', () => {
+  it('저장한 적 없으면 기본 설정', async () => {
+    await expect(loadSettings()).resolves.toEqual({ ...DEFAULT_SETTINGS });
+  });
+
+  it('0.9.x 저장값을 읽을 때 목표로 옮긴다', async () => {
+    store.set(KEY, JSON.stringify({ planId: 'days-90', translation: 'KRV', onboardingDone: true }));
+    const loaded = await loadSettings();
+    expect(loaded.goalKind).toBe('whole');
+    expect(loaded.goalDays).toBe(90);
+    expect(loaded.onboardingDone).toBe(true);
+  });
+
+  it('깨진 JSON이면 기본 설정으로 버틴다', async () => {
+    store.set(KEY, '{nope');
+    await expect(loadSettings()).resolves.toEqual({ ...DEFAULT_SETTINGS });
+  });
+
+  it('부분 패치를 합쳐 저장한다', async () => {
+    const saved = await saveSettings({ checkUnit: 'chapter' });
+    expect(saved.checkUnit).toBe('chapter');
+    expect(saved.goalDays).toBe(DEFAULT_SETTINGS.goalDays);
+    await expect(loadSettings()).resolves.toEqual(saved);
+  });
+});

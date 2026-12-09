@@ -22,7 +22,7 @@ export const BADGES: BadgeDef[] = [
 ];
 
 export interface BadgeInput {
-  readCount: number; // 현재 회차 읽은 장
+  readCount: number; // 지금까지 지나간 장 (역본·회차를 가로지른 수 — 받은 배지는 사라지지 않는다)
   streak: number;
   completedBooks: number;
   pentateuchDone: boolean;

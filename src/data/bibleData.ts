@@ -2,7 +2,14 @@
 // Normalizes two bundled datasets onto a single canonical key (order 1..66)
 // and validates their integrity at load time. See design §3.2.1.
 
-import { BibleBook, Testament, TOTAL_BOOKS, TOTAL_CHAPTERS, TOTAL_VERSES } from '../types/bible';
+import {
+  BibleBook,
+  LAST_OT_ORDER,
+  Testament,
+  TOTAL_BOOKS,
+  TOTAL_CHAPTERS,
+  TOTAL_VERSES,
+} from '../types/bible';
 import verseCounts from './verse-counts.json';
 import verseLengthSteps from './verse-length-steps.json';
 
@@ -58,6 +65,16 @@ export const BIBLE_BOOKS: BibleBook[] = rawBooks
 
 const BOOK_BY_ORDER = new Map<number, BibleBook>(BIBLE_BOOKS.map((b) => [b.order, b]));
 
+/**
+ * 구약·신약의 총 장 수. 두 화면(홈의 구약/신약 바, 스토어의 완독 배지)이 같은 식을
+ * 따로 적어 두고 있었다 — 한쪽만 바뀌면 조용히 어긋나므로 데이터 옆에 한 번만 센다.
+ */
+export const OT_TOTAL_CHAPTERS: number = BIBLE_BOOKS.filter((b) => b.order <= LAST_OT_ORDER).reduce(
+  (sum, b) => sum + b.chapterCount,
+  0,
+);
+export const NT_TOTAL_CHAPTERS: number = BIBLE_BOOKS.reduce((sum, b) => sum + b.chapterCount, 0) - OT_TOTAL_CHAPTERS;
+
 export function getBook(order: number): BibleBook {
   const book = BOOK_BY_ORDER.get(order);
   if (!book) throw new Error(`Unknown book order: ${order}`);
@@ -73,7 +90,7 @@ export interface IntegrityResult {
  * 정적 데이터 무결성 검증 (빌드/로드 게이트, 설계 §3.2.1).
  * ① 66권 ② 장합 1189 ③ verses.length===chapterCount
  * ④ steps 문자열 길이===totalVerses ⑤ 두 JSON 키 1:1 매칭(시편 정규화)
- * ⑥ 절합 31102
+ * ⑥ 절합 TOTAL_VERSES
  */
 export function validateBibleData(): IntegrityResult {
   const errors: string[] = [];

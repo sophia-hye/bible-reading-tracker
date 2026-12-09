@@ -4,6 +4,7 @@ import {
   defaultMissionTarget,
   depthByChapter,
   depthToInkStep,
+  mergeDepthMaps,
   isCycleComplete,
   MISSION_LADDER,
   nextMission,
@@ -52,6 +53,28 @@ describe('depth (누적 회독 깊이)', () => {
     const depth = depthByChapter(entries);
     expect(depth.get(chapterKey(1, 1))).toBe(2);
     expect(depth.get(chapterKey(1, 2))).toBe(1);
+  });
+
+  it('mergeDepthMaps: 역본별 깊이를 더한다 — 같은 장을 두 역본으로 읽으면 두 번이다', () => {
+    const krv = depthByChapter([
+      { bookOrder: 1, chapter: 1, cycle: 1, read: true },
+      { bookOrder: 1, chapter: 2, cycle: 1, read: true },
+    ]);
+    const web = depthByChapter([{ bookOrder: 1, chapter: 1, cycle: 1, read: true }]);
+
+    const merged = mergeDepthMaps([krv, web]);
+    expect(merged.get(chapterKey(1, 1))).toBe(2);
+    expect(merged.get(chapterKey(1, 2))).toBe(1);
+  });
+
+  it('mergeDepthMaps: 입력 맵을 바꾸지 않는다', () => {
+    const krv = new Map([[chapterKey(1, 1), 1]]);
+    mergeDepthMaps([krv, new Map([[chapterKey(1, 1), 1]])]);
+    expect(krv.get(chapterKey(1, 1))).toBe(1);
+  });
+
+  it('mergeDepthMaps: 빈 입력은 빈 맵', () => {
+    expect(mergeDepthMaps([]).size).toBe(0);
   });
 
   it('depthToInkStep maps depth to ink steps', () => {

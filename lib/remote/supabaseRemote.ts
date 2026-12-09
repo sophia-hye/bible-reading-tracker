@@ -2,23 +2,53 @@
 // 의존하지 않고 RemoteApi 인터페이스만 사용 → 백엔드 교체 가능.
 
 import { RemoteReadingLog } from '../../src/db/readingRepo';
-import { RemoteApi } from '../../src/services/remote';
+import { RemoteChapterNote, RemoteVerseHighlight } from '../../src/db/noteSyncRepo';
+import { isBibleVersion } from '../../src/types/bible';
+import { RemoteApi, RemotePullPage } from '../../src/services/remote';
 import { getSupabase } from '../supabase';
 
-interface ReadingLogRow {
+interface ServerRow {
+  updated_at: string;
+}
+
+interface ReadingLogRow extends ServerRow {
   user_id: string;
+  version: string;
   cycle: number;
   book_order: number;
   chapter: number;
   read: boolean;
   read_at: string | null;
   source: string;
-  updated_at: string;
 }
 
-function toRow(r: RemoteReadingLog): ReadingLogRow {
+// 메모와 하이라이트가 함께 쓰는 좌표 — 역본도 회차도 없다 (src/domain/note.ts)
+interface NoteKeyRow extends ServerRow {
+  user_id: string;
+  book_order: number;
+  chapter: number;
+  deleted: boolean;
+}
+
+interface ChapterNoteRow extends NoteKeyRow {
+  body: string;
+}
+
+interface VerseHighlightRow extends NoteKeyRow {
+  verse: number;
+  color: string;
+}
+
+/**
+ * upsert에 넘길 수 있는 행. 제네릭으로 두면 supabase-js의 upsert 타입이 열 이름을
+ * 좁히지 못해 통째로 거부한다 — 그래서 실제로 쓰는 표들의 합집합으로 못박는다.
+ */
+type PushRow = ReadingLogRow | ChapterNoteRow | VerseHighlightRow;
+
+function toReadingLogRow(r: RemoteReadingLog): ReadingLogRow {
   return {
     user_id: r.userId,
+    version: r.version,
     cycle: r.cycle,
     book_order: r.bookOrder,
     chapter: r.chapter,
@@ -29,9 +59,17 @@ function toRow(r: RemoteReadingLog): ReadingLogRow {
   };
 }
 
-function fromRow(row: ReadingLogRow): RemoteReadingLog {
+/**
+ * 서버 행 → 도메인 행. 아는 역본이 아니면 null을 돌려 그 행을 버린다.
+ * 서버의 version은 TEXT라 '모르는 역본'('') 행과 미래 버전 앱이 올린 역본이 섞여 있을 수 있다.
+ * 그런 행을 개역한글로 바꿔 읽으면 안 읽은 장이 읽음으로 들어오므로 건너뛴다 —
+ * 그 역본을 아는 앱 버전이 제대로 내려받는다.
+ */
+function fromReadingLogRow(row: ReadingLogRow): RemoteReadingLog | null {
+  if (!isBibleVersion(row.version)) return null;
   return {
     userId: row.user_id,
+    version: row.version,
     cycle: row.cycle,
     bookOrder: row.book_order,
     chapter: row.chapter,
@@ -42,26 +80,142 @@ function fromRow(row: ReadingLogRow): RemoteReadingLog {
   };
 }
 
+function toChapterNoteRow(r: RemoteChapterNote): ChapterNoteRow {
+  return {
+    user_id: r.userId,
+    book_order: r.bookOrder,
+    chapter: r.chapter,
+    body: r.body,
+    deleted: r.deleted,
+    updated_at: r.updatedAt,
+  };
+}
+
+function toVerseHighlightRow(r: RemoteVerseHighlight): VerseHighlightRow {
+  return {
+    user_id: r.userId,
+    book_order: r.bookOrder,
+    chapter: r.chapter,
+    verse: r.verse,
+    color: r.color,
+    deleted: r.deleted,
+    updated_at: r.updatedAt,
+  };
+}
+
+function client() {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase not configured');
+  return supabase;
+}
+
+async function pushRows(
+  table: string,
+  onConflict: string,
+  rows: readonly PushRow[],
+  label: string,
+): Promise<void> {
+  if (rows.length === 0) return;
+  const { error } = await client()
+    .from(table)
+    .upsert([...rows], { onConflict });
+  if (error) throw new Error(`${label} failed: ${error.message}`);
+}
+
+/**
+ * "내 행 중 since 이후 바뀐 것"을 긁어 도메인 행으로 바꾼다.
+ *
+ * 커서(maxUpdatedAt)는 **버린 행까지 세어** 전진시킨다 — map이 null을 돌린 행이 가장 늦은
+ * 행이면 커서가 그 자리에 멈춰 매번 같은 이력을 다시 받는다.
+ */
+async function pullRows<Row extends ServerRow, T>(
+  table: string,
+  userId: string,
+  since: string | null,
+  map: (row: Row) => T | null,
+  label: string,
+): Promise<RemotePullPage<T>> {
+  let query = client().from(table).select('*').eq('user_id', userId);
+  if (since !== null) query = query.gt('updated_at', since);
+  const { data, error } = await query;
+  if (error) throw new Error(`${label} failed: ${error.message}`);
+  const fetched = data as Row[];
+  let maxUpdatedAt: string | null = null;
+  for (const row of fetched) {
+    if (maxUpdatedAt === null || row.updated_at > maxUpdatedAt) maxUpdatedAt = row.updated_at;
+  }
+  const rows = fetched.map(map).filter((r): r is T => r !== null);
+  return { rows, maxUpdatedAt };
+}
+
 export function createSupabaseRemote(): RemoteApi {
   return {
     async pushReadingLogs(rows: RemoteReadingLog[]): Promise<void> {
-      if (rows.length === 0) return;
-      const supabase = getSupabase();
-      if (!supabase) throw new Error('Supabase not configured');
-      const { error } = await supabase
-        .from('brt_reading_log')
-        .upsert(rows.map(toRow), { onConflict: 'user_id,cycle,book_order,chapter' });
-      if (error) throw new Error(`pushReadingLogs failed: ${error.message}`);
+      await pushRows(
+        'brt_reading_log',
+        'user_id,version,cycle,book_order,chapter',
+        rows.map(toReadingLogRow),
+        'pushReadingLogs',
+      );
     },
 
-    async pullReadingLogs(userId: string, since: string | null): Promise<RemoteReadingLog[]> {
-      const supabase = getSupabase();
-      if (!supabase) throw new Error('Supabase not configured');
-      let query = supabase.from('brt_reading_log').select('*').eq('user_id', userId);
-      if (since !== null) query = query.gt('updated_at', since);
-      const { data, error } = await query;
-      if (error) throw new Error(`pullReadingLogs failed: ${error.message}`);
-      return (data as ReadingLogRow[]).map(fromRow);
+    async pullReadingLogs(userId, since): Promise<RemotePullPage<RemoteReadingLog>> {
+      return pullRows('brt_reading_log', userId, since, fromReadingLogRow, 'pullReadingLogs');
+    },
+
+    async pushChapterNotes(rows: RemoteChapterNote[]): Promise<void> {
+      await pushRows(
+        'brt_chapter_note',
+        'user_id,book_order,chapter',
+        rows.map(toChapterNoteRow),
+        'pushChapterNotes',
+      );
+    },
+
+    async pullChapterNotes(userId, since): Promise<RemotePullPage<RemoteChapterNote>> {
+      return pullRows<ChapterNoteRow, RemoteChapterNote>(
+        'brt_chapter_note',
+        userId,
+        since,
+        (row) => ({
+          userId: row.user_id,
+          bookOrder: row.book_order,
+          chapter: row.chapter,
+          body: row.body,
+          deleted: row.deleted,
+          updatedAt: row.updated_at,
+        }),
+        'pullChapterNotes',
+      );
+    },
+
+    async pushVerseHighlights(rows: RemoteVerseHighlight[]): Promise<void> {
+      await pushRows(
+        'brt_verse_highlight',
+        'user_id,book_order,chapter,verse',
+        rows.map(toVerseHighlightRow),
+        'pushVerseHighlights',
+      );
+    },
+
+    // 색은 걸러내지 않는다 — 팔레트 밖 색도 그대로 보관하고 화면에 넣을 때 건너뛴다
+    // (src/db/noteSyncRepo.ts의 RemoteVerseHighlight 주석)
+    async pullVerseHighlights(userId, since): Promise<RemotePullPage<RemoteVerseHighlight>> {
+      return pullRows<VerseHighlightRow, RemoteVerseHighlight>(
+        'brt_verse_highlight',
+        userId,
+        since,
+        (row) => ({
+          userId: row.user_id,
+          bookOrder: row.book_order,
+          chapter: row.chapter,
+          verse: row.verse,
+          color: row.color,
+          deleted: row.deleted,
+          updatedAt: row.updated_at,
+        }),
+        'pullVerseHighlights',
+      );
     },
   };
 }

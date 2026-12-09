@@ -1,36 +1,32 @@
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookProgressBar } from '../../components/BookProgressBar';
 import { ProgressRing } from '../../components/ProgressRing';
+import { labelFor } from '../../lib/bibleText';
 import { useLocale, useT } from '../../lib/i18n';
+import { goalFromSettings } from '../../lib/settings';
+import { usePremiumStore } from '../../lib/store/premiumStore';
 import { useReadingStore } from '../../lib/store/readingStore';
-import { BIBLE_BOOKS } from '../../src/data/bibleData';
+import { clearReadingWidget, pushReadingWidget } from '../../lib/widget/readingWidget';
+import { BIBLE_BOOKS, NT_TOTAL_CHAPTERS, OT_TOTAL_CHAPTERS } from '../../src/data/bibleData';
+import { effectiveGoal, findGoalPreset, goalBooks, goalProgress } from '../../src/domain/goal';
+import { readingSequence } from '../../src/domain/readingOrder';
 import { recommendNext } from '../../src/domain/recommend';
 import { progressSummary } from '../../src/domain/progress';
 import { currentStreak } from '../../src/domain/streak';
+import { weekDates } from '../../src/domain/week';
 import { defaultMissionTarget } from '../../src/domain/cycle';
-import { LAST_OT_ORDER, TOTAL_CHAPTERS } from '../../src/types/bible';
 
-const OT_TOTAL = BIBLE_BOOKS.filter((b) => b.order <= LAST_OT_ORDER).reduce((s, b) => s + b.chapterCount, 0);
-const NT_TOTAL = TOTAL_CHAPTERS - OT_TOTAL;
 const WEEKDAYS_KO = ['월', '화', '수', '목', '금', '토', '일'];
 const WEEKDAYS_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
+/** 하루에 추천하는 장 수의 상한 — 목표가 빡빡해도 한 화면에 담기는 분량까지만 권한다 */
+const MAX_DAILY_CHAPTERS = 10;
+
 function utcToday(): string {
   return new Date().toISOString().slice(0, 10);
-}
-function addDays(iso: string, n: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-function weekDates(today: string): string[] {
-  const dow = new Date(`${today}T00:00:00Z`).getUTCDay(); // 0=Sun
-  const sinceMon = (dow + 6) % 7;
-  const monday = addDays(today, -sinceMon);
-  return Array.from({ length: 7 }, (_v, i) => addDays(monday, i));
 }
 function formatDate(locale: 'ko' | 'en'): string {
   const d = new Date();
@@ -45,12 +41,65 @@ export default function HomeScreen() {
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
-  const { ready, cycle, entries, isRead, readDates, settings } = useReadingStore();
+  const { ready, cycle, completed, entries, isRead, readDates, settings, version } = useReadingStore();
 
-  const missionTarget = settings.missionTarget ?? defaultMissionTarget(cycle);
+  // 미션 목표는 역본을 합친 완독 횟수 기준이다(§3.4a) — 미션 화면과 같은 값을 보여야 한다
+  const missionTarget = settings.missionTarget ?? defaultMissionTarget(completed + 1);
   const summary = progressSummary(entries, cycle);
-  const rec = recommendNext(BIBLE_BOOKS, isRead, 3);
   const today = utcToday();
+  const canCustomGoal = usePremiumStore((s) => s.can('customGoal'));
+  // 홈 위젯은 프리미엄이다(FR-25·49) — 판정이 끝나기 전에는 둘 중 어느 쪽도 밀어 넣지 않는다
+  const premiumReady = usePremiumStore((s) => s.ready);
+  const canWidget = usePremiumStore((s) => s.can('widget'));
+
+  // 목표 범위 안에서만 추천하고, 남은 기간에 맞춘 하루 분량을 쓴다.
+  // 목표 객체를 고정해 둔다 — 렌더마다 새로 만들면 아래 읽기 순서 memo가 매번 깨진다.
+  // 맞춤 계획(직접 고른 권)은 프리미엄이라, 권한이 없으면 성경 완독으로 되돌려 적용한다 —
+  // 저장된 값은 건드리지 않으므로 구독하면 짜 둔 계획이 그대로 돌아온다(FR-24·49).
+  const goal = useMemo(
+    () => effectiveGoal(goalFromSettings(settings), canCustomGoal),
+    [
+      settings.goalKind,
+      settings.goalPreset,
+      settings.goalBooks,
+      settings.goalDays,
+      settings.goalStartedOn,
+      canCustomGoal,
+    ],
+  );
+  const goalStats = goalProgress(goal, BIBLE_BOOKS, isRead, today);
+  const dailyChapters = Math.min(MAX_DAILY_CHAPTERS, Math.max(1, goalStats.chaptersPerDay));
+  // 목표가 범위를, 읽기 순서가 그 범위를 지나는 차례를 정한다 (FR-04/FR-04a)
+  const sequence = useMemo(
+    () => readingSequence(BIBLE_BOOKS, goalBooks(goal, BIBLE_BOOKS), settings.order, settings.customOrder),
+    // 홈은 스토어 전체를 구독한다 — 체크 하나마다 66권을 다시 세우지 않도록 목표·순서가 바뀔 때만 계산한다
+    [goal, settings.order, settings.customOrder],
+  );
+  const rec = recommendNext(sequence, isRead, dailyChapters);
+
+  const scopeLabel =
+    goal.kind === 'preset'
+      ? (() => {
+          const preset = findGoalPreset(goal.preset);
+          if (!preset) return t('home.goalWhole');
+          return locale === 'en' ? preset.nameEn : preset.nameKo;
+        })()
+      : goal.kind === 'books' && goal.books.length > 0
+        ? t('home.goalBooks', { n: goal.books.length })
+        : t('home.goalWhole');
+  const goalStatus = goalStats.done
+    ? t('home.goalDone')
+    : goalStats.overdue
+      ? t('home.goalOverdue')
+      : goalStats.behind > 0
+        ? t('home.goalBehind', { n: goalStats.behind })
+        : t('home.goalOnTrack');
+  // 기간이 끝났거나 다 읽었으면 하루 분량은 뜻이 없다 — "하루 1189장 · 0일 남음"을 띄우지 않는다
+  const goalMeta =
+    goalStats.done || goalStats.overdue
+      ? `${goalStats.readChapters} / ${goalStats.totalChapters}`
+      : `${t('home.goalPace', { n: goalStats.chaptersPerDay })} · ${t('home.goalDaysLeft', { n: goalStats.daysLeft })}`;
+
   const streak = currentStreak(readDates, today);
   const readSet = new Set(readDates);
   const week = weekDates(today);
@@ -62,6 +111,42 @@ export default function HomeScreen() {
       : `${rec.bookNameKo} ${rec.startChapter}${rec.endChapter > rec.startChapter ? `–${rec.endChapter}` : ''}장`
     : null;
 
+  // 홈 위젯은 이 화면이 이미 센 값을 그대로 보여 준다 (FR-25) — 위젯이 따로 세면
+  // 같은 날 앱과 위젯의 숫자가 어긋나고, 사용자는 어느 쪽이 맞는지 알 수 없다.
+  // 구독이 끝났으면 빈 상태로 되돌린다 — 결제가 끝난 뒤에도 진도가 남아 있으면 안 된다.
+  useEffect(() => {
+    if (!ready || !premiumReady) return;
+    // 위젯 안에서는 번역표를 들출 수 없으므로 글자를 여기서 만들어 넘긴다
+    const labels = {
+      title: t('widget.title'),
+      emptyLabel: t('widget.empty'),
+      countLabel: (read: number, total: number) => t('widget.count', { read, total }),
+      streakLabel: (n: number) => t('widget.streak', { n }),
+    };
+    if (!canWidget) {
+      clearReadingWidget(labels);
+      return;
+    }
+    pushReadingWidget(
+      {
+        readChapters: goalStats.readChapters,
+        totalChapters: goalStats.totalChapters,
+        streak,
+        todayLabel: recLabel ?? '',
+      },
+      labels,
+    );
+  }, [
+    ready,
+    premiumReady,
+    canWidget,
+    goalStats.readChapters,
+    goalStats.totalChapters,
+    streak,
+    recLabel,
+    t,
+  ]);
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -71,26 +156,51 @@ export default function HomeScreen() {
         </View>
 
         <Pressable style={styles.ringWrap} onPress={() => router.push('/overview')}>
-          <ProgressRing percent={ready ? summary.read / TOTAL_CHAPTERS : 0} read={summary.read} total={TOTAL_CHAPTERS} />
+          <ProgressRing
+            percent={ready ? goalStats.percent : 0}
+            read={goalStats.readChapters}
+            total={goalStats.totalChapters}
+          />
           <Text style={styles.ringHint}>{t('home.viewAll')}</Text>
         </Pressable>
+        {/* 링·구약/신약 바·목표 진도·오늘의 읽기는 모두 지금 고른 역본의 기록이다(설계 §3.4a).
+            역본을 바꾸면 수치가 통째로 달라지므로, 표시가 없으면 "진도가 사라졌다"로 읽힌다. */}
+        <Text style={styles.versionNote}>{t('home.versionNote', { version: labelFor(version) })}</Text>
 
         <View style={styles.bars}>
           <View style={styles.barCol}>
             <View style={styles.barHead}>
               <Text style={styles.barLabel}>{t('home.ot')}</Text>
-              <Text style={styles.barPct}>{Math.round((summary.otRead / OT_TOTAL) * 100)}%</Text>
+              <Text style={styles.barPct}>{Math.round((summary.otRead / OT_TOTAL_CHAPTERS) * 100)}%</Text>
             </View>
-            <BookProgressBar percent={summary.otRead / OT_TOTAL} />
+            <BookProgressBar percent={summary.otRead / OT_TOTAL_CHAPTERS} />
           </View>
           <View style={styles.barCol}>
             <View style={styles.barHead}>
               <Text style={styles.barLabel}>{t('home.nt')}</Text>
-              <Text style={styles.barPct}>{Math.round((summary.ntRead / NT_TOTAL) * 100)}%</Text>
+              <Text style={styles.barPct}>{Math.round((summary.ntRead / NT_TOTAL_CHAPTERS) * 100)}%</Text>
             </View>
-            <BookProgressBar percent={summary.ntRead / NT_TOTAL} />
+            <BookProgressBar percent={summary.ntRead / NT_TOTAL_CHAPTERS} />
           </View>
         </View>
+
+        <Pressable
+          style={styles.goalRow}
+          onPress={() => router.push('/goal')}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('home.goal')}: ${scopeLabel} — ${goalStatus}`}
+        >
+          <View style={styles.goalLeft}>
+            <Text style={styles.goalLabel}>{t('home.goal')}</Text>
+            <Text style={styles.goalScope}>{scopeLabel} ›</Text>
+          </View>
+          <View style={styles.goalRight}>
+            <Text style={[styles.goalStatus, (goalStats.behind > 0 || goalStats.overdue) && styles.goalBehind]}>
+              {goalStatus}
+            </Text>
+            <Text style={styles.goalMeta}>{goalMeta}</Text>
+          </View>
+        </Pressable>
 
         <View style={styles.streakRow}>
           <Text style={styles.streakText}>{t('home.dayStreak', { n: streak })}</Text>
@@ -107,13 +217,13 @@ export default function HomeScreen() {
         {/* 오늘의 읽기 카드 */}
         <View style={styles.card}>
           <Text style={styles.cardLabel}>{t('home.todaysReading')}</Text>
-          {recLabel ? (
+          {rec && recLabel ? (
             <>
               <Text style={styles.cardTitle}>{recLabel}</Text>
-              <Text style={styles.cardSub}>{t('home.readingMeta', { n: rec!.count, min: rec!.count * 4 })}</Text>
+              <Text style={styles.cardSub}>{t('home.readingMeta', { n: rec.count, min: rec.count * 4 })}</Text>
               <Pressable
                 style={styles.cardBtn}
-                onPress={() => router.push(`/reader/${rec!.bookOrder}/${rec!.startChapter}`)}
+                onPress={() => router.push(`/reader/${rec.bookOrder}/${rec.startChapter}`)}
               >
                 <Text style={styles.cardBtnText}>{t('home.readNow')}</Text>
               </Pressable>
@@ -121,7 +231,9 @@ export default function HomeScreen() {
           ) : (
             <>
               <Text style={styles.cardTitle}>
-                {cycle - 1 > 0 ? t('home.roundDone', { n: cycle - 1 }) : t('home.allDone')}
+                {/* 완독 횟수는 역본을 합친 수다 — 이 역본의 회차 번호(cycle - 1)로 말하면
+                    개역한글 1독 + WEB 1독을 한 사람에게 "1독 완료"로 줄어 보인다 */}
+                {completed > 0 ? t('home.roundDone', { n: completed }) : t('home.allDone')}
               </Text>
               <Pressable style={styles.cardBtn} onPress={() => router.push('/tracker')}>
                 <Text style={styles.cardBtnText}>{t('home.openTracker')}</Text>
@@ -162,12 +274,21 @@ const styles = StyleSheet.create({
   today: { fontSize: 13, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase' },
   date: { fontSize: 13, color: '#8A8780' },
   ringWrap: { alignItems: 'center', marginVertical: 16 },
+  versionNote: { fontSize: 12, color: '#8A8780', textAlign: 'center', marginTop: 6 },
   ringHint: { fontSize: 12, color: '#A8A59E', marginTop: 8 },
   bars: { flexDirection: 'row', gap: 16, marginTop: 4 },
   barCol: { flex: 1 },
   barHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
   barLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, color: '#8A8780' },
   barPct: { fontSize: 12, color: '#444', fontWeight: '600' },
+  goalRow: { flexDirection: 'row', alignItems: 'center', marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
+  goalLeft: { flex: 1 },
+  goalRight: { alignItems: 'flex-end' },
+  goalLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, color: '#8A8780' },
+  goalScope: { fontSize: 16, fontWeight: '700', color: '#111', marginTop: 3 },
+  goalStatus: { fontSize: 14, fontWeight: '700', color: '#111' },
+  goalBehind: { color: '#B91C1C' },
+  goalMeta: { fontSize: 12, color: '#A8A59E', marginTop: 3 },
   streakRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
   streakText: { fontSize: 16, fontWeight: '700', color: '#111' },
   streakHint: { fontSize: 13, color: '#A8A59E' },

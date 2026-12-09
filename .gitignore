@@ -22,3 +22,6 @@ dist/
 
 # design exports (binary assets — kept local only)
 exports/
+
+# 번들 본문 생성기 임시 다운로드
+.bible-src/
