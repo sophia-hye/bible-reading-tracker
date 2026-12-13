@@ -8,6 +8,8 @@
 // 모듈이 있는지 묻는 일(TurboModuleRegistry.get, requireOptionalNativeModule)은 플랫폼에
 // 닿으므로 호출부에 맡기고, 여기서는 그 답을 받아 판단만 한다.
 
+import { objectParticle } from './koreanParticle';
+
 export interface GateOptions<T> {
   /** 네이티브 모듈이 이 빌드에 실려 있는가 */
   available: boolean;
@@ -24,7 +26,7 @@ export interface GateOptions<T> {
  */
 export function gateLoad<T>({ available, label, load, warn }: GateOptions<T>): T | null {
   if (!available) {
-    warn(`${label}을 쓸 수 없습니다(개발 빌드가 필요합니다).`);
+    warn(`${label}${objectParticle(label)} 쓸 수 없습니다(개발 빌드가 필요합니다).`);
     return null;
   }
 
@@ -33,7 +35,7 @@ export function gateLoad<T>({ available, label, load, warn }: GateOptions<T>): T
     // undefined를 그대로 넘기면 호출부가 `undefined.default`를 읽어 두 번째 오류를 만든다
     return loaded ?? null;
   } catch (error) {
-    warn(`${label}을 불러오지 못했습니다.`, error);
+    warn(`${label}${objectParticle(label)} 불러오지 못했습니다.`, error);
     return null;
   }
 }

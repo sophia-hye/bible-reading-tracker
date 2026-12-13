@@ -1,4 +1,5 @@
 import React from 'react';
+import { ADS_NATIVE_MODULE } from '../lib/ads/nativeModuleName';
 import { hasTurboModule } from '../lib/native/available';
 import { usePremiumStore } from '../lib/store/premiumStore';
 import { canShowNative, type AdPlacement } from '../src/domain/adPolicy';
@@ -14,7 +15,7 @@ import { gateLoad } from '../src/domain/nativeGate';
  */
 function loadCard(): React.ComponentType | null {
   return gateLoad<React.ComponentType>({
-    available: hasTurboModule('RNGoogleMobileAdsModule'),
+    available: hasTurboModule(ADS_NATIVE_MODULE),
     label: '네이티브 광고',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     load: () => (require('./NativeAdCard') as { default: React.ComponentType }).default,

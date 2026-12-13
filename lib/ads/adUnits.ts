@@ -9,6 +9,8 @@
 //   3. 광고 SDK를 정적으로 import하지 않는다 — 모듈을 불러오는 것만으로 네이티브를 찾는다.
 
 import Constants from 'expo-constants';
+import { hasTurboModule } from '../native/available';
+import { ADS_NATIVE_MODULE } from './nativeModuleName';
 
 export type AdUnitKind = 'interstitial' | 'native';
 
@@ -19,6 +21,9 @@ const FALLBACK_TEST_IDS: Record<AdUnitKind, string> = {
 };
 
 function testId(kind: AdUnitKind): string {
+  // SDK가 없는 빌드(Expo Go)에서는 묻지도 않는다 — require 자체가 치명 오류로 보고된다.
+  // 아래 폴백은 구글이 공개한 같은 ID이므로 잃는 것이 없다.
+  if (!hasTurboModule(ADS_NATIVE_MODULE)) return FALLBACK_TEST_IDS[kind];
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const sdk = require('react-native-google-mobile-ads') as typeof import('react-native-google-mobile-ads');

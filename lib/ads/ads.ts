@@ -12,9 +12,12 @@
 // 묻는 것은 심사 지적 대상이고 아동 트래픽에서 IDFA를 받으면 COPPA 위반 소지가 있다.
 
 import { AD_REQUEST_CONFIG, isAdAllowed, type AdPlacement } from '../../src/domain/adPolicy';
+import { gateLoad } from '../../src/domain/nativeGate';
 import { claimInterstitial } from '../../src/services/adService';
 import { asyncKeyValue } from '../asyncKeyValue';
+import { hasTurboModule } from '../native/available';
 import { adUnitId } from './adUnits';
+import { ADS_NATIVE_MODULE } from './nativeModuleName';
 
 type AdsSdk = typeof import('react-native-google-mobile-ads');
 
@@ -26,13 +29,17 @@ let sdkMissing = false;
 
 function loadSdk(): AdsSdk | null {
   if (sdk !== null || sdkMissing) return sdk;
-  try {
+  // 네이티브가 실려 있는지 먼저 묻는다. 없는 채로 require하면 SDK가 모듈 수준에서
+  // getEnforcing으로 던지고, Metro가 그것을 치명 오류로 먼저 보고한 뒤 호출부에는
+  // undefined를 돌려준다 — 그래서 catch로는 막히지 않는다(src/domain/nativeGate.ts).
+  sdk = gateLoad<AdsSdk>({
+    available: hasTurboModule(ADS_NATIVE_MODULE),
+    label: '광고 SDK',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    sdk = require('react-native-google-mobile-ads') as AdsSdk;
-  } catch (error) {
-    console.warn('광고 SDK를 쓸 수 없습니다(개발 빌드가 필요합니다):', error);
-    sdkMissing = true;
-  }
+    load: () => require('react-native-google-mobile-ads') as AdsSdk,
+    warn: console.warn,
+  });
+  if (sdk === null) sdkMissing = true;
   return sdk;
 }
 
