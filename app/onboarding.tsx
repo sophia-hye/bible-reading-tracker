@@ -18,6 +18,7 @@ import { FallingGlyphs } from '../components/FallingGlyphs';
 import { ReadingOrderPicker } from '../components/ReadingOrderPicker';
 import { APP_NAME, APP_NAME_EN } from '../lib/brand';
 import { useLocale } from '../lib/i18n';
+import { useReduceMotion } from '../lib/useReduceMotion';
 import { type Translation } from '../lib/bibleText';
 import { usePremiumStore } from '../lib/store/premiumStore';
 import { GUEST, useReadingStore } from '../lib/store/readingStore';
@@ -70,6 +71,9 @@ export default function Onboarding() {
   /** 시작 화면: 글자가 다 내려앉았는가 — 버튼은 그때 나타난다 */
   const [artDone, setArtDone] = useState(false);
   const startFade = useRef(new Animated.Value(0)).current;
+  /** 제목·영문 표기·구절도 글자와 같은 속도로 번져 나온다 */
+  const titleFade = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useReduceMotion();
   const userId = useReadingStore((s) => s.userId);
 
   const goalDraft = { kind: goalKind, preset: goalPreset, books: goalBooks, days: goalDays, startedOn: todayISO() };
@@ -84,10 +88,22 @@ export default function Onboarding() {
 
   useEffect(() => {
     if (!artDone) return;
-    const run = Animated.timing(startFade, { toValue: 1, duration: 420, useNativeDriver: true });
+    const run = Animated.timing(startFade, { toValue: 1, duration: 600, useNativeDriver: true });
     run.start();
     return () => run.stop();
   }, [artDone, startFade]);
+
+  // 제목은 아트와 함께 시작한다. 글자가 떨어지는 동안 천천히 떠올라야 두 움직임이 한 장면이 된다.
+  useEffect(() => {
+    if (reduceMotion === null) return;
+    if (reduceMotion) {
+      titleFade.setValue(1);
+      return;
+    }
+    const run = Animated.timing(titleFade, { toValue: 1, duration: 1400, useNativeDriver: true });
+    run.start();
+    return () => run.stop();
+  }, [reduceMotion, titleFade]);
 
   // 계정을 만들거나 로그인한 사용자는 계정 화면이 닫히는 대로 다음 단계로 넘어간다.
   // 역본·목표·알림은 기기에만 있는 설정이라, 계정이 생겼어도 한 번은 골라야 한다.
@@ -143,11 +159,11 @@ export default function Onboarding() {
   if (step === 0) {
     return (
       <SafeAreaView style={styles.safe}>
-        <View style={styles.startTop}>
+        <Animated.View style={[styles.startTop, { opacity: titleFade }]}>
           <Text style={styles.brand}>{APP_NAME}</Text>
           <Text style={styles.brandEn}>{APP_NAME_EN}</Text>
           <Text style={styles.verse}>In the beginning</Text>
-        </View>
+        </Animated.View>
         <FallingGlyphs style={styles.artBox} onSettled={() => setArtDone(true)} />
         {/*
           버튼은 글자가 다 내려앉은 뒤에 번져 나온다. 자리를 비워 두지 않고 투명도만 바꾸는
