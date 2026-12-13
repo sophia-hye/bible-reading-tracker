@@ -37,6 +37,7 @@ import {
   sellableVersions,
 } from '../../src/domain/versionCatalog';
 import type { BillingApi, BillingProduct, VersionProduct } from '../../src/services/billing';
+import { isExpoGo } from '../native/available';
 
 const SUBSCRIPTION_SKUS = [PREMIUM_PRODUCTS.monthly, PREMIUM_PRODUCTS.yearly];
 const ONE_TIME_SKUS = [PREMIUM_PRODUCTS.lifetime];
@@ -130,11 +131,23 @@ async function settle(purchase: Purchase): Promise<void> {
   }
 }
 
+let expoGoWarned = false;
+
 export function createStoreBilling(): BillingApi {
   let open = false;
 
   const ensureOpen = async (): Promise<void> => {
     if (open) return;
+    // Expo Go에서는 초기화를 시도조차 하지 않는다. react-native-iap은 이 경우 스스로
+    // console.error와 함께 던져 개발 중에 빨간 화면을 띄우는데, 호출부(premiumService)는
+    // 어차피 이 오류를 삼키고 무료로 되돌린다 — 그러니 소리만 남는다.
+    if (isExpoGo()) {
+      if (!expoGoWarned) {
+        console.warn('스토어를 쓸 수 없습니다(개발 빌드가 필요합니다) — 무료로 둡니다.');
+        expoGoWarned = true;
+      }
+      throw new Error('스토어를 쓸 수 없습니다(개발 빌드가 필요합니다).');
+    }
     await initConnection();
     open = true;
   };

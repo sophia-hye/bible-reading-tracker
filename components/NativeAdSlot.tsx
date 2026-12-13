@@ -1,19 +1,25 @@
 import React from 'react';
+import { hasTurboModule } from '../lib/native/available';
 import { usePremiumStore } from '../lib/store/premiumStore';
 import { canShowNative, type AdPlacement } from '../src/domain/adPolicy';
+import { gateLoad } from '../src/domain/nativeGate';
 
 /**
  * 광고 카드를 불러온다. 네이티브 모듈이 없으면(Expo Go) null — 광고만 빠지고
  * 화면은 그대로 뜬다. 모듈 수준에서 한 번만 시도하고 결과를 재사용한다.
+ *
+ * SDK가 실려 있는지 **먼저 묻고** 그때만 require한다. 없는 채로 require하면 광고 SDK가
+ * 모듈 수준에서 getEnforcing으로 던지고, Metro가 그것을 치명 오류로 먼저 보고해
+ * 개발 중에 빨간 화면이 뜬다 — try/catch로는 막을 수 없다(src/domain/nativeGate.ts).
  */
 function loadCard(): React.ComponentType | null {
-  try {
+  return gateLoad<React.ComponentType>({
+    available: hasTurboModule('RNGoogleMobileAdsModule'),
+    label: '네이티브 광고',
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    return (require('./NativeAdCard') as { default: React.ComponentType }).default;
-  } catch (error) {
-    console.warn('네이티브 광고를 쓸 수 없습니다(개발 빌드가 필요합니다):', error);
-    return null;
-  }
+    load: () => (require('./NativeAdCard') as { default: React.ComponentType }).default,
+    warn: console.warn,
+  });
 }
 
 const NativeAdCard = loadCard();

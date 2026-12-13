@@ -7,11 +7,13 @@
 // 것만으로 터지고, 그러면 홈 화면이 위젯과 함께 죽는다 — 광고·결제와 같은 이유다.
 // 실제 위젯 동작은 EAS 개발 빌드에서 확인한다.
 
+import { gateLoad } from '../../src/domain/nativeGate';
 import {
   emptyWidget,
   widgetSnapshot,
   type WidgetSnapshot,
 } from '../../src/domain/widgetSnapshot';
+import { hasExpoModule } from '../native/available';
 
 interface WidgetHandle {
   updateSnapshot: (props: WidgetSnapshot) => void;
@@ -31,15 +33,17 @@ let widgetMissing = false;
 
 function loadWidget(): WidgetHandle | null {
   if (handle !== null || widgetMissing) return handle;
-  try {
+  // 네이티브 모듈이 있는지 먼저 묻는다. 없는 채로 require하면 expo-widgets가 모듈
+  // 수준에서 던지고 Metro가 그것을 치명 오류로 보고한다(src/domain/nativeGate.ts).
+  handle = gateLoad<WidgetHandle>({
+    available: hasExpoModule('ExpoWidgets'),
+    label: '위젯',
     // 위젯 모듈을 불러오는 것이 곧 createWidget 등록이다 — 네이티브가 레이아웃을 알게 된다
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mod = require('../../widgets/ReadingProgress') as { default: WidgetHandle };
-    handle = mod.default;
-  } catch (error) {
-    console.warn('위젯을 쓸 수 없습니다(개발 빌드가 필요합니다):', error);
-    widgetMissing = true;
-  }
+    load: () => (require('../../widgets/ReadingProgress') as { default: WidgetHandle }).default,
+    warn: console.warn,
+  });
+  if (handle === null) widgetMissing = true;
   return handle;
 }
 

@@ -1,6 +1,6 @@
 ---
 template: design
-version: 1.13
+version: 1.14
 feature: bible-reading-tracker
 date: 2026-06-20
 author: jhkim8
@@ -567,6 +567,21 @@ iOS가 위젯 갱신 예산을 깎아 정작 필요할 때 멈춘다. 프리미�
 `expo-widgets`는 네이티브 모듈이라 정적으로 import하지 않는다. Expo Go에서는 불러오는 것만으로 터지고,
 그러면 홈 화면이 위젯과 함께 죽는다 — 광고·결제와 같은 방식으로 늦게 불러오고 실패하면 위젯 없이 간다.
 
+**늦게 불러오고 try/catch로 감싸는 것만으로는 부족하다**(2026-12-13 Expo Go 로그에서 확인). Metro의
+require는 모듈 수준에서 던진 예외를 `ErrorUtils.reportFatalError`로 **먼저** 보고하고(개발 중 빨간 화면)
+호출부에는 `undefined`를 돌려준다. 그래서 감싸 둔 catch가 보는 것은 "모듈 없음"이 아니라
+"undefined의 default 읽기"이고, 사용자는 이미 빨간 화면을 본 뒤다. 그러므로 **있는지 먼저 묻고 그때만
+require한다** — 판단은 `src/domain/nativeGate.ts`(`gateLoad`), 묻는 일은 `lib/native/available.ts`
+(`hasTurboModule` / `hasExpoModule` / `isExpoGo`)가 맡는다. 결제(react-native-iap)는 모듈을 들고 있다가
+호출하는 순간 Expo Go를 보고 스스로 `console.error`와 함께 던지므로, 그쪽은 **부르기 전에** `isExpoGo()`로
+막는다. 어느 쪽이든 그 기능만 빠지고 화면은 그대로 뜬다.
+
+| 기능 | 무엇이 있는지 묻는가 | 없을 때 |
+|------|--------------------|---------|
+| 네이티브 광고 | TurboModule `RNGoogleMobileAdsModule` | 광고 자리를 그리지 않는다 |
+| 홈 위젯 | Expo 모듈 `ExpoWidgets` | 위젯 갱신을 건너뛴다 |
+| 스토어 결제 | `isExpoGo()` | 연결을 시도하지 않고 무료로 둔다 |
+
 | 미결 | 내용 |
 |------|------|
 | 번들 식별자 | `app.json`에 `ios.bundleIdentifier`·`android.package`가 없다. 위젯 익스텐션의 번들 ID(`<앱 ID>.ExpoWidgetsTarget`)와 App Group(`group.<앱 ID>`)이 이 값에서 나오므로 빌드 전에 정해야 한다 |
@@ -932,6 +947,7 @@ bible-reading-tracker/
 | 0.4 | 2026-06-20 | Plan v2.0 커뮤니티 전환 범위노트 + 재검토 DM-6 반영 — progress_summary RPC를 current_cycle 기준으로 수정(2독+ 진행률 100% 초과 버그 방지), 진행률은 현재 회차 기준·전체 누적과 분리 명시. 커뮤니티 상세 설계는 *-community.design.md로 분리 | jhkim8 |
 | 0.5 | 2026-06-20 | 데이터 정정 — `verse-counts.json` 시편 `name_en` 단수 "Psalm" → "Psalms"(정식 명칭)로 수정. 두 데이터셋 키가 정확 일치하게 되어 §3.2.1 정규화(Psalm→Psalms) 제거, 어댑터는 정확 일치만 허용 | jhkim8 |
 | 0.6 | 2026-06-21 | PDCA Check(Gap 분석, Match 96%) 반영 — §2.3 타이브레이커 명확화(불리언 read는 read=true 우선으로 결정론적 수렴, id 사전순은 비불리언 전용, D-1), sync_queue는 멱등 엔티티 미사용·비멱등 작업용 예약(D-2). 분석 리포트 docs/03-analysis/bible-reading-tracker.analysis.md | jhkim8 |
+| 1.14 | 2026-12-13 | **Expo Go에서 네이티브 모듈이 없을 때 빨간 화면이 뜨던 원인을 §3.9a에 기록**. 늦게 불러오고 try/catch로 감싸는 것으로는 막지 못한다 — Metro가 모듈 수준 예외를 치명 오류로 먼저 보고하고 호출부에는 undefined를 돌려준다. **있는지 먼저 묻고 그때만 require**하는 규칙(`gateLoad`)과 기능별 프로브 표를 넣었다 | jhkim8 |
 | 1.13 | 2026-12-13 | **시작 화면 낙하를 글자 단위로(§3.7a 애니메이션 표 개정)**. 열 개만 한둘씩 떨어뜨리고 나머지는 세 겹으로 번지게 했다 — 300개를 하나씩은 30초가 넘고, y 위치 시차는 뭉텅이로 보였다. 박자를 `src/domain/fallingArt.ts`로 빼고 `GAP_MS > FALL_MS / 2`(동시 비행 ≤ 2)를 테스트로 묶었다. 전체 2.5초 → 3.2초, 제목도 같은 시각에 1.4초 번짐, 동작 줄이기 질문은 `lib/useReduceMotion.ts`로 모음 | jhkim8 |
 | 1.12 | 2026-12-08 | **§3.7a 신설 — 첫 실행 진입 경로·전화번호 계정·유료 역본 배선(Plan FR-54·FR-50)**. 시작 화면 애니메이션은 한 시계 + 글자별 보간 + 네이티브 드라이버이고 끝난 모습이 예전 정적 아트와 같다(동작 줄이기면 완성 프레임), 버튼은 자리를 비워 둔 채 투명도만 올린다. 전화번호 OTP를 기본 경로로 두고 임의 이메일은 넣지 않는다, 번호는 E.164로 정규화하고 확인은 보낸 번호로 한다, 세 로그인 길이 `adoptSession` 한 곳으로 모인다. 유료 역본은 카탈로그의 `blocked`로 판매를 막고 보유 판정은 프리미엄과 같은 캐시를 쓴다. §4.3에 전화번호 행 추가 | jhkim8 |
 | 1.11 | 2026-12-08 | **§3.8a 신설 — 메모·하이라이트 서버 동기화(G-1 해소)**. 세 엔티티가 한 틀(`Syncable`)로 돌고 커서는 엔티티마다 따로, 동률이면 내용이 있는 쪽 우선, soft-delete 전파, pull한 본문 재검증, 하이라이트 색은 TEXT로 보관(팔레트는 화면 앞에서만), `reassignUser`가 메모 2표를 옮기고 행 id를 재생성(로그아웃 후 재기록 시 PRIMARY KEY 위반 버그 수정). 로그인 게이트는 미결(5.1.1(v)) | jhkim8 |
