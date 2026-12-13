@@ -24,7 +24,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { formatPhone, normalizeOtp, normalizePhone, OTP_LENGTH } from '../src/domain/phone';
+import { emailBlockReason, MIN_PASSWORD, phoneBlockReason } from '../src/domain/authInput';
+import { formatPhone, normalizeOtp, OTP_LENGTH } from '../src/domain/phone';
 
 export default function AuthScreen() {
   const router = useRouter();
@@ -47,6 +48,20 @@ export default function AuthScreen() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // 버튼을 죽여 두기만 하면 사용자는 앱이 고장 난 줄 안다 — 왜 못 보내는지 적어 준다
+  const phoneBlock = phoneBlockReason(phone);
+  const emailBlock = emailBlockReason(email, password);
+  const hint =
+    way === 'phone'
+      ? phoneBlock === 'format'
+        ? t('auth.hintPhoneFormat')
+        : null
+      : emailBlock === 'email'
+        ? t('auth.hintEmail')
+        : emailBlock === 'password'
+          ? t('auth.hintPassword', { n: MIN_PASSWORD })
+          : null;
 
   const run = async (task: () => Promise<void>): Promise<void> => {
     if (busy) return;
@@ -126,9 +141,10 @@ export default function AuthScreen() {
                   onChangeText={setPhone}
                   placeholderTextColor="#A8A59E"
                 />
+                {hint ? <Text style={styles.hint}>{hint}</Text> : null}
                 <Submit
                   busy={busy}
-                  disabled={normalizePhone(phone) === null}
+                  disabled={phoneBlock !== null}
                   label={t('auth.sendCode')}
                   onPress={sendCode}
                 />
@@ -189,9 +205,10 @@ export default function AuthScreen() {
                 onChangeText={setPassword}
                 placeholderTextColor="#A8A59E"
               />
+              {hint ? <Text style={styles.hint}>{hint}</Text> : null}
               <Submit
                 busy={busy}
-                disabled={email.trim().length === 0 || password.length < 6}
+                disabled={emailBlock !== null}
                 label={emailMode === 'in' ? t('auth.signIn') : t('auth.signUp')}
                 onPress={submitEmail}
               />
@@ -257,6 +274,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   error: { color: '#B91C1C', fontSize: 13, marginTop: 12 },
+  hint: { color: '#8A8780', fontSize: 13, marginTop: 2, marginBottom: 6 },
   btn: { backgroundColor: '#111', borderRadius: 12, paddingVertical: 16, alignItems: 'center', marginTop: 8 },
   btnOff: { opacity: 0.4 },
   btnText: { color: '#FFF', fontSize: 16, fontWeight: '600' },
