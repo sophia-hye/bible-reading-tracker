@@ -35,6 +35,16 @@ export interface RemoteApi {
  * 끝에 있을 때 같은 이력을 영원히 다시 내려받지 않는다. 건너뛴 행을 잃지 않는 장치는
  * 커서의 키다 (아는 역본 목록이 넓어지면 키가 바뀌어 처음부터 다시 받는다, syncService).
  */
+/**
+ * 계정 삭제 창구. RemoteApi와 **따로 둔다** — 동기화는 앱이 도는 동안 몇 번이고 부르지만
+ * 이것은 한 번 부르면 계정이 사라진다. 한 인터페이스에 묶으면 동기화를 시험하는 가짜 서버
+ * 모두가 "계정 삭제"를 구현해야 하고, 그 가짜 구현이 실수로 불릴 자리가 생긴다.
+ */
+export interface RemoteAccountApi {
+  /** 부른 사람 자신의 계정을 지운다 (서버 RPC `brt_delete_account`) */
+  deleteAccount(): Promise<void>;
+}
+
 export interface RemotePullPage<T> {
   rows: T[];
   maxUpdatedAt: string | null;

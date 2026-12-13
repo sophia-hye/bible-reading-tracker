@@ -8,7 +8,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../lib/i18n';
@@ -16,6 +16,7 @@ import { manageSubscriptionsUrl } from '../lib/legalLinks';
 import { usePremiumStore } from '../lib/store/premiumStore';
 import { GUEST, useReadingStore } from '../lib/store/readingStore';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { deletionAvailability } from '../src/domain/account';
 import { formatPhone } from '../src/domain/phone';
 import { PAID_VERSIONS } from '../src/domain/versionCatalog';
 
@@ -29,6 +30,7 @@ export default function AccountScreen() {
   const syncing = useReadingStore((s) => s.syncing);
   const sync = useReadingStore((s) => s.sync);
   const signOut = useReadingStore((s) => s.signOut);
+  const deleteAccount = useReadingStore((s) => s.deleteAccount);
 
   const entitlement = usePremiumStore((s) => s.entitlement);
   const ownedVersions = usePremiumStore((s) => s.ownedVersions);
@@ -41,6 +43,11 @@ export default function AccountScreen() {
   const clearError = usePremiumStore((s) => s.clearError);
 
   const signedIn = userId !== GUEST;
+  const canDelete = deletionAvailability({ signedIn, remoteConfigured: isSupabaseConfigured });
+
+  // 탈퇴는 premiumStore의 busy와 다른 일이다 — 결제 중에 탈퇴 버튼이 같이 멈추면 안 된다
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     void loadVersionProducts();
@@ -62,6 +69,47 @@ export default function AccountScreen() {
         text: t('account.signOut'),
         style: 'destructive',
         onPress: () => void signOut(),
+      },
+    ]);
+  };
+
+  /**
+   * 되돌릴 수 없으므로 두 번 묻는다. 첫 물음은 무엇이 지워지는지, 두 번째는 마지막 확인이다.
+   * 한 번만 물으면 목록을 스크롤하다 잘못 누른 손가락이 기록을 지운다.
+   */
+  const runDelete = useCallback(async (): Promise<void> => {
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      await deleteAccount();
+      Alert.alert(t('account.deleteDoneTitle'), t('account.deleteDoneBody'), [
+        { text: t('auth.close'), onPress: () => router.back() },
+      ]);
+    } catch (cause: unknown) {
+      // 서버가 거절하면 아무것도 지워지지 않았다(accountService) — 그 사실까지 문구에 담는다
+      console.warn('계정 삭제 실패:', cause);
+      setDeleteError(t('account.deleteFailed'));
+    } finally {
+      setDeleting(false);
+    }
+  }, [deleteAccount, router, t]);
+
+  const onDelete = (): void => {
+    if (canDelete !== 'ok') {
+      setDeleteError(t('account.deleteUnavailable'));
+      return;
+    }
+    Alert.alert(t('account.deleteTitle'), t('account.deleteBody'), [
+      { text: t('account.cancel'), style: 'cancel' },
+      {
+        text: t('account.delete'),
+        style: 'destructive',
+        onPress: () => {
+          Alert.alert(t('account.deleteConfirmTitle'), t('account.deleteConfirmBody'), [
+            { text: t('account.cancel'), style: 'cancel' },
+            { text: t('account.deleteConfirm'), style: 'destructive', onPress: () => void runDelete() },
+          ]);
+        },
       },
     ]);
   };
@@ -102,10 +150,24 @@ export default function AccountScreen() {
                 <Ionicons name="sync-outline" size={20} color="#8A8780" style={styles.rowIcon} />
                 <Text style={styles.rowLabel}>{syncing ? t('account.syncing') : t('account.syncNow')}</Text>
               </Pressable>
-              <Pressable style={styles.row} onPress={onSignOut}>
+              <Pressable style={styles.row} onPress={onSignOut} disabled={deleting}>
                 <Ionicons name="log-out-outline" size={20} color="#B91C1C" style={styles.rowIcon} />
                 <Text style={[styles.rowLabel, styles.danger]}>{t('account.signOut')}</Text>
               </Pressable>
+              {/* 탈퇴는 로그아웃보다 아래, 안내 문구와 함께 둔다 — 둘을 나란히 놓으면 잘못 누른다 */}
+              <Pressable
+                style={styles.row}
+                onPress={onDelete}
+                disabled={deleting}
+                accessibilityRole="button"
+                accessibilityLabel={t('account.delete')}
+              >
+                <Ionicons name="trash-outline" size={20} color="#8A8780" style={styles.rowIcon} />
+                <Text style={styles.rowLabel}>{deleting ? t('account.deleting') : t('account.delete')}</Text>
+                {deleting && <ActivityIndicator size="small" color="#8A8780" />}
+              </Pressable>
+              <Text style={styles.note}>{t('account.deleteSubNote')}</Text>
+              {deleteError !== null && <Text style={styles.deleteError}>{deleteError}</Text>}
             </>
           ) : isSupabaseConfigured ? (
             <Pressable style={styles.row} onPress={() => router.push('/auth')}>
@@ -231,4 +293,5 @@ const styles = StyleSheet.create({
   note: { paddingHorizontal: 14, paddingBottom: 14, fontSize: 13, color: '#8A8780', lineHeight: 19 },
   hint: { fontSize: 12, color: '#A8A59E', lineHeight: 18, marginTop: -8, marginBottom: 16, marginLeft: 4 },
   error: { color: '#B91C1C', fontSize: 13, marginTop: 4 },
+  deleteError: { color: '#B91C1C', fontSize: 13, paddingHorizontal: 14, paddingBottom: 14, lineHeight: 19 },
 });

@@ -13,6 +13,7 @@ import { claimLegacyVersion } from '../../src/db/schema';
 import {
   clearVerseCache,
   countVerseReads,
+  deleteUserData,
   getCycleState,
   getReadDates,
   getReadingEntries,
@@ -21,6 +22,7 @@ import {
   setChapterUnitRead,
   upsertCycleState,
 } from '../../src/db/readingRepo';
+import { deleteAccount as runDeleteAccount } from '../../src/services/accountService';
 import { sync as runSync } from '../../src/services/syncService';
 import { ReadingLogEntry } from '../../src/types/bible';
 import type { ReadingGoal } from '../../src/domain/goal';
@@ -120,6 +122,13 @@ interface ReadingStore {
   /** 인증번호 확인 → 게스트 기록을 계정으로 이관하고 동기화 */
   confirmPhoneCode: (phone: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /**
+   * 계정과 그 기록을 지운다 (Apple 5.1.1(v), 개인정보처리방침 §6). 되돌릴 수 없다.
+   *
+   * 서버가 거절하면 아무것도 지우지 않고 오류를 올린다 — 화면이 그 오류를 보여 준다
+   * (순서의 근거: src/services/accountService.ts).
+   */
+  deleteAccount: () => Promise<void>;
   sync: () => Promise<void>;
 }
 
@@ -485,5 +494,23 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   signOut: async () => {
     await authSignOut();
     set({ email: null, phone: null, ...loadFor(GUEST, get().version) });
+  },
+
+  deleteAccount: async () => {
+    const { userId, version } = get();
+    // 게스트에게는 지울 계정이 없다. 화면이 이미 막지만(deletionAvailability), 여기서도
+    // 막아 둔다 — 이 자리를 지나면 기기의 기록이 사라진다.
+    if (userId === GUEST) throw new Error('로그인한 계정이 없습니다.');
+
+    const driver = getDriver();
+    await runDeleteAccount({
+      remote,
+      deleteLocal: () => deleteUserData(driver, userId),
+      signOut: authSignOut,
+    });
+
+    // 탈퇴한 뒤의 화면은 게스트다. 구매(premiumStore)는 스토어에 붙어 있어 건드리지 않는다 —
+    // 계정을 지운 것이 결제를 환불하는 것은 아니다.
+    set({ email: null, phone: null, ...loadFor(GUEST, version) });
   },
 }));

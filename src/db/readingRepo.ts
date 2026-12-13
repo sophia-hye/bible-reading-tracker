@@ -518,3 +518,28 @@ export function getReadEventsInYear(
     )
     .map((r) => ({ date: r.date, version: r.version, bookOrder: r.book_order, chapter: r.chapter }));
 }
+
+// ---- 계정 탈퇴 (로컬 쪽) ----
+
+/**
+ * 이 기기에서 한 사용자의 기록을 모두 지운다 (회원 탈퇴의 로컬 절반).
+ *
+ * 표 목록은 reassignUser와 **같은 REASSIGN_TABLES**를 쓴다. 사용자별 표가 하나 늘었을 때
+ * 이관에는 넣고 삭제에는 빠뜨리면, 탈퇴한 계정의 메모가 기기에 남아 다음 사람이 읽는다.
+ *
+ * 동기화 커서(sync_meta)도 비운다. 커서는 기기 전체에 하나뿐이어서, 지우지 않으면 다음에
+ * 만든 계정이 "그 시각 이후 바뀐 행"만 내려받아 그 전의 서버 기록을 영원히 못 본다.
+ *
+ * 본문 캐시(verse_cache)는 남긴다 — 계정에 딸린 것이 아니라 역본 본문이다.
+ *
+ * 서버 삭제가 성공한 뒤에만 부를 것 (src/services/accountService.ts). 순서를 뒤집으면
+ * 서버에 남은 계정의 기록을 기기에서만 잃는다.
+ */
+export function deleteUserData(driver: SqliteDriver, userId: string): void {
+  withTransaction(driver, () => {
+    for (const { table } of REASSIGN_TABLES) {
+      driver.run(`DELETE FROM ${table} WHERE user_id = ?`, [userId]);
+    }
+    driver.run('DELETE FROM sync_meta');
+  });
+}

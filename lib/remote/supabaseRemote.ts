@@ -4,7 +4,7 @@
 import { RemoteReadingLog } from '../../src/db/readingRepo';
 import { RemoteChapterNote, RemoteVerseHighlight } from '../../src/db/noteSyncRepo';
 import { isBibleVersion } from '../../src/types/bible';
-import { RemoteApi, RemotePullPage } from '../../src/services/remote';
+import { RemoteAccountApi, RemoteApi, RemotePullPage } from '../../src/services/remote';
 import { getSupabase } from '../supabase';
 
 interface ServerRow {
@@ -148,8 +148,20 @@ async function pullRows<Row extends ServerRow, T>(
   return { rows, maxUpdatedAt };
 }
 
-export function createSupabaseRemote(): RemoteApi {
+export function createSupabaseRemote(): RemoteApi & RemoteAccountApi {
   return {
+    /**
+     * 계정 삭제. 대상은 넘기지 않는다 — 서버 함수가 토큰의 auth.uid()만 본다
+     * (supabase/migrations/0004_delete_account.sql).
+     *
+     * 이 마이그레이션을 적용하지 않은 프로젝트에서는 함수가 없다는 오류가 돌아오고,
+     * 호출부는 그 오류를 그대로 사용자에게 보여 준다 — 지운 척하지 않는다.
+     */
+    async deleteAccount(): Promise<void> {
+      const { error } = await client().rpc('brt_delete_account');
+      if (error) throw new Error(`deleteAccount failed: ${error.message}`);
+    },
+
     async pushReadingLogs(rows: RemoteReadingLog[]): Promise<void> {
       await pushRows(
         'brt_reading_log',
