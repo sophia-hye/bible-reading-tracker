@@ -1,10 +1,11 @@
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { initAds } from '../lib/ads/ads';
 import { rememberCelebrationOrigin } from '../lib/ads/celebrationOrigin';
+import { useT } from '../lib/i18n';
 import { configureNotificationHandler } from '../lib/notifications';
 import { usePremiumStore } from '../lib/store/premiumStore';
 import { useReadingStore } from '../lib/store/readingStore';
@@ -15,6 +16,7 @@ configureNotificationHandler();
 
 export default function RootLayout() {
   const router = useRouter();
+  const t = useT();
   const segments = useSegments();
   const init = useReadingStore((s) => s.init);
   const ready = useReadingStore((s) => s.ready);
@@ -22,6 +24,8 @@ export default function RootLayout() {
   const justCompleted = useReadingStore((s) => s.justCompleted);
   const clearCompleted = useReadingStore((s) => s.clearCompleted);
   const newBadge = useReadingStore((s) => s.newBadge);
+  const deviceKicked = useReadingStore((s) => s.deviceKicked);
+  const clearDeviceKicked = useReadingStore((s) => s.clearDeviceKicked);
   const initPremium = usePremiumStore((s) => s.init);
   const showsAds = usePremiumStore((s) => s.ready && !s.entitlement.premium);
 
@@ -45,6 +49,14 @@ export default function RootLayout() {
     const target = onboardingRedirect({ ready, onboardingDone, segment: segments[0] });
     if (target !== null) router.replace(target);
   }, [ready, onboardingDone, segments, router]);
+
+  // 다른 기기에서 로그인해 이 기기가 물러났을 때 한 번 알린다 (FR-56).
+  // 조용히 로그아웃시키면 사용자는 기록이 사라진 것으로 본다
+  useEffect(() => {
+    if (!deviceKicked) return;
+    clearDeviceKicked();
+    Alert.alert(t('device.kickedTitle'), t('device.kickedBody'));
+  }, [deviceKicked, clearDeviceKicked, t]);
 
   useEffect(() => {
     if (justCompleted) {

@@ -6,6 +6,7 @@ import { BIBLE_BOOKS, NT_TOTAL_CHAPTERS, OT_TOTAL_CHAPTERS } from '../../src/dat
 import { BadgeInput, earnedBadges } from '../../src/domain/achievements';
 import { chapterKey } from '../../src/domain/chapterKey';
 import { completedCycles, depthByChapter, mergeDepthMaps } from '../../src/domain/cycle';
+import { deviceVerdict } from '../../src/domain/deviceGuard';
 import { readKeysForCycle } from '../../src/domain/readKeys';
 import { currentStreak } from '../../src/domain/streak';
 import { BIBLE_VERSIONS, BibleVersion, LAST_OT_ORDER } from '../../src/types/bible';
@@ -41,6 +42,7 @@ import { normalizePhone } from '../../src/domain/phone';
 import { getDriver } from '../db/database';
 import { isBundledTranslation, toTranslation } from '../bibleText';
 import { syncRemindersFromSettings, type ReminderSyncResult } from '../notifications';
+import { deviceId } from '../device';
 import { createSupabaseRemote } from '../remote/supabaseRemote';
 import {
   AppSettings,
@@ -84,9 +86,12 @@ interface ReadingStore {
   justCompleted: boolean;
   badges: Set<string>;
   newBadge: string | null;
+  /** 다른 기기에서 로그인해 이 기기가 물러났다 — 화면이 한 번 알리고 끈다 (FR-56) */
+  deviceKicked: boolean;
   init: () => Promise<void>;
   clearCompleted: () => void;
   clearBadge: () => void;
+  clearDeviceKicked: () => void;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   /**
    * 통독 목표(범위·기간) 저장. 읽기 순서를 함께 넘기면 한 번의 쓰기로 묶는다 —
@@ -238,6 +243,46 @@ async function accountPhone(): Promise<string | null> {
  * 세션이 없으면(이메일 확인 대기 등) 아무것도 옮기지 않고 그 사정을 그대로 알린다 —
  * 이관을 먼저 해 버리면 들어가지도 못한 계정으로 기록이 넘어가 게스트에게 빈 화면이 남는다.
  */
+/**
+ * 이 기기를 등록한다 (FR-56). 마지막에 로그인한 기기가 이긴다.
+ *
+ * 실패해도 로그인을 막지 않는다 — 0005를 적용하지 않은 서버에서는 함수가 없다는 오류가
+ * 오는데, 그걸로 로그인을 거부하면 기기 제한이 아니라 로그인 기능이 사라진다.
+ */
+async function claimThisDevice(): Promise<void> {
+  if (!remote) return;
+  const mine = await deviceId();
+  if (mine.length === 0) return;
+  try {
+    await remote.claimDevice(mine);
+  } catch (error) {
+    console.warn('기기를 등록하지 못했습니다:', error);
+  }
+}
+
+/**
+ * 등록된 기기가 다른지 본다. 다르면 true — 호출부가 이 기기를 로그아웃시킨다.
+ *
+ * 서버에 닿지 못한 것을 "다른 기기"로 읽지 않는다. 그랬다가는 지하철에서 앱을 연
+ * 사용자가 까닭 없이 로그아웃된다.
+ */
+async function isKickedDevice(): Promise<boolean> {
+  if (!remote) return false;
+  try {
+    const [mine, registered] = await Promise.all([deviceId(), remote.registeredDevice()]);
+    const verdict = deviceVerdict({ mine, registered });
+    // 아직 등록이 없는 계정(이 기능 전에 로그인해 둔 세션)은 지금 이 기기로 못박는다
+    if (verdict === 'claim') {
+      await remote.claimDevice(mine);
+      return false;
+    }
+    return verdict === 'kicked';
+  } catch (error) {
+    console.warn('등록된 기기를 확인하지 못했습니다:', error);
+    return false;
+  }
+}
+
 async function adoptSession(
   get: () => ReadingStore,
   set: (partial: Partial<ReadingStore>) => void,
@@ -246,6 +291,8 @@ async function adoptSession(
   const uid = await getUserId();
   if (!uid) throw new Error(noSessionMessage);
   reassignUser(getDriver(), GUEST, uid);
+  // 로그인한 그 자리에서 이 기기를 등록한다 — 이전 기기는 다음 확인 때 물러난다
+  await claimThisDevice();
   const [email, phone] = await Promise.all([getUserEmail(), accountPhone()]);
   set({ email, phone, ...loadFor(uid, get().version) });
   await get().sync();
@@ -297,9 +344,11 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   justCompleted: false,
   badges: new Set<string>(),
   newBadge: null,
+  deviceKicked: false,
 
   clearCompleted: () => set({ justCompleted: false }),
   clearBadge: () => set({ newBadge: null }),
+  clearDeviceKicked: () => set({ deviceKicked: false }),
 
   init: async () => {
     let settings = await loadSettings();
@@ -322,14 +371,21 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     let userId = GUEST;
     let email: string | null = null;
     let phone: string | null = null;
+    let deviceKicked = false;
     if (remote) {
       const uid = await getUserId();
       if (uid) {
-        userId = uid;
-        [email, phone] = await Promise.all([getUserEmail(), accountPhone()]);
+        // 한 계정 한 기기(FR-56): 그사이 다른 기기가 등록했으면 이 기기는 물러난다
+        if (await isKickedDevice()) {
+          await authSignOut();
+          deviceKicked = true;
+        } else {
+          userId = uid;
+          [email, phone] = await Promise.all([getUserEmail(), accountPhone()]);
+        }
       }
     }
-    set({ ready: true, settings, email, phone, ...loadFor(userId, version) });
+    set({ ready: true, settings, email, phone, deviceKicked, ...loadFor(userId, version) });
     // 저장된 리마인더 설정을 OS 스케줄에 재반영 (권한 팝업은 띄우지 않음)
     // 이미 syncReminders 내부에서 로깅하므로 여기서는 미처리 거부만 막는다
     void get().syncReminders().catch(() => undefined);

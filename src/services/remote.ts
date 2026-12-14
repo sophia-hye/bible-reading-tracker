@@ -45,6 +45,17 @@ export interface RemoteAccountApi {
   deleteAccount(): Promise<void>;
 }
 
+/**
+ * 한 계정 한 기기 창구(FR-56). RemoteApi와 따로 둔다 — 동기화를 시험하는 가짜 서버가
+ * 기기 등록까지 흉내 내야 할 이유가 없다(RemoteAccountApi와 같은 이유).
+ */
+export interface RemoteDeviceApi {
+  /** 이 기기를 등록한다. 직전에 등록돼 있던 기기를 돌려준다(없으면 null) */
+  claimDevice(deviceId: string): Promise<string | null>;
+  /** 지금 서버에 등록된 기기. 등록이 없으면 null */
+  registeredDevice(): Promise<string | null>;
+}
+
 export interface RemotePullPage<T> {
   rows: T[];
   maxUpdatedAt: string | null;

@@ -180,6 +180,9 @@ const KO: Dict = {
   'premium.active': '프리미엄 사용 중',
   'premium.activeLifetime': '평생 프리미엄이에요.',
   'premium.activeUntil': '{date}까지 이용할 수 있어요.',
+  'device.kickedTitle': '다른 기기에서 로그인했어요',
+  'device.kickedBody':
+    '한 계정은 한 기기에서만 쓸 수 있어요. 이 기기에서는 로그아웃했습니다 — 계속 쓰시려면 다시 로그인해 주세요.',
   'premium.unavailableTitle': '지금은 구매할 수 없어요',
   'premium.unavailable': '스토어에서 상품 정보를 받아오지 못했어요. 잠시 후 다시 열어 주세요.',
   'premium.notVersions': '유료 역본은 프리미엄에 포함되지 않아요.',
@@ -460,6 +463,9 @@ const EN: Dict = {
   'premium.active': 'Premium is on',
   'premium.activeLifetime': 'You have lifetime premium.',
   'premium.activeUntil': 'Yours until {date}.',
+  'device.kickedTitle': 'Signed in on another device',
+  'device.kickedBody':
+    'One account can be used on one device. This device has been signed out — sign in again to keep going.',
   'premium.unavailableTitle': 'Purchases are unavailable right now',
   'premium.unavailable': 'Could not load the products from the store. Please open this again in a moment.',
   'premium.notVersions': 'Paid translations are not part of premium.',
