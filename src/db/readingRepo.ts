@@ -519,6 +519,42 @@ export function getReadEventsInYear(
     .map((r) => ({ date: r.date, version: r.version, bookOrder: r.book_order, chapter: r.chapter }));
 }
 
+/**
+ * 한 달에 읽은 장·절 — 달력 탭용 (FR-60).
+ *
+ * 장 행과 절 행을 함께 돌려준다. 장 단위로 체크하면 절 행까지 함께 쓰이므로(setChapterUnitRead)
+ * 절 목록이 더 자세한 쪽이고, 절 단위로만 체크한 반쪽 장은 장 행이 없다. 어느 쪽을 보여 줄지는
+ * 사용자의 체크 단위가 정한다 — 그 판단은 화면이 한다.
+ *
+ * 역본을 가리지 않는다. 무엇으로 읽었든 그날 성경을 읽은 것이다.
+ * 날짜 비교는 문자열 접두사로 한다 — read_at은 ISO라 사전식 비교가 시간순과 같다.
+ */
+export function getMonthReadEvents(
+  driver: SqliteDriver,
+  userId: string,
+  month: string,
+): { chapters: Array<{ date: string; bookOrder: number; chapter: number }>; verses: Array<{ date: string; bookOrder: number; chapter: number; verse: number }> } {
+  const chapters = driver
+    .all<{ date: string; book_order: number; chapter: number }>(
+      `SELECT substr(read_at, 1, 10) AS date, book_order, chapter
+       FROM reading_log
+       WHERE user_id = ? AND read = 1 AND read_at IS NOT NULL AND substr(read_at, 1, 7) = ?
+       ORDER BY read_at`,
+      [userId, month],
+    )
+    .map((r) => ({ date: r.date, bookOrder: r.book_order, chapter: r.chapter }));
+  const verses = driver
+    .all<{ date: string; book_order: number; chapter: number; verse: number }>(
+      `SELECT substr(read_at, 1, 10) AS date, book_order, chapter, verse
+       FROM verse_log
+       WHERE user_id = ? AND read = 1 AND read_at IS NOT NULL AND substr(read_at, 1, 7) = ?
+       ORDER BY read_at`,
+      [userId, month],
+    )
+    .map((r) => ({ date: r.date, bookOrder: r.book_order, chapter: r.chapter, verse: r.verse }));
+  return { chapters, verses };
+}
+
 // ---- 계정 탈퇴 (로컬 쪽) ----
 
 /**

@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
@@ -118,13 +119,14 @@ export default function TrackerScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView ref={scroller} contentContainerStyle={styles.content}>
-        <Text style={styles.h1}>{t('tracker.title')}</Text>
-        <Text style={styles.sub}>{t(byChapter ? 'tracker.subChapter' : 'tracker.subVerse', { n: cycle })}</Text>
-        {/* 읽음 기록은 역본별이다 — 어느 역본의 진도를 보고 있는지 밝힌다 */}
-        <Text style={styles.versionNote}>{t('tracker.versionNote', { version: labelFor(version) })}</Text>
-
-        <View style={styles.unitBox}>
+      {/*
+        단위 선택은 화면에 **고정**이다. 스크롤 속에 두었더니 목표 섹션으로 자동 스크롤되는
+        순간 화면 밖으로 밀려, 지금 장을 세는지 절을 세는지 알 수 없고 절 단위라는 것이
+        있다는 사실조차 보이지 않았다.
+      */}
+      <View style={styles.head}>
+        <View style={styles.headTop}>
+          <Text style={styles.h1}>{t('tracker.title')}</Text>
           <View style={styles.segment}>
             <Pressable
               style={[styles.segmentBtn, !byChapter && styles.segmentBtnOn]}
@@ -133,6 +135,8 @@ export default function TrackerScreen() {
               accessibilityState={{ selected: !byChapter }}
             >
               <Text style={[styles.segmentText, !byChapter && styles.segmentTextOn]}>{t('tracker.unitVerse')}</Text>
+              {/* 절 단위가 프리미엄이라는 것을 버튼이 말한다 — 눌러 보기 전에 알 수 있게 */}
+              {!canVerseUnit && <Ionicons name="lock-closed" size={11} color="#B91C1C" />}
             </Pressable>
             <Pressable
               style={[styles.segmentBtn, byChapter && styles.segmentBtnOn]}
@@ -143,22 +147,34 @@ export default function TrackerScreen() {
               <Text style={[styles.segmentText, byChapter && styles.segmentTextOn]}>{t('tracker.unitChapter')}</Text>
             </Pressable>
           </View>
+        </View>
+        <View style={styles.headBottom}>
+          {/* 회차와 역본 — 읽음 기록은 역본별이라 어느 진도를 보고 있는지 밝힌다 */}
+          <Text style={styles.sub} numberOfLines={1}>
+            {t(byChapter ? 'tracker.unitNowChapter' : 'tracker.unitNowVerse', {
+              n: cycle,
+              version: labelFor(version),
+            })}
+          </Text>
           {byChapter ? (
-            <>
-              <Pressable
-                style={[styles.rangeBtn, rangeMode && styles.rangeBtnOn]}
-                onPress={toggleRangeMode}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: rangeMode }}
-              >
-                <Text style={[styles.rangeBtnText, rangeMode && styles.rangeBtnTextOn]}>
-                  {t('tracker.rangeMode')}
-                </Text>
-              </Pressable>
-              <Text style={styles.hint}>{t(rangeMode ? 'tracker.rangeHint' : 'tracker.dragHint')}</Text>
-            </>
+            <Pressable
+              style={[styles.rangeBtn, rangeMode && styles.rangeBtnOn]}
+              onPress={toggleRangeMode}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: rangeMode }}
+            >
+              <Text style={[styles.rangeBtnText, rangeMode && styles.rangeBtnTextOn]}>
+                {t('tracker.rangeMode')}
+              </Text>
+            </Pressable>
           ) : null}
         </View>
+      </View>
+
+      <ScrollView ref={scroller} contentContainerStyle={styles.content}>
+        <Text style={styles.hint}>
+          {byChapter ? t(rangeMode ? 'tracker.rangeHint' : 'tracker.dragHint') : t('tracker.verseHint')}
+        </Text>
 
         {GENRES.map((genre) => {
           const books = BIBLE_BOOKS.filter((b) => b.genre === genre);
@@ -202,23 +218,35 @@ export default function TrackerScreen() {
 }
 
 const styles = StyleSheet.create({
+  head: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EFEDE7',
+    gap: 8,
+  },
+  headTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   safe: { flex: 1, backgroundColor: '#FAF9F6' },
   content: { padding: 20, paddingBottom: 48 },
-  h1: { fontSize: 30, fontWeight: '700', color: '#111' },
-  // 역본 안내는 바로 윗줄에 붙고, 좌우 여백은 content(padding 20)가 이미 준다 —
-  // 여기서 marginHorizontal을 또 주면 이 한 줄만 안쪽으로 밀려 보인다
-  sub: { fontSize: 14, color: '#8A8780', marginTop: 2 },
-  versionNote: { fontSize: 12, color: '#8A8780', marginTop: 4, marginBottom: 14 },
-  unitBox: { marginBottom: 18 },
+  h1: { fontSize: 24, fontWeight: '700', color: '#111' },
+  sub: { flex: 1, fontSize: 13, color: '#8A8780' },
   segment: { flexDirection: 'row', backgroundColor: '#EEECE6', borderRadius: 10, padding: 3 },
-  segmentBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
+  segmentBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+  },
   segmentBtnOn: { backgroundColor: '#FFF' },
   segmentText: { fontSize: 13, fontWeight: '600', color: '#8A8780' },
   segmentTextOn: { color: '#111' },
-  hint: { fontSize: 12, color: '#A8A59E', marginTop: 10, lineHeight: 18 },
+  hint: { fontSize: 12, color: '#A8A59E', marginBottom: 4, lineHeight: 18 },
   rangeBtn: {
     alignSelf: 'flex-start',
-    marginTop: 10,
     paddingVertical: 7,
     paddingHorizontal: 14,
     borderRadius: 999,

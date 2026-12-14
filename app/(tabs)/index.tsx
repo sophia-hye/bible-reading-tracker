@@ -184,6 +184,34 @@ export default function HomeScreen() {
           </View>
         </View>
 
+        {/* 오늘의 읽기 카드 */}
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>{t('home.todaysReading')}</Text>
+          {rec && recLabel ? (
+            <>
+              <Text style={styles.cardTitle}>{recLabel}</Text>
+              <Text style={styles.cardSub}>{t('home.readingMeta', { n: rec.count, min: rec.count * 4 })}</Text>
+              <Pressable
+                style={styles.cardBtn}
+                onPress={() => router.push(`/reader/${rec.bookOrder}/${rec.startChapter}`)}
+              >
+                <Text style={styles.cardBtnText}>{t('home.readNow')}</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Text style={styles.cardTitle}>
+                {/* 완독 횟수는 역본을 합친 수다 — 이 역본의 회차 번호(cycle - 1)로 말하면
+                    개역한글 1독 + WEB 1독을 한 사람에게 "1독 완료"로 줄어 보인다 */}
+                {completed > 0 ? t('home.roundDone', { n: completed }) : t('home.allDone')}
+              </Text>
+              <Pressable style={styles.cardBtn} onPress={() => router.push('/tracker')}>
+                <Text style={styles.cardBtnText}>{t('home.openTracker')}</Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+
         <Pressable
           style={styles.goalRow}
           onPress={() => router.push('/goal')}
@@ -213,34 +241,6 @@ export default function HomeScreen() {
             {missionTarget != null ? t('home.missionGoal', { n: missionTarget }) : t('home.setGoal')} ›
           </Text>
         </Pressable>
-
-        {/* 오늘의 읽기 카드 */}
-        <View style={styles.card}>
-          <Text style={styles.cardLabel}>{t('home.todaysReading')}</Text>
-          {rec && recLabel ? (
-            <>
-              <Text style={styles.cardTitle}>{recLabel}</Text>
-              <Text style={styles.cardSub}>{t('home.readingMeta', { n: rec.count, min: rec.count * 4 })}</Text>
-              <Pressable
-                style={styles.cardBtn}
-                onPress={() => router.push(`/reader/${rec.bookOrder}/${rec.startChapter}`)}
-              >
-                <Text style={styles.cardBtnText}>{t('home.readNow')}</Text>
-              </Pressable>
-            </>
-          ) : (
-            <>
-              <Text style={styles.cardTitle}>
-                {/* 완독 횟수는 역본을 합친 수다 — 이 역본의 회차 번호(cycle - 1)로 말하면
-                    개역한글 1독 + WEB 1독을 한 사람에게 "1독 완료"로 줄어 보인다 */}
-                {completed > 0 ? t('home.roundDone', { n: completed }) : t('home.allDone')}
-              </Text>
-              <Pressable style={styles.cardBtn} onPress={() => router.push('/tracker')}>
-                <Text style={styles.cardBtnText}>{t('home.openTracker')}</Text>
-              </Pressable>
-            </>
-          )}
-        </View>
 
         {/* 이번 주 */}
         <Text style={styles.section}>{t('home.thisWeek')}</Text>

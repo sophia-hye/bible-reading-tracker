@@ -38,6 +38,10 @@ export default function TabsLayout() {
         options={{ title: t('tab.tracker'), tabBarIcon: ({ focused }) => <Dot focused={focused} /> }}
       />
       <Tabs.Screen
+        name="calendar"
+        options={{ title: t('tab.calendar'), tabBarIcon: ({ focused }) => <Dot focused={focused} /> }}
+      />
+      <Tabs.Screen
         name="community"
         options={{ title: t('tab.community'), tabBarIcon: ({ focused }) => <Dot focused={focused} /> }}
       />

@@ -57,6 +57,7 @@ import {
   VERSE_CACHE_VERSION,
 } from '../settings';
 import { isSupabaseConfigured } from '../supabase';
+import { todayISO } from '../today';
 
 /** 로그인하지 않은 사용자의 user_id. 화면에서도 "게스트인가"를 이 값으로 판정한다 */
 export const GUEST = 'local';
@@ -147,10 +148,6 @@ function maxOf(depth: Map<string, number>): number {
   let m = 0;
   for (const v of depth.values()) if (v > m) m = v;
   return m;
-}
-
-function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
 }
 
 /** 현재 상태로부터 획득 배지 집합 계산 */

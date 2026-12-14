@@ -20,12 +20,9 @@ import {
 } from '../src/domain/goal';
 import type { ReadingOrder } from '../src/domain/readingOrder';
 import { LAST_OT_ORDER, TOTAL_BOOKS } from '../src/types/bible';
+import { todayISO } from '../lib/today';
 
 const DAY_CHOICES = [30, 60, 90, 180, 365];
-
-function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function formatDate(iso: string, locale: Locale): string {
   const [year, month, day] = iso.split('-').map(Number);
