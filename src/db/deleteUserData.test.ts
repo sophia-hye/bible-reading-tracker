@@ -24,7 +24,7 @@ function seed(userId: string): void {
   setChapterRead(driver, { userId, version: V, cycle: 1, bookOrder: 1, chapter: 1, read: true, now: NOW });
   setVerseRead(driver, { userId, version: V, cycle: 1, bookOrder: 1, chapter: 1, verse: 1, read: true, now: NOW });
   upsertCycleState(driver, userId, V, { currentCycle: 2, completedCycles: 1 }, NOW);
-  setChapterNote(driver, { userId, bookOrder: 1, chapter: 1, body: '남기고 싶은 생각', now: NOW });
+  setChapterNote(driver, { userId, bookOrder: 1, chapter: 1, verse: 0, body: '남기고 싶은 생각', now: NOW });
   setVerseHighlight(driver, { userId, bookOrder: 1, chapter: 1, verse: 1, color: 'yellow', now: NOW });
 }
 

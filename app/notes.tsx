@@ -66,15 +66,17 @@ export default function NotesScreen() {
             {notes.map((note) => {
               const book = BIBLE_BOOKS.find((b) => b.order === note.bookOrder);
               const ch = locale === 'en' ? `${note.chapter}` : `${note.chapter}장`;
+              // 절 메모는 어느 절인지까지 적는다 — 장 메모와 나란히 놓이기 때문이다 (FR-65)
+              const where = note.verse === 0 ? ch : locale === 'en' ? `${ch}:${note.verse}` : `${ch} ${note.verse}절`;
               return (
                 <Pressable
-                  key={`${note.bookOrder}-${note.chapter}`}
+                  key={`${note.bookOrder}-${note.chapter}-${note.verse}`}
                   style={styles.card}
                   onPress={() => router.push(`/reader/${note.bookOrder}/${note.chapter}`)}
                   accessibilityRole="button"
                 >
                   <Text style={styles.where}>
-                    {book === undefined ? `${note.bookOrder}` : bookName(book, locale)} {ch}
+                    {book === undefined ? `${note.bookOrder}` : bookName(book, locale)} {where}
                   </Text>
                   <Text style={styles.body}>{noteExcerpt(note.body, EXCERPT)}</Text>
                 </Pressable>

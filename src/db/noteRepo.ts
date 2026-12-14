@@ -10,21 +10,31 @@
 import { HighlightColor, isHighlightColor, normalizeNoteBody } from '../domain/note';
 import { SqliteDriver } from './driver';
 
-/** 메모가 붙는 가장 작은 좌표 — 장 하나 */
+/** 메모·하이라이트가 붙는 자리 — 장까지 */
 export interface NoteRef {
   userId: string;
   bookOrder: number;
   chapter: number;
 }
 
-export interface SetChapterNoteInput extends NoteRef {
+/**
+ * 메모 한 건의 자리. `verse`가 0이면 **장 전체 메모**, 1 이상이면 그 절의 메모다 (FR-65).
+ */
+export interface NoteAt extends NoteRef {
+  verse: number;
+}
+
+/** 장 전체 메모를 가리키는 절 번호 */
+export const WHOLE_CHAPTER = 0;
+
+export interface SetChapterNoteInput extends NoteAt {
   /** 빈 글은 "지움"으로 읽는다 */
   body: string;
   /** ISO timestamp */
   now: string;
 }
 
-export interface ChapterNote extends NoteRef {
+export interface ChapterNote extends NoteAt {
   body: string;
   updatedAt: string;
 }
@@ -36,8 +46,13 @@ export interface SetVerseHighlightInput extends NoteRef {
   now: string;
 }
 
-export function chapterNoteKey(userId: string, bookOrder: number, chapter: number): string {
-  return `${userId}:${bookOrder}:${chapter}`;
+export function chapterNoteKey(
+  userId: string,
+  bookOrder: number,
+  chapter: number,
+  verse: number,
+): string {
+  return `${userId}:${bookOrder}:${chapter}:${verse}`;
 }
 
 export function verseHighlightKey(
@@ -50,9 +65,9 @@ export function verseHighlightKey(
 }
 
 const NOTE_UPSERT_SQL = `
-INSERT INTO chapter_note (id, user_id, book_order, chapter, body, updated_at, deleted, dirty)
-VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-ON CONFLICT (user_id, book_order, chapter) DO UPDATE SET
+INSERT INTO chapter_note (id, user_id, book_order, chapter, verse, body, updated_at, deleted, dirty)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+ON CONFLICT (user_id, book_order, chapter, verse) DO UPDATE SET
   body = excluded.body,
   updated_at = excluded.updated_at,
   deleted = excluded.deleted,
@@ -66,41 +81,59 @@ ON CONFLICT (user_id, book_order, chapter) DO UPDATE SET
  * 읽을 수 있다. "지웠다"는 사실만 남기고 내용은 버린다.
  */
 export function setChapterNote(driver: SqliteDriver, input: SetChapterNoteInput): void {
-  const { userId, bookOrder, chapter, now } = input;
+  const { userId, bookOrder, chapter, verse, now } = input;
   const body = normalizeNoteBody(input.body);
   driver.run(NOTE_UPSERT_SQL, [
-    chapterNoteKey(userId, bookOrder, chapter),
+    chapterNoteKey(userId, bookOrder, chapter, verse),
     userId,
     bookOrder,
     chapter,
+    verse,
     body ?? '',
     now,
     body === null ? 1 : 0,
   ]);
 }
 
-export function getChapterNote(driver: SqliteDriver, ref: NoteRef): string | null {
+export function getChapterNote(driver: SqliteDriver, at: NoteAt): string | null {
   const row = driver.get<{ body: string }>(
-    'SELECT body FROM chapter_note WHERE user_id = ? AND book_order = ? AND chapter = ? AND deleted = 0',
-    [ref.userId, ref.bookOrder, ref.chapter],
+    `SELECT body FROM chapter_note
+     WHERE user_id = ? AND book_order = ? AND chapter = ? AND verse = ? AND deleted = 0`,
+    [at.userId, at.bookOrder, at.chapter, at.verse],
   );
   // 빈 글은 메모가 없는 것과 같다 — deleted를 못 세운 행이 있어도 화면에 빈 카드를 띄우지 않는다
   return row === undefined || row.body.length === 0 ? null : row.body;
 }
 
+/**
+ * 한 장에 적힌 절 메모들 — 절 번호로 찾아 쓴다 (본문 화면이 "메모 있음" 표시를 그린다).
+ * 장 전체 메모(verse 0)도 함께 담는다.
+ */
+export function getChapterNotes(driver: SqliteDriver, ref: NoteRef): Record<number, string> {
+  const rows = driver.all<{ verse: number; body: string }>(
+    `SELECT verse, body FROM chapter_note
+     WHERE user_id = ? AND book_order = ? AND chapter = ? AND deleted = 0 AND body <> ''`,
+    [ref.userId, ref.bookOrder, ref.chapter],
+  );
+  const out: Record<number, string> = {};
+  for (const row of rows) out[row.verse] = row.body;
+  return out;
+}
+
 /** 메모 목록 — 성경 차례대로 (목록 화면·연말 리포트용) */
 export function listChapterNotes(driver: SqliteDriver, userId: string): ChapterNote[] {
   return driver
-    .all<{ book_order: number; chapter: number; body: string; updated_at: string }>(
-      `SELECT book_order, chapter, body, updated_at FROM chapter_note
+    .all<{ book_order: number; chapter: number; verse: number; body: string; updated_at: string }>(
+      `SELECT book_order, chapter, verse, body, updated_at FROM chapter_note
        WHERE user_id = ? AND deleted = 0 AND body <> ''
-       ORDER BY book_order, chapter`,
+       ORDER BY book_order, chapter, verse`,
       [userId],
     )
     .map((r) => ({
       userId,
       bookOrder: r.book_order,
       chapter: r.chapter,
+      verse: r.verse,
       body: r.body,
       updatedAt: r.updated_at,
     }));

@@ -7,7 +7,7 @@ import { BibleVersion } from '../types/bible';
 import { SqliteDriver, withTransaction } from './driver';
 
 /** 올릴 때마다 migrate()에 그 단계를 더한다. PRAGMA user_version에 적힌다. */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** 역본을 모르는 기록(1.0.x 이전 설치본)에 붙는 표시 — claimLegacyVersion이 걷어낸다 */
 export const UNKNOWN_VERSION = '';
@@ -47,6 +47,28 @@ CREATE TABLE IF NOT EXISTS verse_log (
 `;
 
 // 회차도 역본별이다 — 개역한글을 완독해 2회차로 올라가도 WEB은 1회차에 머물러야 한다.
+/**
+ * 메모가 붙는 자리에는 절이 들어간다 (FR-65).
+ *
+ * verse = 0은 **장 전체 메모**다(본문 위 메모 아이콘). 1 이상이면 그 절의 메모.
+ * 따로 표를 만들지 않는 이유: 글·지우기·동기화 규칙이 완전히 같고, 목록 화면은 둘을
+ * 한 줄기로 보여 줘야 한다.
+ */
+const CHAPTER_NOTE_DDL = `
+CREATE TABLE IF NOT EXISTS chapter_note (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  book_order INTEGER NOT NULL,
+  chapter INTEGER NOT NULL,
+  verse INTEGER NOT NULL DEFAULT 0,
+  body TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (user_id, book_order, chapter, verse)
+);
+`;
+
 const READING_CYCLE_DDL = `
 CREATE TABLE IF NOT EXISTS reading_cycle (
   user_id TEXT NOT NULL,
@@ -63,6 +85,7 @@ export const SCHEMA_SQL =
   READING_LOG_DDL +
   VERSE_LOG_DDL +
   READING_CYCLE_DDL +
+  CHAPTER_NOTE_DDL +
   `
 CREATE INDEX IF NOT EXISTS idx_reading_log_user_cycle
   ON reading_log (user_id, version, cycle);
@@ -91,18 +114,6 @@ CREATE TABLE IF NOT EXISTS sync_meta (
 -- deleted: 읽음 기록의 read=0과 같은 soft-delete — 지운 사실도 동기화되어야 한다.
 -- dirty: 아직 동기화 경로가 reading_log 하나뿐이므로(분석서 G-1) 지금은 쓰이지 않지만,
 --        나중에 메모를 올릴 때 스키마를 또 바꾸지 않도록 미리 둔다.
-CREATE TABLE IF NOT EXISTS chapter_note (
-  id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL,
-  book_order INTEGER NOT NULL,
-  chapter INTEGER NOT NULL,
-  body TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  deleted INTEGER NOT NULL DEFAULT 0,
-  dirty INTEGER NOT NULL DEFAULT 1,
-  UNIQUE (user_id, book_order, chapter)
-);
-
 CREATE TABLE IF NOT EXISTS verse_highlight (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -117,7 +128,7 @@ CREATE TABLE IF NOT EXISTS verse_highlight (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chapter_note_user
-  ON chapter_note (user_id, deleted, book_order, chapter);
+  ON chapter_note (user_id, deleted, book_order, chapter, verse);
 CREATE INDEX IF NOT EXISTS idx_verse_highlight_chapter
   ON verse_highlight (user_id, book_order, chapter, deleted);
 
@@ -206,12 +217,39 @@ function migrateToV2(driver: SqliteDriver): void {
   }
 }
 
+/**
+ * 메모의 자연 키에 절을 넣는다. UNIQUE는 뒤에 바꿀 수 없으므로 표를 새로 만들고 옮겨 담는다
+ * (migrateToV2와 같은 방식 — 중간에 끊겨도 남아 있는 `_v3`를 먼저 찾아 이어 간다).
+ *
+ * 옛 메모는 모두 장 전체 메모이므로 verse = 0으로 간다. id도 절이 들어간 모양으로 다시 쓴다 —
+ * 옛 id를 그대로 두면 같은 장의 절 메모와 id가 부딪힌다.
+ */
+function migrateToV4(driver: SqliteDriver): void {
+  const table = 'chapter_note';
+  const old = `${table}_v3`;
+  const leftover = tableExists(driver, old);
+  if (!leftover && (!tableExists(driver, table) || columnsOf(driver, table).includes('verse'))) return;
+  if (!leftover) driver.exec(`ALTER TABLE ${table} RENAME TO ${old}`);
+  driver.exec(CHAPTER_NOTE_DDL);
+  // dirty는 그대로 옮긴다 — 이미 서버와 맞춰 둔 행을 다시 올리게 만들지 않는다
+  driver.exec(
+    `INSERT OR IGNORE INTO ${table}
+       (id, user_id, book_order, chapter, verse, body, updated_at, deleted, dirty)
+     SELECT user_id || ':' || book_order || ':' || chapter || ':0',
+            user_id, book_order, chapter, 0, body, updated_at, deleted, dirty
+     FROM ${old}`,
+  );
+  driver.exec(`DROP TABLE ${old}`);
+}
+
 export function initSchema(driver: SqliteDriver): void {
   // 이전은 한 트랜잭션으로 — 중간에 실패하면 옛 모양 그대로 되돌아간다.
   // (단계별 이어가기도 그대로 둔다: 프로세스가 통째로 죽으면 트랜잭션조차 남지 않는다.)
   // v2: 역본을 자연 키에 넣는 이전(옮길 데이터가 있다).
   // v3: 메모·하이라이트 표 추가 — 새 표뿐이라 CREATE TABLE IF NOT EXISTS로 끝난다.
+  // v4: 메모 키에 절을 넣는 이전(옮길 데이터가 있다).
   if (schemaVersion(driver) < 2) withTransaction(driver, () => migrateToV2(driver));
+  if (schemaVersion(driver) < 4) withTransaction(driver, () => migrateToV4(driver));
   driver.exec(SCHEMA_SQL);
   driver.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }

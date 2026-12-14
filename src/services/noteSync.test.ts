@@ -21,7 +21,7 @@ import { createFakeRemote } from './testing/fakeRemote';
 import { sync } from './syncService';
 
 const U = 'user-1';
-const GEN1 = { bookOrder: 1, chapter: 1 } as const;
+const GEN1 = { bookOrder: 1, chapter: 1, verse: 0 } as const;
 
 function newDevice(): SqliteDriver & { close(): void } {
   const d = createNodeSqliteDriver();

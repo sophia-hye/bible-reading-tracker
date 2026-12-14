@@ -388,7 +388,8 @@ const REASSIGN_TABLES: ReadonlyArray<{ table: string; idExpr: string | null }> =
   },
   // id 열이 없다 (PRIMARY KEY = user_id, version)
   { table: 'reading_cycle', idExpr: null },
-  { table: 'chapter_note', idExpr: `? || ':' || book_order || ':' || chapter` },
+  // 메모 id에는 절이 들어간다 (FR-65) — 빠뜨리면 같은 장의 절 메모끼리 id가 부딪힌다
+  { table: 'chapter_note', idExpr: `? || ':' || book_order || ':' || chapter || ':' || verse` },
   {
     table: 'verse_highlight',
     idExpr: `? || ':' || book_order || ':' || chapter || ':' || verse`,

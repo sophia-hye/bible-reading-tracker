@@ -1,8 +1,10 @@
 import { SqliteDriver } from './driver';
 import {
   chapterNoteKey,
+  WHOLE_CHAPTER,
   getChapterHighlights,
   getChapterNote,
+  getChapterNotes,
   listChapterNotes,
   setChapterNote,
   setVerseHighlight,
@@ -23,7 +25,12 @@ afterEach(() => {
 
 const U = 'user-1';
 const at = (n: number) => `2026-12-0${n}T00:00:00.000Z`;
-const ref = (bookOrder: number, chapter: number) => ({ userId: U, bookOrder, chapter });
+const ref = (bookOrder: number, chapter: number, verse = WHOLE_CHAPTER) => ({
+  userId: U,
+  bookOrder,
+  chapter,
+  verse,
+});
 
 describe('setChapterNote', () => {
   it('writes a note and reads it back', () => {
@@ -59,14 +66,14 @@ describe('setChapterNote', () => {
 
   it('does not leak another user’s note', () => {
     setChapterNote(driver, { ...ref(1, 1), body: '내 메모', now: at(1) });
-    expect(getChapterNote(driver, { userId: 'other', bookOrder: 1, chapter: 1 })).toBeNull();
+    expect(getChapterNote(driver, { userId: 'other', bookOrder: 1, chapter: 1, verse: 0 })).toBeNull();
   });
 
   it('is not scoped to a version or a cycle — 역본을 바꿔도 같은 메모를 본다', () => {
     // 메모는 그 장을 두고 적은 생각이다. 키에 역본·회차가 없다는 것을 표로 고정한다.
     setChapterNote(driver, { ...ref(1, 1), body: '그대로', now: at(1) });
     const row = driver.get<{ id: string }>('SELECT id FROM chapter_note LIMIT 1');
-    expect(row!.id).toBe(chapterNoteKey(U, 1, 1));
+    expect(row!.id).toBe(chapterNoteKey(U, 1, 1, WHOLE_CHAPTER));
     expect(row!.id).not.toContain('KRV');
   });
 
@@ -144,5 +151,44 @@ describe('setVerseHighlight', () => {
       [U, at(1)],
     );
     expect(getChapterHighlights(driver, ref(43, 3))).toEqual({});
+  });
+});
+
+describe('절 메모 (FR-65)', () => {
+  it('같은 장의 다른 절은 서로 덮지 않는다', () => {
+    setChapterNote(driver, { ...ref(19, 1, 3), body: '3절 생각', now: at(1) });
+    setChapterNote(driver, { ...ref(19, 1, 5), body: '5절 생각', now: at(1) });
+    expect(getChapterNote(driver, ref(19, 1, 3))).toBe('3절 생각');
+    expect(getChapterNote(driver, ref(19, 1, 5))).toBe('5절 생각');
+  });
+
+  it('장 전체 메모와 절 메모가 같이 있을 수 있다', () => {
+    setChapterNote(driver, { ...ref(19, 1), body: '이 편 전체', now: at(1) });
+    setChapterNote(driver, { ...ref(19, 1, 3), body: '3절만', now: at(1) });
+    expect(getChapterNote(driver, ref(19, 1))).toBe('이 편 전체');
+    expect(getChapterNote(driver, ref(19, 1, 3))).toBe('3절만');
+  });
+
+  it('getChapterNotes는 그 장의 메모를 절 번호로 모아 준다', () => {
+    setChapterNote(driver, { ...ref(19, 1), body: '전체', now: at(1) });
+    setChapterNote(driver, { ...ref(19, 1, 3), body: '3절', now: at(1) });
+    setChapterNote(driver, { ...ref(19, 2, 1), body: '다른 장', now: at(1) });
+    expect(getChapterNotes(driver, { userId: U, bookOrder: 19, chapter: 1 })).toEqual({
+      0: '전체',
+      3: '3절',
+    });
+  });
+
+  it('지운 절 메모는 모으지 않는다', () => {
+    setChapterNote(driver, { ...ref(19, 1, 3), body: '적었다', now: at(1) });
+    setChapterNote(driver, { ...ref(19, 1, 3), body: '', now: at(2) });
+    expect(getChapterNotes(driver, { userId: U, bookOrder: 19, chapter: 1 })).toEqual({});
+  });
+
+  it('목록은 절 순서까지 차례대로 준다', () => {
+    setChapterNote(driver, { ...ref(19, 1, 5), body: '5절', now: at(1) });
+    setChapterNote(driver, { ...ref(19, 1), body: '전체', now: at(1) });
+    setChapterNote(driver, { ...ref(19, 1, 3), body: '3절', now: at(1) });
+    expect(listChapterNotes(driver, U).map((n) => n.verse)).toEqual([0, 3, 5]);
   });
 });

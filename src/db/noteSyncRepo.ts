@@ -16,6 +16,8 @@ export interface RemoteChapterNote {
   userId: string;
   bookOrder: number;
   chapter: number;
+  /** 0이면 장 전체 메모, 1 이상이면 그 절의 메모 (FR-65) */
+  verse: number;
   /** 지운 메모는 빈 문자열 — 지웠다는 사실만 남기고 내용은 버린다 */
   body: string;
   deleted: boolean;
@@ -43,6 +45,7 @@ interface NoteRow {
   user_id: string;
   book_order: number;
   chapter: number;
+  verse: number;
   body: string;
   updated_at: string;
   deleted: number;
@@ -50,7 +53,6 @@ interface NoteRow {
 }
 
 interface HighlightRow extends Omit<NoteRow, 'body'> {
-  verse: number;
   color: string;
 }
 
@@ -69,6 +71,7 @@ export function getDirtyChapterNotes(
         userId: r.user_id,
         bookOrder: r.book_order,
         chapter: r.chapter,
+        verse: r.verse,
         body: r.deleted === 1 ? '' : r.body,
         deleted: r.deleted === 1,
         updatedAt: r.updated_at,
@@ -122,9 +125,9 @@ function markSynced(driver: SqliteDriver, table: string, rows: readonly SyncedRo
 // ---- pull 머지 (LWW + dirty 보호) ----
 
 const NOTE_MERGE_SQL = `
-INSERT INTO chapter_note (id, user_id, book_order, chapter, body, updated_at, deleted, dirty)
-VALUES (?, ?, ?, ?, ?, ?, ?, 0)
-ON CONFLICT (user_id, book_order, chapter) DO UPDATE SET
+INSERT INTO chapter_note (id, user_id, book_order, chapter, verse, body, updated_at, deleted, dirty)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+ON CONFLICT (user_id, book_order, chapter, verse) DO UPDATE SET
   body = excluded.body,
   updated_at = excluded.updated_at,
   deleted = excluded.deleted,
@@ -147,16 +150,18 @@ export function mergeRemoteChapterNote(
   remote: RemoteChapterNote,
 ): MergeResult {
   const local = driver.get<NoteRow>(
-    'SELECT * FROM chapter_note WHERE user_id = ? AND book_order = ? AND chapter = ?',
-    [remote.userId, remote.bookOrder, remote.chapter],
+    `SELECT * FROM chapter_note
+     WHERE user_id = ? AND book_order = ? AND chapter = ? AND verse = ?`,
+    [remote.userId, remote.bookOrder, remote.chapter, remote.verse],
   );
   const body = remote.deleted ? null : normalizeNoteBody(remote.body);
   const apply = (): void => {
     driver.run(NOTE_MERGE_SQL, [
-      chapterNoteKey(remote.userId, remote.bookOrder, remote.chapter),
+      chapterNoteKey(remote.userId, remote.bookOrder, remote.chapter, remote.verse),
       remote.userId,
       remote.bookOrder,
       remote.chapter,
+      remote.verse,
       body ?? '',
       remote.updatedAt,
       body === null ? 1 : 0,

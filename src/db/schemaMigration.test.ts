@@ -271,3 +271,77 @@ describe('확정 중 충돌', () => {
     expect(driver.all("SELECT * FROM reading_log WHERE version = ''")).toHaveLength(0);
   });
 });
+
+/**
+ * 1.1.x 설치본의 메모 표 — 절이 없다(장마다 하나).
+ * 절 메모(FR-65)를 들여올 때 적어 둔 글이 사라지지 않아야 한다.
+ */
+const V3_NOTE_SQL = `
+CREATE TABLE chapter_note (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  book_order INTEGER NOT NULL,
+  chapter INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (user_id, book_order, chapter)
+);
+`;
+
+interface NoteRowShape {
+  id: string;
+  verse: number;
+  body: string;
+  dirty: number;
+}
+
+function legacyNotes(): void {
+  driver.exec(V3_NOTE_SQL);
+  driver.run(
+    `INSERT INTO chapter_note (id, user_id, book_order, chapter, body, updated_at, deleted, dirty)
+     VALUES ('user-1:1:1', 'user-1', 1, 1, '태초에 하나님이', '2026-06-20T08:00:00Z', 0, 0)`,
+  );
+}
+
+describe('메모에 절을 들여오는 이전 (v4)', () => {
+  it('적어 둔 글을 장 전체 메모(verse 0)로 옮긴다', () => {
+    legacyNotes();
+    initSchema(driver);
+
+    const rows = driver.all<NoteRowShape>('SELECT id, verse, body, dirty FROM chapter_note');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.verse).toBe(0);
+    expect(rows[0]!.body).toBe('태초에 하나님이');
+  });
+
+  it('id를 절이 들어간 모양으로 다시 쓴다 — 같은 장의 절 메모와 부딪히지 않게', () => {
+    legacyNotes();
+    initSchema(driver);
+    expect(driver.get<NoteRowShape>('SELECT id FROM chapter_note')!.id).toBe('user-1:1:1:0');
+  });
+
+  it('이미 맞춰 둔 행을 다시 올리게 만들지 않는다 (dirty 유지)', () => {
+    legacyNotes();
+    initSchema(driver);
+    expect(driver.get<NoteRowShape>('SELECT dirty FROM chapter_note')!.dirty).toBe(0);
+  });
+
+  it('이전 중간에 끊겨도 다음 실행이 이어 간다', () => {
+    legacyNotes();
+    // 이름만 바꾼 채 끊긴 상태
+    driver.exec('ALTER TABLE chapter_note RENAME TO chapter_note_v3');
+    initSchema(driver);
+
+    expect(driver.get<NoteRowShape>('SELECT body FROM chapter_note')!.body).toBe('태초에 하나님이');
+    expect(driver.all('PRAGMA table_info(chapter_note_v3)')).toHaveLength(0);
+  });
+
+  it('새 설치는 건드릴 것이 없다', () => {
+    initSchema(driver);
+    initSchema(driver);
+    expect(schemaVersion(driver)).toBe(SCHEMA_VERSION);
+    expect(driver.all('SELECT * FROM chapter_note')).toHaveLength(0);
+  });
+});

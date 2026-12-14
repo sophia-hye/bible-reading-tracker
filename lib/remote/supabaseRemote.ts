@@ -39,6 +39,8 @@ interface NoteKeyRow extends ServerRow {
 }
 
 interface ChapterNoteRow extends NoteKeyRow {
+  /** 0이면 장 전체 메모 (FR-65) */
+  verse: number;
   body: string;
 }
 
@@ -93,6 +95,7 @@ function toChapterNoteRow(r: RemoteChapterNote): ChapterNoteRow {
     user_id: r.userId,
     book_order: r.bookOrder,
     chapter: r.chapter,
+    verse: r.verse,
     body: r.body,
     deleted: r.deleted,
     updated_at: r.updatedAt,
@@ -227,7 +230,7 @@ export function createSupabaseRemote(): RemoteApi & RemoteAccountApi & RemoteDev
     async pushChapterNotes(rows: RemoteChapterNote[]): Promise<void> {
       await pushRows(
         'brt_chapter_note',
-        'user_id,book_order,chapter',
+        'user_id,book_order,chapter,verse',
         rows.map(toChapterNoteRow),
         'pushChapterNotes',
       );
@@ -242,6 +245,7 @@ export function createSupabaseRemote(): RemoteApi & RemoteAccountApi & RemoteDev
           userId: row.user_id,
           bookOrder: row.book_order,
           chapter: row.chapter,
+          verse: row.verse,
           body: row.body,
           deleted: row.deleted,
           updatedAt: row.updated_at,

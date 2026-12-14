@@ -23,9 +23,10 @@ import { useReadingStore } from '../../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../../src/data/bibleData';
 import {
   getChapterHighlights,
-  getChapterNote,
+  getChapterNotes,
   setChapterNote,
   setVerseHighlight,
+  WHOLE_CHAPTER,
 } from '../../../src/db/noteRepo';
 import { countVerseReads, getReadVerses, setVerseRead } from '../../../src/db/readingRepo';
 import { isChapterComplete } from '../../../src/domain/chapterCompletion';
@@ -57,8 +58,10 @@ export default function ReaderScreen() {
   const premiumReady = usePremiumStore((s) => s.ready);
   const canNotes = usePremiumStore((s) => s.can('notes'));
   const ownsVersion = usePremiumStore((s) => s.ownsVersion);
-  const [note, setNote] = useState<string | null>(null);
-  const [noteOpen, setNoteOpen] = useState(false);
+  /** 이 장의 메모들. 열쇠는 절 번호, 0은 장 전체 메모 (FR-65) */
+  const [notes, setNotes] = useState<Record<number, string>>({});
+  /** 메모장을 열어 둔 자리. null이면 닫힘, 0이면 장 전체 메모 */
+  const [noteAt, setNoteAt] = useState<number | null>(null);
   const [highlights, setHighlights] = useState<Record<number, HighlightColor>>({});
   // 색을 고를 절 범위
   const [coloring, setColoring] = useState<VerseRange | null>(null);
@@ -127,7 +130,7 @@ export default function ReaderScreen() {
   // 메모·하이라이트는 역본·회차를 가리지 않는다(src/domain/note.ts) — 좌표는 장까지다
   useEffect(() => {
     const ref = { userId, bookOrder, chapter };
-    setNote(getChapterNote(getDriver(), ref));
+    setNotes(getChapterNotes(getDriver(), ref));
     setHighlights(getChapterHighlights(getDriver(), ref));
   }, [userId, bookOrder, chapter]);
 
@@ -161,22 +164,24 @@ export default function ReaderScreen() {
     if (allRead !== isRead(bookOrder, chapter)) toggle(bookOrder, chapter);
   };
 
-  const openNote = () => {
+  /** verse가 0이면 장 전체 메모, 1 이상이면 그 절의 메모를 연다 */
+  const openNote = (verse: number) => {
     if (!premiumReady) return;
     if (!canNotes) {
       router.push({ pathname: '/premium', params: { reason: 'notes' } });
       return;
     }
-    setNoteOpen(true);
+    setNoteAt(verse);
   };
 
   const saveNote = (body: string) => {
+    if (noteAt === null) return;
     const ref = { userId, bookOrder, chapter };
-    setChapterNote(getDriver(), { ...ref, body, now: new Date().toISOString() });
+    setChapterNote(getDriver(), { ...ref, verse: noteAt, body, now: new Date().toISOString() });
     // 저장소가 정규화(공백 정리·길이 자르기)한 결과를 그대로 다시 읽는다 —
     // 화면이 들고 있는 초안과 DB가 어긋나면 다음에 열 때 글이 달라 보인다
-    setNote(getChapterNote(getDriver(), ref));
-    setNoteOpen(false);
+    setNotes(getChapterNotes(getDriver(), ref));
+    setNoteAt(null);
   };
 
   /**
@@ -280,6 +285,12 @@ export default function ReaderScreen() {
 
   const hasNext = chapter < book.chapterCount;
 
+  // 무엇에 적는 메모인지 제목이 말해 준다 — 장 메모와 절 메모가 같은 창을 쓴다
+  const noteTitle =
+    noteAt === null || noteAt === WHOLE_CHAPTER
+      ? `${bookName(book, locale)} ${ch(chapter)}`
+      : `${bookName(book, locale)} ${ch(chapter)} ${locale === 'en' ? `:${noteAt}` : `${noteAt}절`}`;
+
   const onEndDrag = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
@@ -324,11 +335,16 @@ export default function ReaderScreen() {
         </Pressable>
         <View style={styles.headActions}>
           {/* 메모가 있으면 채운 아이콘 — 적어 둔 장을 다시 찾을 수 있게 */}
-          <Pressable onPress={openNote} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('reader.note')}>
+          <Pressable
+            onPress={() => openNote(WHOLE_CHAPTER)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={t('reader.note')}
+          >
             <Ionicons
-              name={note === null ? 'document-text-outline' : 'document-text'}
+              name={notes[WHOLE_CHAPTER] === undefined ? 'document-text-outline' : 'document-text'}
               size={22}
-              color={note === null ? '#8A8780' : '#B91C1C'}
+              color={notes[WHOLE_CHAPTER] === undefined ? '#8A8780' : '#B91C1C'}
             />
           </Pressable>
           <Pressable onPress={() => setFontIdx((i) => (i + 1) % FONT_SIZES.length)} hitSlop={10}>
@@ -408,11 +424,12 @@ export default function ReaderScreen() {
                 */}
                 <Pressable
                   style={styles.verseTextBox}
+                  onPress={() => openNote(v.verse)}
                   onLongPress={() => startSelecting(v.verse)}
                   onPressOut={endSelecting}
                   delayLongPress={300}
                   accessibilityRole="button"
-                  accessibilityLabel={t('reader.highlightA11y', { verse: v.verse })}
+                  accessibilityLabel={t('reader.verseA11y', { verse: v.verse })}
                 >
                   <Text
                     style={[
@@ -423,6 +440,15 @@ export default function ReaderScreen() {
                   >
                     {v.text}
                   </Text>
+                  {/* 적어 둔 절은 표시가 남는다 — 다시 찾을 수 있어야 적어 둔 보람이 있다 */}
+                  {notes[v.verse] !== undefined ? (
+                    <View style={styles.noteMark}>
+                      <Ionicons name="document-text" size={11} color="#B91C1C" />
+                      <Text style={styles.noteMarkText} numberOfLines={1}>
+                        {notes[v.verse]}
+                      </Text>
+                    </View>
+                  ) : null}
                 </Pressable>
               </View>
             );
@@ -449,11 +475,11 @@ export default function ReaderScreen() {
       </View>
 
       <ChapterNoteSheet
-        visible={noteOpen}
-        title={`${bookName(book, locale)} ${ch(chapter)}`}
-        note={note}
+        visible={noteAt !== null}
+        title={noteTitle}
+        note={noteAt === null ? null : notes[noteAt] ?? null}
         onSave={saveNote}
-        onClose={() => setNoteOpen(false)}
+        onClose={() => setNoteAt(null)}
       />
 
       <HighlightPicker
@@ -528,6 +554,8 @@ const styles = StyleSheet.create({
   verseTextBox: { flex: 1 },
   verseText: { color: '#222' },
   error: { marginTop: 40, textAlign: 'center', color: '#8A8780', fontSize: 14, lineHeight: 21 },
+  noteMark: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
+  noteMarkText: { flex: 1, fontSize: 12, color: '#8A8780' },
   verseRowPicking: { backgroundColor: '#F1EFEA', borderRadius: 8 },
   nudge: { fontSize: 13, color: '#B91C1C', textAlign: 'center', marginTop: 18 },
   attribution: { marginTop: 10, fontSize: 11, color: '#B3B0A9', textAlign: 'center' },
