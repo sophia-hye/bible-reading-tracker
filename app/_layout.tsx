@@ -1,4 +1,5 @@
 import { Stack, useRouter, useSegments } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Alert, View } from 'react-native';
@@ -13,6 +14,13 @@ import { onboardingRedirect } from '../src/domain/routeGate';
 
 // 앱이 열려 있을 때도 리마인더 배너가 보이도록 — 모듈 로드 시 1회
 configureNotificationHandler();
+
+// 스플래시를 우리가 내린다. 그러지 않으면 첫 프레임이 그려지는 순간 사라지는데, 그때는
+// 아직 저장소를 읽는 중이라 빈 종이색 화면이 한 번 비친 뒤 내용이 뒤늦게 들어온다.
+// 읽기가 끝나(ready) 보낼 화면이 정해진 뒤에 내리면 그 깜빡임이 없다.
+// 실패해도 앱은 떠야 하므로 삼킨다 — 못 붙잡으면 예전처럼 바로 사라질 뿐이다.
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 220, fade: true });
 
 export default function RootLayout() {
   const router = useRouter();
@@ -34,6 +42,11 @@ export default function RootLayout() {
   useEffect(() => {
     init();
   }, [init]);
+
+  // 저장소를 다 읽은 뒤에 스플래시를 내린다
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
 
   // 결제 상태를 먼저 읽는다 — 캐시로 즉시 판정하므로 화면이 광고를 깜빡이지 않는다
   useEffect(() => {
