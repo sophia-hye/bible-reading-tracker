@@ -2,6 +2,7 @@ import {
   BADGES,
   BADGE_GROUPS,
   BADGE_GROUP_TITLES,
+  badgeText,
   earnedBadges,
   type BadgeInput,
   type DayCount,
@@ -38,17 +39,50 @@ describe('배지 목록', () => {
     expect(new Set(BADGES.map((b) => b.key)).size).toBe(BADGES.length);
   });
 
-  it('모든 배지에 이름과 설명이 있다', () => {
+  it('모든 배지에 두 말의 이름과 설명이 있다 — 영어 화면에 한국어가 섞이면 안 된다', () => {
     for (const badge of BADGES) {
-      expect(badge.name.length).toBeGreaterThan(0);
-      expect(badge.desc.length).toBeGreaterThan(0);
+      expect(badge.name.ko.length).toBeGreaterThan(0);
+      expect(badge.name.en.length).toBeGreaterThan(0);
+      expect(badge.desc.ko.length).toBeGreaterThan(0);
+      expect(badge.desc.en.length).toBeGreaterThan(0);
     }
+  });
+
+  it('영어 이름에 한글이 남아 있지 않다', () => {
+    const hangul = /[\uAC00-\uD7A3]/;
+    for (const badge of BADGES) {
+      expect(hangul.test(badge.name.en)).toBe(false);
+      expect(hangul.test(badge.desc.en)).toBe(false);
+    }
+    for (const group of BADGE_GROUPS) {
+      expect(hangul.test(BADGE_GROUP_TITLES[group].en)).toBe(false);
+    }
+  });
+
+  it('영어 이름도 서로 겹치지 않는다 — 같은 이름 둘이면 어느 쪽을 받았는지 알 수 없다', () => {
+    const names = BADGES.map((b) => b.name.en);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('하나와 여럿을 가른다 — "1 chapters"는 배지 이름값을 못 한다', () => {
+    const first = BADGES.find((b) => b.key === 'chapters_1');
+    expect(first?.desc.en).toBe('Read 1 chapter');
+    expect(BADGES.find((b) => b.key === 'chapters_10')?.desc.en).toBe('Read 10 chapters');
+    expect(BADGES.find((b) => b.key === 'cycle_1')?.desc.en).toBe('Finished the Bible 1 time');
+    expect(BADGES.find((b) => b.key === 'cycle_3')?.desc.en).toBe('Finished the Bible 3 times');
+  });
+
+  it('badgeText는 지금 말을 고르고, 모르는 말은 한국어로 둔다', () => {
+    const psalms = BADGES.find((b) => b.key === 'book_19')!;
+    expect(badgeText(psalms.name, 'ko')).toBe('백오십 편 전부');
+    expect(badgeText(psalms.name, 'en')).toBe('All 150 Psalms');
+    expect(badgeText(psalms.desc, 'en')).toBe('Psalms finished');
   });
 
   it('모든 배지가 화면이 아는 계열에 든다', () => {
     for (const badge of BADGES) {
       expect(BADGE_GROUPS).toContain(badge.group);
-      expect(BADGE_GROUP_TITLES[badge.group].length).toBeGreaterThan(0);
+      expect(BADGE_GROUP_TITLES[badge.group].ko.length).toBeGreaterThan(0);
     }
   });
 

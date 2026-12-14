@@ -244,6 +244,14 @@ const KO: Dict = {
   'year.byVersion': '역본별',
   'year.finishedList': '그 해에 다 읽은 책',
   // 메모 목록 (프리미엄)
+  // badges
+  'badges.title': '성취 배지',
+  'badges.count': '{n} / {total} 획득',
+  'badges.groupCount': '{n} / {total}',
+  'badge.kicker': '배지 획득',
+  'badge.fallback': '새 배지',
+  'badge.share': '이 순간 공유',
+  'badge.keepReading': '계속 읽기',
   'notes.title': '내 메모',
   'notes.empty': '아직 적어 둔 메모가 없어요. 본문 화면 오른쪽 위 메모 버튼으로 적을 수 있습니다.',
   'notes.count': '메모 {n}개',
@@ -565,6 +573,14 @@ const EN: Dict = {
   'year.byVersion': 'By translation',
   'year.finishedList': 'Books finished that year',
   // Notes list (premium)
+  // badges
+  'badges.title': 'Achievements',
+  'badges.count': '{n} of {total} earned',
+  'badges.groupCount': '{n} / {total}',
+  'badge.kicker': 'Badge earned',
+  'badge.fallback': 'New badge',
+  'badge.share': 'Share this moment',
+  'badge.keepReading': 'Keep reading',
   'notes.title': 'My notes',
   'notes.empty': 'No notes yet. Use the note button at the top right of a chapter.',
   'notes.count': '{n} notes',

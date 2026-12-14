@@ -4,11 +4,14 @@ import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocale, useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
-import { BADGES, BADGE_GROUPS, BADGE_GROUP_TITLES } from '../src/domain/achievements';
+import { BADGES, BADGE_GROUPS, BADGE_GROUP_TITLES, badgeText } from '../src/domain/achievements';
 
 export default function BadgesScreen() {
   const router = useRouter();
+  const t = useT();
+  const locale = useLocale();
   const earned = useReadingStore((s) => s.badges);
 
   // 백 개를 한 격자에 쏟으면 무엇을 향해 가는지 알 수 없다. 계열로 묶으면
@@ -19,12 +22,12 @@ export default function BadgesScreen() {
         const badges = BADGES.filter((b) => b.group === group);
         return {
           group,
-          title: BADGE_GROUP_TITLES[group],
+          title: badgeText(BADGE_GROUP_TITLES[group], locale),
           badges,
           earned: badges.filter((b) => earned.has(b.key)).length,
         };
       }),
-    [earned],
+    [earned, locale],
   );
 
   return (
@@ -33,12 +36,10 @@ export default function BadgesScreen() {
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color="#222" />
         </Pressable>
-        <Text style={styles.title}>성취 배지</Text>
+        <Text style={styles.title}>{t('badges.title')}</Text>
         <View style={{ width: 26 }} />
       </View>
-      <Text style={styles.count}>
-        {earned.size} / {BADGES.length} 획득
-      </Text>
+      <Text style={styles.count}>{t('badges.count', { n: earned.size, total: BADGES.length })}</Text>
 
       <ScrollView contentContainerStyle={styles.content}>
         {sections.map((section) => (
@@ -46,7 +47,7 @@ export default function BadgesScreen() {
             <View style={styles.sectionHead}>
               <Text style={styles.sectionTitle}>{section.title}</Text>
               <Text style={styles.sectionCount}>
-                {section.earned} / {section.badges.length}
+                {t('badges.groupCount', { n: section.earned, total: section.badges.length })}
               </Text>
             </View>
             <View style={styles.grid}>
@@ -57,8 +58,8 @@ export default function BadgesScreen() {
                     <View style={[styles.badge, has ? styles.badgeOn : styles.badgeOff]}>
                       <Ionicons name={has ? 'star' : 'star-outline'} size={24} color={has ? '#FFF' : '#CBC9C4'} />
                     </View>
-                    <Text style={[styles.name, !has && styles.locked]}>{b.name}</Text>
-                    <Text style={styles.desc}>{b.desc}</Text>
+                    <Text style={[styles.name, !has && styles.locked]}>{badgeText(b.name, locale)}</Text>
+                    <Text style={styles.desc}>{badgeText(b.desc, locale)}</Text>
                   </View>
                 );
               })}

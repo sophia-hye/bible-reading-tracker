@@ -7,8 +7,23 @@
 // 계열(group)로 묶는 이유는 화면이다. 백 개를 한 격자에 쏟으면 무엇을 향해 가는지 알 수
 // 없다. 묶어 두면 "읽은 날"은 모았고 "회독"은 이제 시작이라는 것이 한눈에 보인다.
 //
-// 책 이름은 여기에 그대로 적는다(`src/data/bibleData`를 끌어오지 않는다) — 도메인은 데이터를
-// 모르는 자리이고, 성경 66권의 이름은 바뀌지 않는다.
+// 이름과 설명은 두 말을 나란히 들고 다닌다(`BadgeText`). 백 개 × 두 줄을 i18n 사전에 흩어
+// 놓으면 문턱과 이름이 멀어져, 문턱을 고칠 때 이름이 따라오지 않는다. 책 이름도 여기에
+// 그대로 적는다(`src/data/bibleData`를 끌어오지 않는다) — 도메인은 데이터를 모르는 자리이고,
+// 성경 66권의 이름은 바뀌지 않는다.
+
+/** 배지가 쓰는 말. `lib/settings`의 Locale과 같은 모양이되, 도메인은 lib을 모른다 */
+export type BadgeLocale = 'ko' | 'en';
+
+export interface BadgeText {
+  ko: string;
+  en: string;
+}
+
+/** 지금 말로 고른다 */
+export function badgeText(text: BadgeText, locale: BadgeLocale): string {
+  return locale === 'en' ? text.en : text.ko;
+}
 
 export type BadgeGroup =
   | 'chapters'
@@ -35,123 +50,134 @@ export const BADGE_GROUPS: readonly BadgeGroup[] = [
   'trail',
 ];
 
-export const BADGE_GROUP_TITLES: Record<BadgeGroup, string> = {
-  chapters: '쌓은 장',
-  streak: '이어 읽기',
-  days: '읽은 날',
-  day: '하루에',
-  books: '완독한 권',
-  groups: '묶음 완독',
-  cycles: '회독',
-  book: '책마다',
-  marks: '메모와 줄',
-  trail: '발자취',
+export const BADGE_GROUP_TITLES: Record<BadgeGroup, BadgeText> = {
+  chapters: { ko: '쌓은 장', en: 'Chapters Read' },
+  streak: { ko: '이어 읽기', en: 'Streaks' },
+  days: { ko: '읽은 날', en: 'Days Read' },
+  day: { ko: '하루에', en: 'In One Day' },
+  books: { ko: '완독한 권', en: 'Books Finished' },
+  groups: { ko: '묶음 완독', en: 'Collections' },
+  cycles: { ko: '회독', en: 'Times Through' },
+  book: { ko: '책마다', en: 'By Book' },
+  marks: { ko: '메모와 줄', en: 'Notes and Marks' },
+  trail: { ko: '발자취', en: 'Footprints' },
 };
 
 export interface BadgeDef {
   key: string;
-  name: string;
-  desc: string;
+  name: BadgeText;
+  desc: BadgeText;
   group: BadgeGroup;
 }
 
 /** 문턱 하나짜리 배지를 만든다 — 계열마다 같은 모양이라 표로 적는다 */
 interface Step {
   at: number;
-  name: string;
+  ko: string;
+  en: string;
 }
 
-function steps(group: BadgeGroup, prefix: string, unit: (n: number) => string, table: readonly Step[]): BadgeDef[] {
-  return table.map(({ at, name }) => ({ key: `${prefix}_${at}`, name, desc: unit(at), group }));
+function steps(
+  group: BadgeGroup,
+  prefix: string,
+  unit: (n: number) => BadgeText,
+  table: readonly Step[],
+): BadgeDef[] {
+  return table.map(({ at, ko, en }) => ({
+    key: `${prefix}_${at}`,
+    name: { ko, en },
+    desc: unit(at),
+    group,
+  }));
 }
 
 const CHAPTER_STEPS: readonly Step[] = [
-  { at: 1, name: '첫 걸음' },
-  { at: 10, name: '열 장' },
-  { at: 30, name: '한 달 치' },
-  { at: 70, name: '일흔 장' },
-  { at: 150, name: '시편만큼' },
-  { at: 300, name: '삼백 고개' },
-  { at: 600, name: '절반의 길' },
-  { at: 1189, name: '전부의 수' },
-  { at: 2500, name: '이천오백' },
-  { at: 5000, name: '오천 장' },
-  { at: 10000, name: '만 장의 사람' },
+  { at: 1, ko: '첫 걸음', en: 'First Step' },
+  { at: 10, ko: '열 장', en: 'Ten Chapters' },
+  { at: 30, ko: '한 달 치', en: "A Month's Worth" },
+  { at: 70, ko: '일흔 장', en: 'Seventy' },
+  { at: 150, ko: '시편만큼', en: 'As Many as Psalms' },
+  { at: 300, ko: '삼백 고개', en: 'Three Hundred' },
+  { at: 600, ko: '절반의 길', en: 'Halfway' },
+  { at: 1189, ko: '전부의 수', en: 'The Whole Count' },
+  { at: 2500, ko: '이천오백', en: 'Twenty-Five Hundred' },
+  { at: 5000, ko: '오천 장', en: 'Five Thousand' },
+  { at: 10000, ko: '만 장의 사람', en: 'Ten Thousand' },
 ];
 
 const STREAK_STEPS: readonly Step[] = [
-  { at: 3, name: '사흘' },
-  { at: 7, name: '한 주 완주' },
-  { at: 14, name: '두 주' },
-  { at: 30, name: '꾸준함의 달인' },
-  { at: 60, name: '두 달' },
-  { at: 100, name: '백 일' },
-  { at: 180, name: '반 년' },
-  { at: 365, name: '한 해 내내' },
-  { at: 730, name: '두 해 내내' },
-  { at: 1000, name: '천 일' },
+  { at: 3, ko: '사흘', en: 'Three Days' },
+  { at: 7, ko: '한 주 완주', en: 'A Full Week' },
+  { at: 14, ko: '두 주', en: 'Two Weeks' },
+  { at: 30, ko: '꾸준함의 달인', en: 'A Steady Month' },
+  { at: 60, ko: '두 달', en: 'Two Months' },
+  { at: 100, ko: '백 일', en: 'A Hundred Days' },
+  { at: 180, ko: '반 년', en: 'Half a Year' },
+  { at: 365, ko: '한 해 내내', en: 'All Year Long' },
+  { at: 730, ko: '두 해 내내', en: 'Two Years Long' },
+  { at: 1000, ko: '천 일', en: 'A Thousand Days' },
 ];
 
 const DAY_STEPS: readonly Step[] = [
-  { at: 10, name: '열 날' },
-  { at: 30, name: '서른 날' },
-  { at: 60, name: '예순 날' },
-  { at: 100, name: '백 날' },
-  { at: 200, name: '이백 날' },
-  { at: 365, name: '삼백예순다섯 날' },
-  { at: 500, name: '오백 날' },
-  { at: 1000, name: '천 날' },
+  { at: 10, ko: '열 날', en: 'Ten Days Read' },
+  { at: 30, ko: '서른 날', en: 'Thirty Days Read' },
+  { at: 60, ko: '예순 날', en: 'Sixty Days Read' },
+  { at: 100, ko: '백 날', en: 'Hundred Days Read' },
+  { at: 200, ko: '이백 날', en: 'Two Hundred Days' },
+  { at: 365, ko: '삼백예순다섯 날', en: 'Three Sixty-Five' },
+  { at: 500, ko: '오백 날', en: 'Five Hundred Days' },
+  { at: 1000, ko: '천 날', en: 'A Thousand Days Read' },
 ];
 
 const BEST_DAY_STEPS: readonly Step[] = [
-  { at: 3, name: '세 장을 앉은자리에' },
-  { at: 5, name: '다섯 장' },
-  { at: 10, name: '열 장을 하루에' },
-  { at: 20, name: '스무 장을 하루에' },
-  { at: 30, name: '서른 장을 하루에' },
-  { at: 50, name: '쉰 장을 하루에' },
+  { at: 3, ko: '세 장을 앉은자리에', en: 'Three in One Sitting' },
+  { at: 5, ko: '다섯 장', en: 'Five in a Day' },
+  { at: 10, ko: '열 장을 하루에', en: 'Ten in a Day' },
+  { at: 20, ko: '스무 장을 하루에', en: 'Twenty in a Day' },
+  { at: 30, ko: '서른 장을 하루에', en: 'Thirty in a Day' },
+  { at: 50, ko: '쉰 장을 하루에', en: 'Fifty in a Day' },
 ];
 
 const BOOK_COUNT_STEPS: readonly Step[] = [
-  { at: 1, name: '첫 책 완독' },
-  { at: 3, name: '세 권' },
-  { at: 5, name: '다섯 권' },
-  { at: 10, name: '열 권' },
-  { at: 20, name: '스무 권' },
-  { at: 30, name: '서른 권' },
-  { at: 39, name: '서른아홉 권' },
-  { at: 50, name: '쉰 권' },
-  { at: 60, name: '예순 권' },
-  { at: 66, name: '예순여섯 권 전부' },
+  { at: 1, ko: '첫 책 완독', en: 'First Book' },
+  { at: 3, ko: '세 권', en: 'Three Books' },
+  { at: 5, ko: '다섯 권', en: 'Five Books' },
+  { at: 10, ko: '열 권', en: 'Ten Books' },
+  { at: 20, ko: '스무 권', en: 'Twenty Books' },
+  { at: 30, ko: '서른 권', en: 'Thirty Books' },
+  { at: 39, ko: '서른아홉 권', en: 'Thirty-Nine Books' },
+  { at: 50, ko: '쉰 권', en: 'Fifty Books' },
+  { at: 60, ko: '예순 권', en: 'Sixty Books' },
+  { at: 66, ko: '예순여섯 권 전부', en: 'All Sixty-Six' },
 ];
 
 const CYCLE_STEPS: readonly Step[] = [
-  { at: 1, name: '통독 완성' },
-  { at: 2, name: '두 번째 바퀴' },
-  { at: 3, name: '3독의 결심' },
-  { at: 5, name: '5독' },
-  { at: 7, name: '7독 순례자' },
-  { at: 10, name: '10독 마스터' },
-  { at: 15, name: '15독' },
-  { at: 20, name: '20독' },
-  { at: 30, name: '30독' },
-  { at: 50, name: '50독' },
+  { at: 1, ko: '통독 완성', en: 'Cover to Cover' },
+  { at: 2, ko: '두 번째 바퀴', en: 'Second Lap' },
+  { at: 3, ko: '3독의 결심', en: 'Three Times Through' },
+  { at: 5, ko: '5독', en: 'Five Times Through' },
+  { at: 7, ko: '7독 순례자', en: 'Seven-Time Pilgrim' },
+  { at: 10, ko: '10독 마스터', en: 'Ten Times Through' },
+  { at: 15, ko: '15독', en: 'Fifteen Times' },
+  { at: 20, ko: '20독', en: 'Twenty Times' },
+  { at: 30, ko: '30독', en: 'Thirty Times' },
+  { at: 50, ko: '50독', en: 'Fifty Times' },
 ];
 
 const NOTE_STEPS: readonly Step[] = [
-  { at: 1, name: '첫 메모' },
-  { at: 10, name: '열 개의 생각' },
-  { at: 30, name: '서른 개의 생각' },
-  { at: 100, name: '백 개의 생각' },
-  { at: 300, name: '삼백 개의 생각' },
+  { at: 1, ko: '첫 메모', en: 'First Note' },
+  { at: 10, ko: '열 개의 생각', en: 'Ten Thoughts' },
+  { at: 30, ko: '서른 개의 생각', en: 'Thirty Thoughts' },
+  { at: 100, ko: '백 개의 생각', en: 'A Hundred Thoughts' },
+  { at: 300, ko: '삼백 개의 생각', en: 'Three Hundred Thoughts' },
 ];
 
 const HIGHLIGHT_STEPS: readonly Step[] = [
-  { at: 1, name: '첫 줄' },
-  { at: 10, name: '열 줄' },
-  { at: 30, name: '서른 줄' },
-  { at: 100, name: '백 줄' },
-  { at: 300, name: '삼백 줄' },
+  { at: 1, ko: '첫 줄', en: 'First Highlight' },
+  { at: 10, ko: '열 줄', en: 'Ten Highlights' },
+  { at: 30, ko: '서른 줄', en: 'Thirty Highlights' },
+  { at: 100, ko: '백 줄', en: 'A Hundred Highlights' },
+  { at: 300, ko: '삼백 줄', en: 'Three Hundred Highlights' },
 ];
 
 /**
@@ -160,74 +186,172 @@ const HIGHLIGHT_STEPS: readonly Step[] = [
  */
 interface Group {
   key: string;
-  name: string;
-  desc: string;
+  name: BadgeText;
+  desc: BadgeText;
   from: number;
   to: number;
 }
 
 const BOOK_GROUPS: readonly Group[] = [
-  { key: 'pentateuch', name: '오경 정복', desc: '창세기~신명기 완독', from: 1, to: 5 },
-  { key: 'history', name: '역사서 통과', desc: '여호수아~에스더 완독', from: 6, to: 17 },
-  { key: 'poetry', name: '시가서 통과', desc: '욥기~아가 완독', from: 18, to: 22 },
-  { key: 'major_prophets', name: '대선지서 통과', desc: '이사야~다니엘 완독', from: 23, to: 27 },
-  { key: 'minor_prophets', name: '소선지서 통과', desc: '호세아~말라기 완독', from: 28, to: 39 },
-  { key: 'gospels', name: '복음서 통과', desc: '4복음서 완독', from: 40, to: 43 },
-  { key: 'paul', name: '바울서신 통과', desc: '로마서~빌레몬서 완독', from: 45, to: 57 },
-  { key: 'general_epistles', name: '공동서신 통과', desc: '히브리서~유다서 완독', from: 58, to: 65 },
-  { key: 'ot_done', name: '구약 완독', desc: '구약 39권 완독', from: 1, to: 39 },
-  { key: 'nt_done', name: '신약 완독', desc: '신약 27권 완독', from: 40, to: 66 },
+  {
+    key: 'pentateuch',
+    name: { ko: '오경 정복', en: 'The Pentateuch' },
+    desc: { ko: '창세기~신명기 완독', en: 'Genesis through Deuteronomy' },
+    from: 1,
+    to: 5,
+  },
+  {
+    key: 'history',
+    name: { ko: '역사서 통과', en: 'The Histories' },
+    desc: { ko: '여호수아~에스더 완독', en: 'Joshua through Esther' },
+    from: 6,
+    to: 17,
+  },
+  {
+    key: 'poetry',
+    name: { ko: '시가서 통과', en: 'The Poetry' },
+    desc: { ko: '욥기~아가 완독', en: 'Job through Song of Songs' },
+    from: 18,
+    to: 22,
+  },
+  {
+    key: 'major_prophets',
+    name: { ko: '대선지서 통과', en: 'The Major Prophets' },
+    desc: { ko: '이사야~다니엘 완독', en: 'Isaiah through Daniel' },
+    from: 23,
+    to: 27,
+  },
+  {
+    key: 'minor_prophets',
+    name: { ko: '소선지서 통과', en: 'The Minor Prophets' },
+    desc: { ko: '호세아~말라기 완독', en: 'Hosea through Malachi' },
+    from: 28,
+    to: 39,
+  },
+  {
+    key: 'gospels',
+    name: { ko: '복음서 통과', en: 'The Four Gospels' },
+    desc: { ko: '4복음서 완독', en: 'Matthew through John' },
+    from: 40,
+    to: 43,
+  },
+  {
+    key: 'paul',
+    name: { ko: '바울서신 통과', en: "Paul's Letters" },
+    desc: { ko: '로마서~빌레몬서 완독', en: 'Romans through Philemon' },
+    from: 45,
+    to: 57,
+  },
+  {
+    key: 'general_epistles',
+    name: { ko: '공동서신 통과', en: 'The General Letters' },
+    desc: { ko: '히브리서~유다서 완독', en: 'Hebrews through Jude' },
+    from: 58,
+    to: 65,
+  },
+  {
+    key: 'ot_done',
+    name: { ko: '구약 완독', en: 'The Old Testament' },
+    desc: { ko: '구약 39권 완독', en: 'All 39 books of the Old Testament' },
+    from: 1,
+    to: 39,
+  },
+  {
+    key: 'nt_done',
+    name: { ko: '신약 완독', en: 'The New Testament' },
+    desc: { ko: '신약 27권 완독', en: 'All 27 books of the New Testament' },
+    from: 40,
+    to: 66,
+  },
 ];
 
 /** 책 하나를 끝낸 배지. 길이도 성격도 제각각인 스무 권을 고른다 */
-const SINGLE_BOOKS: ReadonlyArray<{ order: number; book: string; name: string }> = [
-  { order: 1, book: '창세기', name: '태초를 지나' },
-  { order: 3, book: '레위기', name: '레위기를 넘다' },
-  { order: 4, book: '민수기', name: '광야를 건너' },
-  { order: 6, book: '여호수아', name: '강을 건너' },
-  { order: 18, book: '욥기', name: '욥의 침묵까지' },
-  { order: 19, book: '시편', name: '백오십 편 전부' },
-  { order: 20, book: '잠언', name: '잠언을 마치고' },
-  { order: 21, book: '전도서', name: '헛됨을 지나' },
-  { order: 22, book: '아가', name: '아가를 읽다' },
-  { order: 23, book: '이사야', name: '이사야 예순여섯 장' },
-  { order: 24, book: '예레미야', name: '예레미야를 끝까지' },
-  { order: 26, book: '에스겔', name: '에스겔을 지나' },
-  { order: 27, book: '다니엘', name: '다니엘을 읽다' },
-  { order: 40, book: '마태복음', name: '마태를 마치고' },
-  { order: 43, book: '요한복음', name: '요한을 마치고' },
-  { order: 44, book: '사도행전', name: '사도행전까지' },
-  { order: 45, book: '로마서', name: '로마서를 끝까지' },
-  { order: 58, book: '히브리서', name: '히브리서를 지나' },
-  { order: 59, book: '야고보서', name: '야고보를 읽다' },
-  { order: 66, book: '요한계시록', name: '마지막 장까지' },
+interface SingleBook {
+  order: number;
+  bookKo: string;
+  bookEn: string;
+  ko: string;
+  en: string;
+}
+
+const SINGLE_BOOKS: readonly SingleBook[] = [
+  { order: 1, bookKo: '창세기', bookEn: 'Genesis', ko: '태초를 지나', en: 'Past the Beginning' },
+  { order: 3, bookKo: '레위기', bookEn: 'Leviticus', ko: '레위기를 넘다', en: 'Through Leviticus' },
+  { order: 4, bookKo: '민수기', bookEn: 'Numbers', ko: '광야를 건너', en: 'Across the Wilderness' },
+  { order: 6, bookKo: '여호수아', bookEn: 'Joshua', ko: '강을 건너', en: 'Across the River' },
+  { order: 18, bookKo: '욥기', bookEn: 'Job', ko: '욥의 침묵까지', en: "To Job's Silence" },
+  { order: 19, bookKo: '시편', bookEn: 'Psalms', ko: '백오십 편 전부', en: 'All 150 Psalms' },
+  { order: 20, bookKo: '잠언', bookEn: 'Proverbs', ko: '잠언을 마치고', en: 'Proverbs Finished' },
+  { order: 21, bookKo: '전도서', bookEn: 'Ecclesiastes', ko: '헛됨을 지나', en: 'Past the Vanity' },
+  { order: 22, bookKo: '아가', bookEn: 'Song of Songs', ko: '아가를 읽다', en: 'The Song Read' },
+  { order: 23, bookKo: '이사야', bookEn: 'Isaiah', ko: '이사야 예순여섯 장', en: "Isaiah's Sixty-Six" },
+  { order: 24, bookKo: '예레미야', bookEn: 'Jeremiah', ko: '예레미야를 끝까지', en: 'Jeremiah to the End' },
+  { order: 26, bookKo: '에스겔', bookEn: 'Ezekiel', ko: '에스겔을 지나', en: 'Through Ezekiel' },
+  { order: 27, bookKo: '다니엘', bookEn: 'Daniel', ko: '다니엘을 읽다', en: 'Daniel Read' },
+  { order: 40, bookKo: '마태복음', bookEn: 'Matthew', ko: '마태를 마치고', en: 'Matthew Finished' },
+  { order: 43, bookKo: '요한복음', bookEn: 'John', ko: '요한을 마치고', en: 'John Finished' },
+  { order: 44, bookKo: '사도행전', bookEn: 'Acts', ko: '사도행전까지', en: 'Through Acts' },
+  { order: 45, bookKo: '로마서', bookEn: 'Romans', ko: '로마서를 끝까지', en: 'Romans to the End' },
+  { order: 58, bookKo: '히브리서', bookEn: 'Hebrews', ko: '히브리서를 지나', en: 'Through Hebrews' },
+  { order: 59, bookKo: '야고보서', bookEn: 'James', ko: '야고보를 읽다', en: 'James Read' },
+  { order: 66, bookKo: '요한계시록', bookEn: 'Revelation', ko: '마지막 장까지', en: 'To the Final Chapter' },
 ];
 
 /** 날짜가 말해 주는 것들 — 꾸준함과 다른 종류의 발자취다 */
 const TRAIL_BADGES: readonly BadgeDef[] = [
-  { key: 'trail_new_year', name: '새해 첫날', desc: '1월 1일에 읽기', group: 'trail' },
-  { key: 'trail_christmas', name: '성탄절', desc: '12월 25일에 읽기', group: 'trail' },
-  { key: 'trail_weekend', name: '주말 이틀', desc: '토요일과 일요일을 잇따라 읽기', group: 'trail' },
-  { key: 'trail_full_month', name: '한 달 모두', desc: '어느 한 달의 모든 날 읽기', group: 'trail' },
-  { key: 'trail_comeback', name: '돌아온 사람', desc: '한 달 넘게 쉬었다가 다시 읽기', group: 'trail' },
+  {
+    key: 'trail_new_year',
+    name: { ko: '새해 첫날', en: "New Year's Day" },
+    desc: { ko: '1월 1일에 읽기', en: 'Read on January 1' },
+    group: 'trail',
+  },
+  {
+    key: 'trail_christmas',
+    name: { ko: '성탄절', en: 'Christmas' },
+    desc: { ko: '12월 25일에 읽기', en: 'Read on December 25' },
+    group: 'trail',
+  },
+  {
+    key: 'trail_weekend',
+    name: { ko: '주말 이틀', en: 'Both Weekend Days' },
+    desc: { ko: '토요일과 일요일을 잇따라 읽기', en: 'Read a Saturday and the Sunday after' },
+    group: 'trail',
+  },
+  {
+    key: 'trail_full_month',
+    name: { ko: '한 달 모두', en: 'Every Day of a Month' },
+    desc: { ko: '어느 한 달의 모든 날 읽기', en: 'Read every day of one calendar month' },
+    group: 'trail',
+  },
+  {
+    key: 'trail_comeback',
+    name: { ko: '돌아온 사람', en: 'The Return' },
+    desc: { ko: '한 달 넘게 쉬었다가 다시 읽기', en: 'Come back after more than a month away' },
+    group: 'trail',
+  },
 ];
 
+/** 하나와 여럿을 가른다 — "1 chapters"는 배지 이름값을 못 한다 */
+function plural(n: number, one: string, many: string): string {
+  return n === 1 ? one : many;
+}
+
 export const BADGES: readonly BadgeDef[] = [
-  ...steps('chapters', 'chapters', (n) => `${n}장 읽기`, CHAPTER_STEPS),
-  ...steps('streak', 'streak', (n) => `${n}일 연속 읽기`, STREAK_STEPS),
-  ...steps('days', 'days', (n) => `${n}일 읽기`, DAY_STEPS),
-  ...steps('day', 'bestday', (n) => `하루에 ${n}장 읽기`, BEST_DAY_STEPS),
-  ...steps('books', 'books', (n) => `${n}권 완독`, BOOK_COUNT_STEPS),
+  ...steps('chapters', 'chapters', (n) => ({ ko: `${n}장 읽기`, en: `Read ${n} ${plural(n, 'chapter', 'chapters')}` }), CHAPTER_STEPS),
+  ...steps('streak', 'streak', (n) => ({ ko: `${n}일 연속 읽기`, en: `Read ${n} days in a row` }), STREAK_STEPS),
+  ...steps('days', 'days', (n) => ({ ko: `${n}일 읽기`, en: `Read on ${n} days` }), DAY_STEPS),
+  ...steps('day', 'bestday', (n) => ({ ko: `하루에 ${n}장 읽기`, en: `Read ${n} chapters in one day` }), BEST_DAY_STEPS),
+  ...steps('books', 'books', (n) => ({ ko: `${n}권 완독`, en: `${n} ${plural(n, 'book', 'books')} finished` }), BOOK_COUNT_STEPS),
   ...BOOK_GROUPS.map(({ key, name, desc }) => ({ key, name, desc, group: 'groups' as const })),
-  ...steps('cycles', 'cycle', (n) => `성경 ${n}독 완료`, CYCLE_STEPS),
-  ...SINGLE_BOOKS.map(({ order, book, name }) => ({
+  ...steps('cycles', 'cycle', (n) => ({ ko: `성경 ${n}독 완료`, en: `Finished the Bible ${n} ${plural(n, 'time', 'times')}` }), CYCLE_STEPS),
+  ...SINGLE_BOOKS.map(({ order, bookKo, bookEn, ko, en }) => ({
     key: `book_${order}`,
-    name,
-    desc: `${book} 완독`,
+    name: { ko, en },
+    desc: { ko: `${bookKo} 완독`, en: `${bookEn} finished` },
     group: 'book' as const,
   })),
-  ...steps('marks', 'notes', (n) => `메모 ${n}개`, NOTE_STEPS),
-  ...steps('marks', 'highlights', (n) => `하이라이트 ${n}개`, HIGHLIGHT_STEPS),
+  ...steps('marks', 'notes', (n) => ({ ko: `메모 ${n}개`, en: `${n} ${plural(n, 'note', 'notes')}` }), NOTE_STEPS),
+  ...steps('marks', 'highlights', (n) => ({ ko: `하이라이트 ${n}개`, en: `${n} ${plural(n, 'highlight', 'highlights')}` }), HIGHLIGHT_STEPS),
   ...TRAIL_BADGES,
 ];
 
