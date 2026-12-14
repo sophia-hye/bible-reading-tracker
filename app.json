@@ -90,7 +90,11 @@
       "legal": {
         "termsUrl": "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
         "privacyUrl": ""
+      },
+      "eas": {
+        "projectId": "4e3db435-661b-4c70-992d-f0e21b10bee7"
       }
-    }
+    },
+    "owner": "sophia-hye"
   }
 }
