@@ -78,26 +78,57 @@ export default function TrackerScreen() {
     };
   }, [goal]);
 
-  // 섹션마다 제 y를 적어 둔다 — 트래커를 열 때 목표 섹션을 맨 위로 올리기 위해서다
+  // 섹션마다 제 y를 적어 둔다 — 목표 섹션을 맨 위로 올리기 위해서다
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const sectionY = useRef<Map<string, number>>(new Map());
+  /**
+   * 아직 올려야 할 차례가 남아 있는가.
+   *
+   * 올리는 일과 재는 일의 순서가 정해져 있지 않다 — 단위를 바꾸면 줄 높이가 통째로 달라져
+   * 적어 둔 자리가 쓸모없어지는데, 새 자리는 다시 그려진 **뒤에야** 알 수 있다. 그래서
+   * "올려야 한다"는 뜻만 세워 두고, 목표 섹션이 제 자리를 재는 순간 그 자리에서 올린다.
+   */
+  const pendingFocus = useRef(true);
+
+  /**
+   * 잰 자리의 열쇠에 단위가 들어간다. 장 단위와 절 단위는 한 권이 차지하는 높이가 달라,
+   * 한쪽에서 잰 자리로 다른 쪽을 스크롤하면 같은 숫자가 전혀 다른 곳을 가리킨다 —
+   * 시편으로 가야 할 화면이 창세기에 머문다. 열쇠를 나눠 두면 낡은 값을 읽을 길이 없다
+   * (effect로 지우는 방법은 쓰지 않는다 — 재는 일과 effect의 순서가 정해져 있지 않다).
+   */
+  const measureKey = useCallback(
+    (genre: string): string => `${byChapter ? 'chapter' : 'verse'}:${genre}`,
+    [byChapter],
+  );
+
+  const scrollToFocus = useCallback((): boolean => {
+    const target = scope.focus === null ? undefined : sectionY.current.get(measureKey(scope.focus));
+    if (target === undefined) return false;
+    // 섹션 제목이 잘리지 않도록 조금 위에서 멈춘다
+    scroller.current?.scrollTo({ y: Math.max(0, target - 12), animated: false });
+    return true;
+  }, [scope.focus, measureKey]);
+
   const onSectionLayout = useCallback(
     (genre: string) =>
       (event: LayoutChangeEvent): void => {
-        sectionY.current.set(genre, event.nativeEvent.layout.y);
+        sectionY.current.set(measureKey(genre), event.nativeEvent.layout.y);
+        // 목표 섹션이 제 자리를 재는 순간이 올릴 수 있는 가장 이른 때다
+        if (pendingFocus.current && genre === scope.focus) {
+          pendingFocus.current = false;
+          scrollToFocus();
+        }
       },
-    [],
+    [scope.focus, scrollToFocus, measureKey],
   );
 
   // 탭을 누를 때마다 목표 섹션으로 올린다. 그 뒤 사용자가 스크롤하는 것은 막지 않는다 —
   // 다른 섹션을 둘러볼 수 있어야 한다는 것이 이 화면의 약속이다
   useFocusEffect(
     useCallback(() => {
-      const target = scope.focus === null ? null : sectionY.current.get(scope.focus);
-      if (target === undefined || target === null) return;
-      // 섹션 제목이 잘리지 않도록 조금 위에서 멈춘다
-      scroller.current?.scrollTo({ y: Math.max(0, target - 12), animated: false });
-    }, [scope.focus]),
+      // 이미 재어 둔 자리가 있으면 그 자리에서 올리고, 없으면 재는 쪽에 맡긴다
+      pendingFocus.current = !scrollToFocus();
+    }, [scrollToFocus]),
   );
 
   const notifyLocked = useCallback(() => {
@@ -114,6 +145,9 @@ export default function TrackerScreen() {
     }
     // 절 단위에서는 점을 눌러 절 그리드로 들어간다 — 잡아 둔 범위는 뜻을 잃는다
     setRange(null);
+    // 단위가 바뀌면 줄 높이가 달라져 지금 보고 있는 자리가 흐트러진다. 목표 섹션으로
+    // 다시 올린다 — 시편을 세다가 장 단위로 바꿨는데 창세기가 보이면 안 된다
+    pendingFocus.current = true;
     setCheckUnit(unit).catch(() => Alert.alert(t('common.saveFailed')));
   };
 
@@ -181,8 +215,11 @@ export default function TrackerScreen() {
           const total = books.reduce((sum, b) => sum + b.chapterCount, 0);
           const read = books.reduce((sum, b) => sum + countRead(masks.get(b.order) ?? ''), 0);
           const hasGoalBook = books.some((b) => scope.inGoal.has(b.order));
+          // 열쇠에 단위가 들어가 단위를 바꾸면 섹션이 새로 붙는다 — 새로 붙은 것은 반드시
+          // 제 자리를 재므로(onLayout), 목표 섹션이 맨 위라 y가 그대로인 경우에도 올려야 할
+          // 차례가 영영 오지 않는 일이 없다
           return (
-            <View key={genre} style={styles.genre} onLayout={onSectionLayout(genre)}>
+            <View key={measureKey(genre)} style={styles.genre} onLayout={onSectionLayout(genre)}>
               <View style={styles.genreHead}>
                 <View style={styles.genreTitleBox}>
                   <Text style={styles.genreTitle}>{genre}</Text>
