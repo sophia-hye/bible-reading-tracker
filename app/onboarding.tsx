@@ -180,13 +180,19 @@ export default function Onboarding() {
             <Text style={styles.primaryText}>{t('onb.startFree')}</Text>
           </Pressable>
           {/*
-            로그인은 글자만 두지 않고 테두리를 두른 버튼으로 둔다. 빨간 버튼 바로 아래
-            놓인 회색 한 줄은 눌러도 되는 것으로 읽히지 않고, 계정이 있는 사람이 첫
-            화면에서 길을 잃는다. 칠하지 않고 테두리만 둘러 "무료로 시작"이 여전히
-            주된 길임을 유지한다.
+            버튼을 하나 더 두면 첫 화면이 버튼 밭이 된다. 대신 눌리는 것은 낱말 하나뿐임을
+            색과 밑줄로 말한다 - 안내는 흐린 글, "로그인"만 붉고 밑줄. 보조기술에는 줄
+            전체가 하나의 버튼으로 들린다.
           */}
-          <Pressable style={styles.secondary} onPress={() => router.push('/auth')} accessibilityRole="button">
-            <Text style={styles.secondaryText}>{t('onb.haveAccount')}</Text>
+          <Pressable
+            style={styles.signInRow}
+            onPress={() => router.push('/auth')}
+            accessibilityRole="button"
+            accessibilityLabel={`${t('onb.haveAccount')} · ${t('auth.signIn')}`}
+          >
+            <Text style={styles.signInHint}>
+              {t('onb.haveAccount')} · <Text style={styles.signInLink}>{t('auth.signIn')}</Text>
+            </Text>
           </Pressable>
           {/*
             처음 켠 사람에게 말부터 묻는다. 기기의 말을 미리 골라 두었으므로 대개는 손댈 일이
@@ -508,11 +514,14 @@ const styles = StyleSheet.create({
   dot: { width: 18, height: 4, borderRadius: 2, backgroundColor: '#DAD7D0' },
   dotOn: { backgroundColor: '#111', width: 26 },
   kicker: { fontSize: 11, letterSpacing: 1.5, color: '#9A968E', marginBottom: 8 },
-  langRow: { flexDirection: 'row', gap: 8, marginTop: 6 },
-  lang: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: '#DAD7D0' },
-  langOn: { backgroundColor: '#111', borderColor: '#111' },
-  langText: { fontSize: 13, color: '#8A8780', fontWeight: '600' },
-  langTextOn: { color: '#FFF' },
+  // 알약 두 개는 버튼 두 개로 읽힌다. 한 덩어리 안에서 고른 쪽만 떠오르게 해 '설정'으로
+  // 보이게 한다. 고르지 않은 쪽 글자도 #55524C까지 올린다 - 바탕이 흰색이 아니라
+  // #EFEDE7이라 흐린 회색은 대비가 3.1:1까지 떨어진다
+  langRow: { flexDirection: 'row', backgroundColor: '#EFEDE7', borderRadius: 999, padding: 3, marginTop: 4 },
+  lang: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 999 },
+  langOn: { backgroundColor: '#FFFFFF' },
+  langText: { fontSize: 13, color: '#55524C', fontWeight: '600' },
+  langTextOn: { color: '#1A1A1A', fontWeight: '700' },
   kicker2: { fontSize: 12, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase', marginTop: 24, marginBottom: 10 },
   h1: { fontSize: 32, fontWeight: '700', color: '#111', lineHeight: 38 },
   sub: { fontSize: 14, color: '#8A8780', marginTop: 8, marginBottom: 20 },
@@ -562,14 +571,8 @@ const styles = StyleSheet.create({
   // #8A8780은 종이색 위에서 대비가 3.4:1이라 본문 기준(4.5:1)에 못 미쳤다. 세로 여백은
   // 손가락이 닿을 자리(44pt)를 만든다 - 글자 높이만 한 과녁은 누르기 어렵다
   ghost: { color: '#55524C', fontSize: 14, paddingVertical: 12, paddingHorizontal: 20 },
-  secondary: {
-    borderRadius: 28,
-    borderWidth: 1.5,
-    borderColor: '#CBC9C4',
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 15,
-    alignItems: 'center',
-    alignSelf: 'stretch',
-  },
-  secondaryText: { color: '#55524C', fontSize: 15, fontWeight: '600' },
+  // 줄 전체가 과녁이다(44pt). 안내는 읽히기만 하면 되고, 붉은 밑줄이 눌리는 자리를 말한다
+  signInRow: { paddingVertical: 12, paddingHorizontal: 20 },
+  signInHint: { color: '#55524C', fontSize: 14 },
+  signInLink: { color: '#B91C1C', fontSize: 14, fontWeight: '700', textDecorationLine: 'underline' },
 });

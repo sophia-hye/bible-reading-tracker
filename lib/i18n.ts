@@ -397,7 +397,7 @@ const KO: Dict = {
   // onboarding
   'onb.language': '언어',
   'onb.startFree': '무료로 시작',
-  'onb.haveAccount': '이미 계정이 있어요 · 로그인',
+  'onb.haveAccount': '이미 계정이 있어요',
   'onb.beforeStart': '시작하기 전에',
   'onb.chooseTranslation': '통독할 번역본을 선택하세요.',
   'onb.krv': '개역한글',
@@ -901,7 +901,7 @@ const EN: Dict = {
   // onboarding
   'onb.language': 'Language',
   'onb.startFree': 'Start free',
-  'onb.haveAccount': 'I already have an account · Sign in',
+  'onb.haveAccount': 'I already have an account',
   'onb.beforeStart': 'Before you begin',
   'onb.chooseTranslation': 'Choose the translation you will read.',
   'onb.krv': 'Korean Revised Version',
