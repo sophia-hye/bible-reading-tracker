@@ -51,6 +51,12 @@
             }
           ]
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FAF9F6"
+        }
       ]
     ],
     "ios": {
