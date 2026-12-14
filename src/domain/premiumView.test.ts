@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PREMIUM_FEATURES } from './entitlement';
 import { purchaseSection } from './premiumView';
 
 describe('purchaseSection — 구매 구역에 무엇을 보일 것인가', () => {
@@ -19,5 +22,17 @@ describe('purchaseSection — 구매 구역에 무엇을 보일 것인가', () =
     // 여기서 아무 말도 하지 않으면 화면에 '구매 복원'만 남아, 산 적 없는 사람이
     // 그것을 구매 버튼으로 읽는다(2026-12-13 보고)
     expect(purchaseSection({ premium: false, productCount: 0 })).toBe('unavailable');
+  });
+});
+
+
+// 프리미엄 기능을 늘릴 때마다 안내 화면에 한 줄 적는 것을 잊는다. 잊으면 돈을 내는 사람이
+// 무엇을 사는지 모른 채 사게 되므로, 목록이 빠지면 테스트가 먼저 깨지게 둔다.
+describe('프리미엄 안내 화면이 모든 기능을 말하는가', () => {
+  const source = readFileSync(join(__dirname, '..', '..', 'app', 'premium.tsx'), 'utf8');
+
+  it.each([...PREMIUM_FEATURES])('%s 를 목록에 적어 둔다', (feature) => {
+    const key = `premium.feat${feature[0]!.toUpperCase()}${feature.slice(1)}`;
+    expect(source).toContain(`'${key}'`);
   });
 });

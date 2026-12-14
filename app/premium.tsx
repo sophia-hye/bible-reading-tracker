@@ -45,6 +45,7 @@ const FEATURE_KEYS: readonly string[] = [
   'premium.featNotes',
   'premium.featWidget',
   'premium.featYearReport',
+  'premium.featBookCycles',
 ];
 
 const PLAN_LABELS: Record<PremiumPlan, string> = {
@@ -59,6 +60,7 @@ const REASON_KEYS: Record<string, string> = {
   customGoal: 'premium.lockedCustomGoal',
   notes: 'premium.lockedNotes',
   yearReport: 'premium.lockedYearReport',
+  bookCycles: 'premium.lockedBookCycles',
 };
 
 export default function PremiumScreen() {

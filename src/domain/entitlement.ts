@@ -55,6 +55,7 @@ export const PREMIUM_FEATURES = [
   'notes',
   'widget',
   'yearReport',
+  'bookCycles',
 ] as const;
 
 export type PremiumFeature = (typeof PREMIUM_FEATURES)[number];
