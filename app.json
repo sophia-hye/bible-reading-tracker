@@ -68,6 +68,9 @@
         "light": "./assets/icon.png",
         "dark": "./assets/icon-dark.png",
         "tinted": "./assets/icon-tinted.png"
+      },
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -95,6 +98,12 @@
         "projectId": "4e3db435-661b-4c70-992d-f0e21b10bee7"
       }
     },
-    "owner": "sophia-hye"
+    "owner": "sophia-hye",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/4e3db435-661b-4c70-992d-f0e21b10bee7"
+    }
   }
 }
