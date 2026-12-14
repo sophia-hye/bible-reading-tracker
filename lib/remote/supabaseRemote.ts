@@ -4,11 +4,13 @@
 import { RemoteReadingLog } from '../../src/db/readingRepo';
 import { RemoteChapterNote, RemoteVerseHighlight } from '../../src/db/noteSyncRepo';
 import type { DeviceSlot } from '../../src/domain/deviceKind';
+import type { PremiumGrant } from '../../src/domain/premiumGrant';
 import { isBibleVersion } from '../../src/types/bible';
 import {
   RemoteAccountApi,
   RemoteApi,
   RemoteDeviceApi,
+  RemotePremiumApi,
   RemotePullPage,
 } from '../../src/services/remote';
 import { getSupabase } from '../supabase';
@@ -154,8 +156,21 @@ async function pullRows<Row extends ServerRow, T>(
   return { rows, maxUpdatedAt };
 }
 
-export function createSupabaseRemote(): RemoteApi & RemoteAccountApi & RemoteDeviceApi {
+export function createSupabaseRemote(): RemoteApi & RemoteAccountApi & RemoteDeviceApi & RemotePremiumApi {
   return {
+    /**
+     * 결제 없이 준 프리미엄(supabase/migrations/0007_premium_grant.sql).
+     * 본인 행만 보이므로(RLS) 대상을 따로 거르지 않는다. 행이 없으면 부여가 없는 것이다.
+     */
+    async premiumGrant(): Promise<PremiumGrant | null> {
+      const { data, error } = await client()
+        .from('brt_premium_grant')
+        .select('until')
+        .maybeSingle<{ until: string | null }>();
+      if (error) throw new Error(`premiumGrant failed: ${error.message}`);
+      return data === null ? null : { until: data.until };
+    },
+
     /**
      * 이 기기를 등록한다(supabase/migrations/0005_device_limit.sql). 대상은 넘기지
      * 않는다 — 서버 함수가 토큰의 auth.uid()만 본다.

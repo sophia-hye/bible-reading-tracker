@@ -120,9 +120,17 @@ export default function PremiumScreen() {
           <View style={styles.activeBox}>
             <Text style={styles.activeTitle}>{t('premium.active')}</Text>
             <Text style={styles.activeSub}>
-              {entitlement.expiresAt === null
-                ? t('premium.activeLifetime')
-                : t('premium.activeUntil', { date: entitlement.expiresAt.slice(0, 10) })}
+              {/*
+                요금제 없이 프리미엄이면 결제가 아니라 서버가 준 것이다(FR-63). 그것을
+                "평생 프리미엄"이라 말하면 사지 않은 사람이 샀다고 믿는다.
+              */}
+              {entitlement.plan === null
+                ? entitlement.expiresAt === null
+                  ? t('premium.activeGrant')
+                  : t('premium.activeGrantUntil', { date: entitlement.expiresAt.slice(0, 10) })
+                : entitlement.expiresAt === null
+                  ? t('premium.activeLifetime')
+                  : t('premium.activeUntil', { date: entitlement.expiresAt.slice(0, 10) })}
             </Text>
           </View>
         ) : section === 'unavailable' ? (

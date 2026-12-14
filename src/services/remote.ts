@@ -4,6 +4,7 @@
 import { RemoteReadingLog } from '../db/readingRepo';
 import { RemoteChapterNote, RemoteVerseHighlight } from '../db/noteSyncRepo';
 import type { DeviceSlot } from '../domain/deviceKind';
+import type { PremiumGrant } from '../domain/premiumGrant';
 
 /**
  * 서버와 오가는 창구. 엔티티마다 push/pull 한 쌍이고, 각자 제 동기화 커서를 쓴다
@@ -55,6 +56,14 @@ export interface RemoteDeviceApi {
   claimDevice(deviceId: string, kind: DeviceSlot): Promise<string | null>;
   /** 그 종류 자리에 등록된 기기. 등록이 없으면 null */
   registeredDevice(kind: DeviceSlot): Promise<string | null>;
+}
+
+/**
+ * 결제 없이 준 프리미엄을 읽는다 (FR-63). 쓰기는 없다 — 부여는 서버에서만 한다.
+ */
+export interface RemotePremiumApi {
+  /** 이 계정에 걸린 부여. 없으면 null */
+  premiumGrant(): Promise<PremiumGrant | null>;
 }
 
 export interface RemotePullPage<T> {

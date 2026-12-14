@@ -5,6 +5,7 @@
 
 import { create } from 'zustand';
 import { FREE, allows, type Entitlement, type PremiumFeature } from '../../src/domain/entitlement';
+import { withGrant } from '../../src/domain/premiumGrant';
 import type { BillingApi, BillingProduct, VersionProduct } from '../../src/services/billing';
 import {
   buyPremium,
@@ -16,8 +17,32 @@ import {
   versionPrices,
 } from '../../src/services/premiumService';
 import { asyncKeyValue } from '../asyncKeyValue';
+import { createSupabaseRemote } from '../remote/supabaseRemote';
+import { isSupabaseConfigured } from '../supabase';
 
 const now = (): string => new Date().toISOString();
+
+/**
+ * 결제 없이 준 프리미엄을 읽는 통로 (FR-63). 키가 없으면 null — 그때는 스토어 권한만 쓴다.
+ */
+const remote = isSupabaseConfigured ? createSupabaseRemote() : null;
+
+/**
+ * 스토어 권한에 서버 부여를 얹는다.
+ *
+ * 네트워크가 없거나 서버가 답하지 않으면 **스토어 권한을 그대로 돌려준다**. 부여를 못 읽었다고
+ * 결제한 사람의 권한까지 막으면 안 된다. 반대로 부여만으로 열린 권한은 오프라인에서 닫힌다 —
+ * 증정은 기록이 서버에 있고, 이 앱은 오프라인 우선이라 캐시에 넣어 두면 지울 길이 마땅찮다.
+ */
+async function applyGrant(base: Entitlement, stamp: string): Promise<Entitlement> {
+  if (remote === null) return base;
+  try {
+    return withGrant(base, await remote.premiumGrant(), stamp);
+  } catch (error) {
+    console.warn('프리미엄 부여 조회 실패:', error);
+    return base;
+  }
+}
 
 /**
  * 스토어 결제는 네이티브 모듈이라 Expo Go에서는 모듈을 불러오는 것 자체가 터진다.
@@ -97,7 +122,8 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
         cachedEntitlement(asyncKeyValue, stamp),
         cachedOwnedVersions(asyncKeyValue, stamp),
       ]);
-      if (generation === mine) set({ entitlement: cached, ownedVersions: versions });
+      const withServer = await applyGrant(cached, stamp);
+      if (generation === mine) set({ entitlement: withServer, ownedVersions: versions });
     } catch (error) {
       console.warn('프리미엄 캐시 조회 실패:', error);
     } finally {
@@ -108,10 +134,11 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
 
     // 2) 스토어에 다시 물어 환불·해지·갱신을 반영한다
     const api = getBilling();
+    // 스토어를 쓸 수 없는 기기(Expo Go 등)에서도 서버 부여는 살아 있어야 한다
     if (api === null) return;
     try {
       const stamp = now();
-      const fresh = await refreshEntitlement(api, asyncKeyValue, stamp);
+      const fresh = await applyGrant(await refreshEntitlement(api, asyncKeyValue, stamp), stamp);
       // refreshEntitlement가 방금 캐시를 새로 썼으므로 역본도 그 캐시에서 다시 읽는다
       const versions = await cachedOwnedVersions(asyncKeyValue, stamp);
       // 그 사이 구매·복원이 있었으면 이 결과는 낡았다 — 버린다
@@ -195,7 +222,7 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
     set({ busy: true, error: null });
     try {
       const stamp = now();
-      const entitlement = await refreshEntitlement(api, asyncKeyValue, stamp);
+      const entitlement = await applyGrant(await refreshEntitlement(api, asyncKeyValue, stamp), stamp);
       const versions = await cachedOwnedVersions(asyncKeyValue, stamp);
       generation += 1;
       set({ entitlement, ownedVersions: versions });
