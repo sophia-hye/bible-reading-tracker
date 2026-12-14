@@ -8,6 +8,7 @@ import { useT } from '../lib/i18n';
 import { manageSubscriptionsUrl, privacyUrl, termsUrl } from '../lib/legalLinks';
 import { usePremiumStore } from '../lib/store/premiumStore';
 import { PREMIUM_PRODUCTS, type PremiumPlan } from '../src/domain/entitlement';
+import { purchaseSection } from '../src/domain/premiumView';
 
 /** 가격표에 보여 줄 차례와 설명 — 가격 문자열 자체는 스토어가 준 것만 쓴다 */
 const PLAN_ROWS: readonly {
@@ -71,6 +72,11 @@ export default function PremiumScreen() {
     void loadProducts();
   }, [loadProducts]);
 
+  const section = purchaseSection({
+    premium: entitlement.premium,
+    productCount: products.length,
+  });
+
   const priceOf = (productId: string): string | null =>
     products.find((product) => product.productId === productId)?.priceLabel ?? null;
 
@@ -108,7 +114,7 @@ export default function PremiumScreen() {
         </View>
         <Text style={styles.footnote}>{t('premium.notVersions')}</Text>
 
-        {entitlement.premium ? (
+        {section === 'active' ? (
           <View style={styles.activeBox}>
             <Text style={styles.activeTitle}>{t('premium.active')}</Text>
             <Text style={styles.activeSub}>
@@ -117,9 +123,15 @@ export default function PremiumScreen() {
                 : t('premium.activeUntil', { date: entitlement.expiresAt.slice(0, 10) })}
             </Text>
           </View>
+        ) : section === 'unavailable' ? (
+          // 요금제 줄이 하나도 그려지지 않는 상태 — 작은 각주로 적으면 '구매 복원'만
+          // 눈에 남아 그것을 구매 버튼으로 읽는다. 요금제가 놓일 자리에서 분명히 말한다
+          <View style={styles.noticeBox}>
+            <Text style={styles.noticeTitle}>{t('premium.unavailableTitle')}</Text>
+            <Text style={styles.noticeSub}>{t('premium.unavailable')}</Text>
+          </View>
         ) : (
           <View>
-            {products.length === 0 && <Text style={styles.footnote}>{t('premium.unavailable')}</Text>}
             {PLAN_ROWS.map(({ plan, productId, periodKey, noteKey }) => {
               const price = priceOf(productId);
               if (price === null) return null;
@@ -154,6 +166,10 @@ export default function PremiumScreen() {
           </Pressable>
         )}
 
+        {/* 복원은 예전에 산 사람을 위한 길이다. 쓰임을 먼저 적고 버튼은 링크처럼 둔다 —
+            주 버튼처럼 보이면 산 적 없는 사람이 구매 버튼으로 읽는다. 심사 요건이라
+            없앨 수는 없다(Apple 3.1.1: 복원 수단 제공) */}
+        <Text style={styles.restoreHint}>{t('premium.restoreHint')}</Text>
         <Pressable
           onPress={() => void restore()}
           disabled={busy}
@@ -162,7 +178,6 @@ export default function PremiumScreen() {
         >
           <Text style={styles.restoreText}>{t('premium.restore')}</Text>
         </Pressable>
-        <Text style={styles.footnote}>{t('premium.restoreHint')}</Text>
 
         {/* 자동 갱신·해지 고지와 약관 링크 — 구매 지점에 있어야 한다(Apple 3.1.2) */}
         <Text style={styles.footnote}>{t('premium.renewal')}</Text>
@@ -229,8 +244,19 @@ const styles = StyleSheet.create({
   spinner: { marginTop: 16 },
   errorBox: { marginTop: 16, backgroundColor: '#FDECEC', borderRadius: 10, padding: 12 },
   errorText: { fontSize: 13, color: '#B91C1C' },
-  restore: { marginTop: 24, alignItems: 'center', paddingVertical: 12 },
-  restoreText: { fontSize: 15, fontWeight: '600', color: '#B91C1C' },
+  noticeBox: {
+    marginTop: 24,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E7E4DC',
+    padding: 16,
+  },
+  noticeTitle: { fontSize: 16, fontWeight: '700', color: '#111' },
+  noticeSub: { fontSize: 13, color: '#555', marginTop: 4, lineHeight: 20 },
+  restoreHint: { fontSize: 12, color: '#777', marginTop: 28, lineHeight: 18, textAlign: 'center' },
+  restore: { marginTop: 4, alignItems: 'center', paddingVertical: 10 },
+  restoreText: { fontSize: 14, color: '#B91C1C', textDecorationLine: 'underline' },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 16 },
   link: { fontSize: 13, color: '#B91C1C', textDecorationLine: 'underline' },
 });
