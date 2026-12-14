@@ -51,6 +51,17 @@ export function cyclesByBook(
   return byBook;
 }
 
+/** 이 범위에 든 장들의 열쇠. 회차 승급 판정에 쓴다 */
+export function rangeChapterKeys(books: readonly CountableBook[]): Set<string> {
+  const keys = new Set<string>();
+  for (const book of books) {
+    for (let chapter = 1; chapter <= book.chapterCount; chapter += 1) {
+      keys.add(chapterKey(book.order, chapter));
+    }
+  }
+  return keys;
+}
+
 export interface NextCycle {
   /** 지금 향하고 있는 회독 수 */
   target: number;

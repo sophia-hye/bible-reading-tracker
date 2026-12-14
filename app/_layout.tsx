@@ -26,6 +26,8 @@ export default function RootLayout() {
   const newBadge = useReadingStore((s) => s.newBadge);
   const deviceKicked = useReadingStore((s) => s.deviceKicked);
   const clearDeviceKicked = useReadingStore((s) => s.clearDeviceKicked);
+  const newPass = useReadingStore((s) => s.newPass);
+  const clearNewPass = useReadingStore((s) => s.clearNewPass);
   const initPremium = usePremiumStore((s) => s.init);
   const showsAds = usePremiumStore((s) => s.ready && !s.entitlement.premium);
 
@@ -52,6 +54,14 @@ export default function RootLayout() {
 
   // 다른 기기에서 로그인해 이 기기가 물러났을 때 한 번 알린다 (FR-56).
   // 조용히 로그아웃시키면 사용자는 기록이 사라진 것으로 본다
+  // 새 회차가 열리면 트래커의 점이 통째로 비워진다. 말하지 않으면 기록을 잃은 줄 안다
+  useEffect(() => {
+    if (newPass === null) return;
+    const n = newPass;
+    clearNewPass();
+    Alert.alert(t('pass.openedTitle', { n }), t('pass.openedBody'));
+  }, [newPass, clearNewPass, t]);
+
   useEffect(() => {
     if (deviceKicked === null) return;
     const kind = t(deviceKicked === 'tablet' ? 'device.kindTablet' : 'device.kindPhone');

@@ -9,6 +9,7 @@ import { completedCycles } from '../domain/cycle';
 import { BIBLE_VERSIONS } from '../types/bible';
 import { SqliteDriver } from '../db/driver';
 import {
+  getCycleState,
   getDirtyReadingRows,
   getLastSynced,
   getReadingEntries,
@@ -175,8 +176,12 @@ async function syncEntity<T extends { updatedAt: string }>(
 }
 
 /**
- * 회독 상태 재계산·저장 (도메인 기준). 완독 회차 = 1,189장 채운 회차 수, 현재 = 완독 + 1.
+ * 회독 상태 재계산·저장 (도메인 기준). 완독 회차 = 1,189장 채운 회차 수.
  * 회차는 역본별이므로 역본마다 따로 센다 — 개역한글을 완독해도 WEB은 아직 1회차다.
+ *
+ * 현재 회차는 **내리지 않는다**(FR-59). 부분 목표를 한 바퀴 돌면 앱이 그 역본을 다음 회차로
+ * 올리는데, 여기서 1,189장 기준으로 다시 계산해 덮어 버리면 그 사람이 새로 시작한 회차와
+ * 거기 쌓은 기록이 화면에서 통째로 사라진다.
  */
 export function recomputeCycleState(driver: SqliteDriver, userId: string, now: string): void {
   for (const version of BIBLE_VERSIONS) {
@@ -184,7 +189,14 @@ export function recomputeCycleState(driver: SqliteDriver, userId: string, now: s
     // 읽은 적 없는 역본에 빈 회차 행을 만들지 않는다 (없으면 기본값 1회차로 읽힌다)
     if (entries.length === 0) continue;
     const completed = completedCycles(entries);
-    upsertCycleState(driver, userId, version, { currentCycle: completed + 1, completedCycles: completed }, now);
+    const current = getCycleState(driver, userId, version).currentCycle;
+    upsertCycleState(
+      driver,
+      userId,
+      version,
+      { currentCycle: Math.max(current, completed + 1), completedCycles: completed },
+      now,
+    );
   }
 }
 

@@ -5,7 +5,8 @@ import { create } from 'zustand';
 import { BIBLE_BOOKS, NT_TOTAL_CHAPTERS, OT_TOTAL_CHAPTERS } from '../../src/data/bibleData';
 import { BadgeInput, earnedBadges } from '../../src/domain/achievements';
 import { chapterKey } from '../../src/domain/chapterKey';
-import { completedCycles, depthByChapter, mergeDepthMaps } from '../../src/domain/cycle';
+import { completedPassesInRange, depthByChapter, mergeDepthMaps } from '../../src/domain/cycle';
+import { cyclesInRange, rangeChapterKeys } from '../../src/domain/cycleDepth';
 import { deviceVerdict } from '../../src/domain/deviceGuard';
 import type { DeviceSlot } from '../../src/domain/deviceKind';
 import { readKeysForCycle } from '../../src/domain/readKeys';
@@ -27,7 +28,7 @@ import {
 import { deleteAccount as runDeleteAccount } from '../../src/services/accountService';
 import { sync as runSync } from '../../src/services/syncService';
 import { ReadingLogEntry } from '../../src/types/bible';
-import type { ReadingGoal } from '../../src/domain/goal';
+import { goalBookOrders, type ReadingGoal } from '../../src/domain/goal';
 import type { ReadingOrder } from '../../src/domain/readingOrder';
 import {
   getUserEmail,
@@ -49,6 +50,7 @@ import {
   AppSettings,
   CheckUnit,
   DEFAULT_SETTINGS,
+  goalFromSettings,
   goalToSettings,
   loadSettings,
   saveSettings,
@@ -89,10 +91,13 @@ interface ReadingStore {
   newBadge: string | null;
   /** 같은 종류의 다른 기기가 로그인해 이 기기가 물러났다 — 화면이 한 번 알리고 끈다 (FR-56) */
   deviceKicked: DeviceSlot | null;
+  /** 방금 새 회차가 열렸으면 그 회차 번호. 점이 비워진 까닭을 알리고 지운다 (FR-59) */
+  newPass: number | null;
   init: () => Promise<void>;
   clearCompleted: () => void;
   clearBadge: () => void;
   clearDeviceKicked: () => void;
+  clearNewPass: () => void;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   /**
    * 통독 목표(범위·기간) 저장. 읽기 순서를 함께 넘기면 한 번의 쓰기로 묶는다 —
@@ -200,8 +205,11 @@ function loadFor(userId: string, version: BibleVersion) {
   );
   const mine = byVersion.get(version) ?? { entries: [], cycle: 1 };
   const all = [...byVersion.values()];
-  const completed = all.reduce((sum, v) => sum + completedCycles(v.entries), 0);
   const depth = mergeDepthMaps(all.map((v) => depthByChapter(v.entries)));
+  // 성경 전체 통독 횟수 = 1,189장 중 가장 적게 읽은 장의 깊이 (FR-58).
+  // 회차를 세지 않는 이유: 부분 목표로 회차가 오르면 회차마다 1,189장이 차지 않아
+  // 영원히 0독이 되고, 창세기를 1회차에 읽고 출애굽기를 2회차에 읽은 사람을 설명하지 못한다.
+  const completed = cyclesInRange(depth, BIBLE_BOOKS);
   const readKeys = readKeysForCycle(mine.entries, mine.cycle);
   // 배지는 "지금까지 지나간 모든 장"으로 센다 — 받은 배지는 사라지지 않아야 한다.
   // 역본을 합치는 것만으로는 부족하다: 완독하면 그 역본이 다음 회차로 올라가 현재 회차가
@@ -300,29 +308,52 @@ async function adoptSession(
   await get().sync();
 }
 
+/**
+ * 지금 목표에 든 장들 — 회차 승급은 이 범위를 한 바퀴 돌았는지로 본다 (FR-59).
+ *
+ * 1,189장 기준으로만 승급시키면 시편·잠언만 읽는 사람은 영원히 1회차에 머물고, 시편을 다시
+ * 읽을 자리가 없다. 목표가 전체면 예전과 같은 규칙이 된다.
+ */
+function goalRangeKeys(settings: AppSettings): Set<string> {
+  const orders = new Set(goalBookOrders(goalFromSettings(settings), BIBLE_BOOKS));
+  return rangeChapterKeys(BIBLE_BOOKS.filter((b) => orders.has(b.order)));
+}
+
+/**
+ * 목표를 한 바퀴 돌았으면 다음 회차를 연다. 연 회차 번호를 돌려주고, 아니면 null.
+ * 회차는 역본별이다 — 개역한글로 한 바퀴 돌아도 WEB은 아직 그 자리다.
+ */
+function openNextPass(userId: string, version: BibleVersion, settings: AppSettings): number | null {
+  const driver = getDriver();
+  const passes = completedPassesInRange(
+    getReadingEntries(driver, userId, version),
+    goalRangeKeys(settings),
+  );
+  const { currentCycle } = getCycleState(driver, userId, version);
+  if (passes < currentCycle) return null;
+  const opened = passes + 1;
+  upsertCycleState(driver, userId, version, { currentCycle: opened, completedCycles: passes }, now());
+  return opened;
+}
+
 function afterChapterWrite(
   get: () => ReadingStore,
   set: (partial: Partial<ReadingStore>) => void,
 ): void {
-  const driver = getDriver();
-  const { cycle, userId, version, completed: prevCompleted, badges: prevBadges } = get();
-  // 회차 승급은 그 역본의 완독만 본다 — 개역한글을 다 읽어도 WEB은 아직 1회차다
-  const completedHere = completedCycles(getReadingEntries(driver, userId, version));
-  if (completedHere >= cycle) {
-    upsertCycleState(
-      driver,
-      userId,
-      version,
-      { currentCycle: completedHere + 1, completedCycles: completedHere },
-      now(),
-    );
-  }
+  const { userId, version, settings, completed: prevCompleted, badges: prevBadges } = get();
+  const opened = openNextPass(userId, version, settings);
   const next = loadFor(userId, version);
   // 새로 획득한 배지 감지 (모달 트리거)
   const fresh = [...next.badges].find((k) => !prevBadges.has(k)) ?? null;
   // 완독 축하는 역본을 합친 수(state.completed)끼리 비교한다 —
   // 역본별 수와 합계를 섞으면 두 역본을 읽는 사용자에게는 영원히 안 뜬다
-  set({ ...next, justCompleted: next.completed > prevCompleted, newBadge: fresh });
+  set({
+    ...next,
+    justCompleted: next.completed > prevCompleted,
+    newBadge: fresh,
+    // 새 회차가 열리면 점이 통째로 비워진다. 까닭을 말하지 않으면 기록을 잃은 줄 안다
+    newPass: opened,
+  });
   // 온라인이면 백그라운드 동기화 (실패해도 무시 — 오프라인 우선)
   if (remote && userId !== GUEST) void get().sync();
 }
@@ -347,10 +378,12 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   badges: new Set<string>(),
   newBadge: null,
   deviceKicked: null,
+  newPass: null,
 
   clearCompleted: () => set({ justCompleted: false }),
   clearBadge: () => set({ newBadge: null }),
   clearDeviceKicked: () => set({ deviceKicked: null }),
+  clearNewPass: () => set({ newPass: null }),
 
   init: async () => {
     let settings = await loadSettings();
@@ -433,6 +466,11 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
       ...goalToSettings(goal),
       ...(reading ? { order: reading.order, customOrder: [...reading.customOrder] } : {}),
     });
+    // 이미 다 읽어 둔 범위를 목표로 고르면 그 자리에서 새 회차를 연다 — 아니면 다 채워진
+    // 트래커를 보며 체크할 곳이 없다
+    const { userId, version, settings } = get();
+    const opened = openNextPass(userId, version, settings);
+    if (opened !== null) set({ ...loadFor(userId, version), newPass: opened });
   },
 
   setCheckUnit: async (unit) => {

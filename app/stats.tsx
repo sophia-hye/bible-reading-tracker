@@ -10,7 +10,7 @@ import { usePremiumStore } from '../lib/store/premiumStore';
 import { useReadingStore } from '../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
 import { defaultMissionTarget, depthByChapter } from '../src/domain/cycle';
-import { cyclesByBook, cyclesInRange, nextCycleProgress } from '../src/domain/cycleDepth';
+import { cyclesByBook, nextCycleProgress } from '../src/domain/cycleDepth';
 import { bookProgress, progressSummary } from '../src/domain/progress';
 
 function StatRow({ label, value }: { label: string; value: string | number }) {
@@ -33,7 +33,6 @@ export default function StatsScreen() {
 
   // 회독은 장별 깊이에서 센다 — 범위를 바꿔도 같은 자료로 셀 수 있다(FR-58)
   const depth = useMemo(() => depthByChapter(entries), [entries]);
-  const whole = useMemo(() => cyclesInRange(depth, BIBLE_BOOKS), [depth]);
   const toward = useMemo(() => nextCycleProgress(depth, BIBLE_BOOKS), [depth]);
   // 권별은 프리미엄이라 잠겨 있으면 세지도 않는다
   const byBook = useMemo(() => {
@@ -74,15 +73,14 @@ export default function StatsScreen() {
 
         <View style={styles.group}>
           <Text style={styles.groupTitle}>{t('stats.cycleGroup')}</Text>
-          <StatRow label={t('stats.completions')} value={`${completed}`} />
-          <StatRow label={t('stats.currentCycle')} value={`${cycle}`} />
-          <StatRow label={t('stats.nextMission')} value={missionTarget != null ? `${missionTarget}` : t('home.setGoal')} />
           {/* 기본 셈법은 성경 전체다 — 1,189장 중 가장 적게 읽은 장이 회독 수를 정한다 */}
-          <StatRow label={t('stats.wholeCycles')} value={t('stats.wholeCyclesValue', { n: whole })} />
+          <StatRow label={t('stats.wholeCycles')} value={t('stats.wholeCyclesValue', { n: completed })} />
           <StatRow
             label={t('stats.towardNext', { n: toward.target })}
             value={`${toward.read} / ${toward.total}`}
           />
+          <StatRow label={t('stats.currentCycle')} value={`${cycle}`} />
+          <StatRow label={t('stats.nextMission')} value={missionTarget != null ? `${missionTarget}` : t('home.setGoal')} />
         </View>
 
         {/* 권별 회독 — 프리미엄(FR-58). 전체 회독은 위에 무료로 남는다 */}
@@ -103,7 +101,7 @@ export default function StatsScreen() {
             <>
               <StatRow
                 label={t('stats.bookCyclesCount', { n: byBook.length })}
-                value={t('stats.wholeCyclesValue', { n: whole })}
+                value={t('stats.wholeCyclesValue', { n: completed })}
               />
               {byBook.map(({ book, cycles }) => (
                 <StatRow

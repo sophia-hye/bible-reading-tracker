@@ -36,6 +36,34 @@ export function completedCycles(entries: ReadingLogEntry[]): number {
   return count;
 }
 
+/**
+ * 이 범위를 한 바퀴 다 읽은 회차의 수 (회차 승급 판정용, FR-59).
+ *
+ * 1,189장을 다 채워야 회차가 오르면, 시편·잠언만 읽는 사람은 영원히 1회차에 머문다. 그러면
+ * 시편을 다시 읽을 자리가 없다 — 장은 이미 그 회차에서 읽음이기 때문이다. 그래서 승급은
+ * "지금 목표의 범위"를 다 읽었는가로 본다. 목표가 전체면 예전과 같은 규칙이다.
+ *
+ * 범위가 비면 0을 돌려준다 — 빈 범위는 어느 회차에서나 "다 읽은" 것이 되어 회차가 끝없이 오른다.
+ */
+export function completedPassesInRange(
+  entries: ReadingLogEntry[],
+  rangeKeys: ReadonlySet<string>,
+): number {
+  if (rangeKeys.size === 0) return 0;
+  let count = 0;
+  for (const set of readCountByCycle(entries).values()) {
+    let whole = true;
+    for (const key of rangeKeys) {
+      if (!set.has(key)) {
+        whole = false;
+        break;
+      }
+    }
+    if (whole) count += 1;
+  }
+  return count;
+}
+
 /** 현재 진행 중인 회차 = 완독 회차 + 1 */
 export function currentCycle(entries: ReadingLogEntry[]): number {
   return completedCycles(entries) + 1;
