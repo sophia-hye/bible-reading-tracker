@@ -179,8 +179,14 @@ export default function Onboarding() {
           <Pressable style={styles.primary} onPress={startFree} accessibilityRole="button">
             <Text style={styles.primaryText}>{t('onb.startFree')}</Text>
           </Pressable>
-          <Pressable onPress={() => router.push('/auth')} accessibilityRole="button">
-            <Text style={styles.ghost}>{t('onb.haveAccount')}</Text>
+          {/*
+            로그인은 글자만 두지 않고 테두리를 두른 버튼으로 둔다. 빨간 버튼 바로 아래
+            놓인 회색 한 줄은 눌러도 되는 것으로 읽히지 않고, 계정이 있는 사람이 첫
+            화면에서 길을 잃는다. 칠하지 않고 테두리만 둘러 "무료로 시작"이 여전히
+            주된 길임을 유지한다.
+          */}
+          <Pressable style={styles.secondary} onPress={() => router.push('/auth')} accessibilityRole="button">
+            <Text style={styles.secondaryText}>{t('onb.haveAccount')}</Text>
           </Pressable>
           {/*
             처음 켠 사람에게 말부터 묻는다. 기기의 말을 미리 골라 두었으므로 대개는 손댈 일이
@@ -486,7 +492,7 @@ export default function Onboarding() {
         <Pressable style={styles.primary} onPress={finish}>
           <Text style={styles.primaryText}>{t('onb.startReading')}</Text>
         </Pressable>
-        <Pressable onPress={finish}>
+        <Pressable onPress={finish} accessibilityRole="button">
           <Text style={styles.ghost}>{t('onb.later')}</Text>
         </Pressable>
       </View>
@@ -553,5 +559,17 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: '#B91C1C', borderRadius: 28, paddingVertical: 16, alignItems: 'center', alignSelf: 'stretch' },
   primaryDisabled: { opacity: 0.4 },
   primaryText: { color: '#FFF', fontSize: 16, fontWeight: '700' },
-  ghost: { color: '#8A8780', fontSize: 14, marginTop: 4 },
+  // #8A8780은 종이색 위에서 대비가 3.4:1이라 본문 기준(4.5:1)에 못 미쳤다. 세로 여백은
+  // 손가락이 닿을 자리(44pt)를 만든다 - 글자 높이만 한 과녁은 누르기 어렵다
+  ghost: { color: '#55524C', fontSize: 14, paddingVertical: 12, paddingHorizontal: 20 },
+  secondary: {
+    borderRadius: 28,
+    borderWidth: 1.5,
+    borderColor: '#CBC9C4',
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 15,
+    alignItems: 'center',
+    alignSelf: 'stretch',
+  },
+  secondaryText: { color: '#55524C', fontSize: 15, fontWeight: '600' },
 });
