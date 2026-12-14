@@ -1,7 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChapterNoteSheet } from '../../../components/ChapterNoteSheet';
 import { HIGHLIGHT_FILL, HighlightPicker } from '../../../components/HighlightPicker';
@@ -19,6 +28,7 @@ import {
 } from '../../../src/db/noteRepo';
 import { countVerseReads, getReadVerses, setVerseRead } from '../../../src/db/readingRepo';
 import { isChapterComplete } from '../../../src/domain/chapterCompletion';
+import { bumpAtEnd, isAtEnd, OVER_SCROLL_IDLE } from '../../../src/domain/overScroll';
 import type { HighlightColor } from '../../../src/domain/note';
 import { PAID_VERSIONS } from '../../../src/domain/versionCatalog';
 import type { VerseLine } from '../../../src/types/bundledBible';
@@ -51,6 +61,11 @@ export default function ReaderScreen() {
   // 색을 고르는 중인 절
   const [coloring, setColoring] = useState<number | null>(null);
 
+  // 끝에서 올린 손짓 — 두 번이면 다음 장 (FR-62)
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const overScroll = useRef(OVER_SCROLL_IDLE);
+  const [nudge, setNudge] = useState(false);
+
   // 책/장 선택 모달
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerBook, setPickerBook] = useState<number | null>(null);
@@ -74,6 +89,13 @@ export default function ReaderScreen() {
   useEffect(() => {
     setReadVerses(new Set(getReadVerses(getDriver(), { userId, version, cycle, bookOrder, chapter })));
   }, [userId, version, cycle, bookOrder, chapter]);
+
+  // 장이 바뀌면 센 손짓을 버리고 맨 위에서 다시 읽는다
+  useEffect(() => {
+    overScroll.current = OVER_SCROLL_IDLE;
+    setNudge(false);
+    scroller.current?.scrollTo({ y: 0, animated: false });
+  }, [bookOrder, chapter]);
 
   // 메모·하이라이트는 역본·회차를 가리지 않는다(src/domain/note.ts) — 좌표는 장까지다
   useEffect(() => {
@@ -145,6 +167,26 @@ export default function ReaderScreen() {
     setHighlights(getChapterHighlights(getDriver(), ref));
     setColoring(null);
   };
+
+  const hasNext = chapter < book.chapterCount;
+
+  const onEndDrag = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+      if (!isAtEnd(contentOffset.y, contentSize.height, layoutMeasurement.height)) {
+        // 끝에서 벗어나면 센 것을 버린다 — 위에서 올린 손짓과 섞이면 안 된다
+        overScroll.current = OVER_SCROLL_IDLE;
+        setNudge(false);
+        return;
+      }
+      if (!hasNext) return;
+      const result = bumpAtEnd(overScroll.current, Date.now());
+      overScroll.current = result.state;
+      setNudge(result.state.count > 0);
+      if (result.advance) setChapter((c) => Math.min(book.chapterCount, c + 1));
+    },
+    [hasNext, book.chapterCount],
+  );
 
   const openPicker = () => {
     setPickerBook(bookOrder);
@@ -223,7 +265,12 @@ export default function ReaderScreen() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        ref={scroller}
+        contentContainerStyle={styles.content}
+        onScrollEndDrag={onEndDrag}
+        scrollEventThrottle={32}
+      >
         {error ? (
           <Text style={styles.error}>{t('reader.loadFailed')}</Text>
         ) : (
@@ -259,6 +306,10 @@ export default function ReaderScreen() {
         )}
         {error === null && verses.length > 0 ? (
           <Text style={styles.attribution}>{attributionFor(version)}</Text>
+        ) : null}
+        {/* 손짓은 보이지 않으므로 끝에 닿았을 때 한 줄로 알린다 — 모르는 기능은 없는 기능이다 */}
+        {nudge && hasNext ? (
+          <Text style={styles.nudge}>{t('reader.pullNext', { chapter: ch(chapter + 1) })}</Text>
         ) : null}
       </ScrollView>
 
@@ -352,6 +403,7 @@ const styles = StyleSheet.create({
   verseTextBox: { flex: 1 },
   verseText: { color: '#222' },
   error: { marginTop: 40, textAlign: 'center', color: '#8A8780', fontSize: 14, lineHeight: 21 },
+  nudge: { fontSize: 13, color: '#B91C1C', textAlign: 'center', marginTop: 18 },
   attribution: { marginTop: 10, fontSize: 11, color: '#B3B0A9', textAlign: 'center' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingVertical: 14, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
   nav: { minWidth: 60 },

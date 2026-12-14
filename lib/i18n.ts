@@ -164,6 +164,7 @@ const KO: Dict = {
   // 메모·하이라이트 (FR-22)
   'reader.note': '메모',
   'reader.notePlaceholder': '이 장을 읽으며 든 생각을 적어 두세요.',
+  'reader.pullNext': '한 번 더 올리면 {chapter}으로 넘어가요',
   'reader.noteSave': '저장',
   'reader.noteDelete': '지우기',
   'reader.highlightTitle': '{verse}절에 줄 긋기',
@@ -484,6 +485,7 @@ const EN: Dict = {
   // Notes and highlights (FR-22)
   'reader.note': 'Note',
   'reader.notePlaceholder': 'Write down what struck you in this chapter.',
+  'reader.pullNext': 'Pull up once more for chapter {chapter}',
   'reader.noteSave': 'Save',
   'reader.noteDelete': 'Delete',
   'reader.highlightTitle': 'Highlight verse {verse}',
