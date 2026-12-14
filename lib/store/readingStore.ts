@@ -2,8 +2,9 @@
 // Wraps the tested core repo/domain. Supports guest('local') + Supabase auth/sync.
 
 import { create } from 'zustand';
-import { BIBLE_BOOKS, NT_TOTAL_CHAPTERS, OT_TOTAL_CHAPTERS } from '../../src/data/bibleData';
-import { BadgeInput, earnedBadges } from '../../src/domain/achievements';
+import { BIBLE_BOOKS } from '../../src/data/bibleData';
+import { BADGES, BadgeInput, DayCount, earnedBadges } from '../../src/domain/achievements';
+import { countVerseHighlights, listChapterNotes } from '../../src/db/noteRepo';
 import { chapterKey } from '../../src/domain/chapterKey';
 import { completedPassesInRange, depthByChapter, mergeDepthMaps } from '../../src/domain/cycle';
 import { cyclesInRange, rangeChapterKeys } from '../../src/domain/cycleDepth';
@@ -11,14 +12,14 @@ import { deviceVerdict } from '../../src/domain/deviceGuard';
 import type { DeviceSlot } from '../../src/domain/deviceKind';
 import { readKeysForCycle } from '../../src/domain/readKeys';
 import { currentStreak } from '../../src/domain/streak';
-import { BIBLE_VERSIONS, BibleVersion, LAST_OT_ORDER } from '../../src/types/bible';
+import { BIBLE_VERSIONS, BibleVersion } from '../../src/types/bible';
 import { claimLegacyVersion } from '../../src/db/schema';
 import {
   clearVerseCache,
   countVerseReads,
   deleteUserData,
   getCycleState,
-  getReadDates,
+  getReadDayCounts,
   getReadingEntries,
   reassignUser,
   setChapterRead,
@@ -151,35 +152,38 @@ function maxOf(depth: Map<string, number>): number {
   return m;
 }
 
-/** 현재 상태로부터 획득 배지 집합 계산 */
-function computeBadges(readKeys: Set<string>, completed: number, streak: number): Set<string> {
-  let completedBooks = 0;
-  let otRead = 0;
-  let ntRead = 0;
-  let pent = 0;
-  let gos = 0;
+/**
+ * 현재 상태로부터 획득 배지 집합 계산.
+ *
+ * 완독 판정은 **역본·회차를 가로지른** 읽음(everRead)으로 본다 — 개역한글로 반, WEB으로 반을
+ * 읽었어도 그 책은 읽은 것이고, 2독을 시작했다고 1독 때 받은 배지를 거둬들이지 않는다.
+ */
+function computeBadges(input: {
+  everRead: Set<string>;
+  completed: number;
+  streak: number;
+  days: DayCount[];
+  noteCount: number;
+  highlightCount: number;
+}): Set<string> {
+  const completedBooks = new Set<number>();
   for (const b of BIBLE_BOOKS) {
-    let cnt = 0;
-    for (let ch = 1; ch <= b.chapterCount; ch++) if (readKeys.has(chapterKey(b.order, ch))) cnt += 1;
-    if (cnt === b.chapterCount) {
-      completedBooks += 1;
-      if (b.order <= 5) pent += 1;
-      if (b.order >= 40 && b.order <= 43) gos += 1;
+    let count = 0;
+    for (let ch = 1; ch <= b.chapterCount; ch++) {
+      if (input.everRead.has(chapterKey(b.order, ch))) count += 1;
     }
-    if (b.order <= LAST_OT_ORDER) otRead += cnt;
-    else ntRead += cnt;
+    if (count === b.chapterCount) completedBooks.add(b.order);
   }
-  const input: BadgeInput = {
-    readCount: readKeys.size,
-    streak,
+  const badgeInput: BadgeInput = {
+    readCount: input.everRead.size,
+    streak: input.streak,
     completedBooks,
-    pentateuchDone: pent === 5,
-    gospelsDone: gos === 4,
-    otDone: otRead === OT_TOTAL_CHAPTERS,
-    ntDone: ntRead === NT_TOTAL_CHAPTERS,
-    completedCycles: completed,
+    completedCycles: input.completed,
+    days: input.days,
+    noteCount: input.noteCount,
+    highlightCount: input.highlightCount,
   };
-  return earnedBadges(input);
+  return earnedBadges(badgeInput);
 }
 
 /**
@@ -214,7 +218,10 @@ function loadFor(userId: string, version: BibleVersion) {
   // 비므로, 완독하는 순간 창세기 완독·구약 완독 배지가 통째로 사라진다.
   // depth의 키가 바로 그 집합이다(역본·회차를 모두 가로지른 읽은 장).
   const everRead = new Set(depth.keys());
-  const readDates = getReadDates(driver, userId);
+  // 배지는 "그날 몇 장"까지 보므로 날짜만이 아니라 날짜별 수를 받는다.
+  // 연속 기록은 그 날짜들에서 그대로 나온다 — 같은 것을 두 번 묻지 않는다
+  const days = getReadDayCounts(driver, userId);
+  const readDates = days.map((d) => d.date);
   const streak = currentStreak(readDates, todayISO());
   return {
     userId,
@@ -226,7 +233,14 @@ function loadFor(userId: string, version: BibleVersion) {
     depth,
     maxDepth: maxOf(depth),
     readDates,
-    badges: computeBadges(everRead, completed, streak),
+    badges: computeBadges({
+      everRead,
+      completed,
+      streak,
+      days,
+      noteCount: listChapterNotes(driver, userId).length,
+      highlightCount: countVerseHighlights(driver, userId),
+    }),
   };
 }
 
@@ -343,8 +357,9 @@ function afterChapterWrite(
   const { userId, version, settings, completed: prevCompleted, badges: prevBadges } = get();
   const opened = openNextPass(userId, version, settings);
   const next = loadFor(userId, version);
-  // 새로 획득한 배지 감지 (모달 트리거)
-  const fresh = [...next.badges].find((k) => !prevBadges.has(k)) ?? null;
+  // 새로 획득한 배지 감지 (모달 트리거). 한 번에 여럿이 열릴 때는 **목록 뒤쪽**을 고른다 —
+  // 배지 목록은 쉬운 것에서 귀한 것 순이라, 시편을 끝낸 사람에게 "열 장"을 보여 주지 않는다
+  const fresh = [...BADGES].reverse().find((b) => next.badges.has(b.key) && !prevBadges.has(b.key))?.key ?? null;
   // 완독 축하는 역본을 합친 수(state.completed)끼리 비교한다 —
   // 역본별 수와 합계를 섞으면 두 역본을 읽는 사용자에게는 영원히 안 뜬다
   set({

@@ -116,6 +116,24 @@ export function getReadDates(driver: SqliteDriver, userId: string): string[] {
     .map((r) => r.d);
 }
 
+/**
+ * 읽은 날마다 그날 지나간 장 수 (배지용). 역본·회차를 가리지 않는다 —
+ * 무엇으로 읽었든 그날 읽은 것이고, 받은 배지는 사라지지 않는다.
+ *
+ * 같은 장을 다른 역본으로 또 읽으면 그날 수가 둘로 센다. 하루에 몇 장을 지나갔는지를
+ * 묻는 배지이므로 그것이 맞다.
+ */
+export function getReadDayCounts(driver: SqliteDriver, userId: string): Array<{ date: string; chapters: number }> {
+  return driver
+    .all<{ d: string; n: number }>(
+      `SELECT substr(read_at, 1, 10) AS d, COUNT(*) AS n FROM reading_log
+       WHERE user_id = ? AND read = 1 AND read_at IS NOT NULL
+       GROUP BY d ORDER BY d`,
+      [userId],
+    )
+    .map((r) => ({ date: r.d, chapters: r.n }));
+}
+
 /** 한 역본의 특정 회차에서 읽은 장 수 */
 export function countReadInCycle(driver: SqliteDriver, ref: CycleRef): number {
   const row = driver.get<{ n: number }>(

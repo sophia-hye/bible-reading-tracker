@@ -13,6 +13,7 @@ import { BIBLE_BOOKS } from '../src/data/bibleData';
 import { listChapterNotes } from '../src/db/noteRepo';
 import { getReadEventsInYear } from '../src/db/readingRepo';
 import { isBibleVersion } from '../src/types/bible';
+import { reportYears } from '../src/domain/reportYears';
 import { yearReport } from '../src/domain/yearReport';
 
 /** 몇 해 전까지 돌아볼 수 있게 할지 — 앱이 나온 해보다 앞으로는 갈 이유가 없다 */
@@ -27,6 +28,8 @@ export default function YearReportScreen() {
   const canYearReport = usePremiumStore((s) => s.can('yearReport'));
 
   const thisYear = new Date().getFullYear();
+  // 앱이 없던 해는 고를 수 없다 — 기록이 없는 해를 "읽지 않은 해"로 보여 주지 않는다
+  const years = useMemo(() => reportYears(thisYear, YEARS_BACK), [thisYear]);
   const [year, setYear] = useState(thisYear);
 
   // 한 해 분량을 매 렌더마다 세지 않는다 — 해를 바꿀 때만
@@ -70,7 +73,7 @@ export default function YearReportScreen() {
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.yearRow}>
-          {Array.from({ length: YEARS_BACK }, (_v, i) => thisYear - i).map((y) => (
+          {years.map((y) => (
             <Pressable
               key={y}
               style={[styles.yearChip, y === year && styles.yearChipOn]}

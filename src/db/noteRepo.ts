@@ -139,6 +139,15 @@ export function listChapterNotes(driver: SqliteDriver, userId: string): ChapterN
     }));
 }
 
+/** 그어 둔 하이라이트 수 (배지용). 뗀 것은 세지 않는다 */
+export function countVerseHighlights(driver: SqliteDriver, userId: string): number {
+  const row = driver.get<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM verse_highlight WHERE user_id = ? AND deleted = 0',
+    [userId],
+  );
+  return row?.n ?? 0;
+}
+
 const HIGHLIGHT_UPSERT_SQL = `
 INSERT INTO verse_highlight (id, user_id, book_order, chapter, verse, color, updated_at, deleted, dirty)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
