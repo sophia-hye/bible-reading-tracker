@@ -8,6 +8,7 @@ import { rememberCelebrationOrigin } from '../lib/ads/celebrationOrigin';
 import { configureNotificationHandler } from '../lib/notifications';
 import { usePremiumStore } from '../lib/store/premiumStore';
 import { useReadingStore } from '../lib/store/readingStore';
+import { onboardingRedirect } from '../src/domain/routeGate';
 
 // 앱이 열려 있을 때도 리마인더 배너가 보이도록 — 모듈 로드 시 1회
 configureNotificationHandler();
@@ -39,11 +40,10 @@ export default function RootLayout() {
     if (showsAds) void initAds();
   }, [showsAds]);
 
+  // 어디로 보낼지는 순수 함수가 정한다(src/domain/routeGate.ts) — 계정 화면은 온보딩 중에도 연다
   useEffect(() => {
-    if (!ready) return;
-    const inOnboarding = segments[0] === 'onboarding';
-    if (!onboardingDone && !inOnboarding) router.replace('/onboarding');
-    else if (onboardingDone && inOnboarding) router.replace('/');
+    const target = onboardingRedirect({ ready, onboardingDone, segment: segments[0] });
+    if (target !== null) router.replace(target);
   }, [ready, onboardingDone, segments, router]);
 
   useEffect(() => {
