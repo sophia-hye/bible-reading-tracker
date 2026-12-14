@@ -53,9 +53,10 @@ export default function RootLayout() {
   // 다른 기기에서 로그인해 이 기기가 물러났을 때 한 번 알린다 (FR-56).
   // 조용히 로그아웃시키면 사용자는 기록이 사라진 것으로 본다
   useEffect(() => {
-    if (!deviceKicked) return;
+    if (deviceKicked === null) return;
+    const kind = t(deviceKicked === 'tablet' ? 'device.kindTablet' : 'device.kindPhone');
     clearDeviceKicked();
-    Alert.alert(t('device.kickedTitle'), t('device.kickedBody'));
+    Alert.alert(t('device.kickedTitle', { kind }), t('device.kickedBody'));
   }, [deviceKicked, clearDeviceKicked, t]);
 
   useEffect(() => {

@@ -3,6 +3,7 @@
 
 import { RemoteReadingLog } from '../db/readingRepo';
 import { RemoteChapterNote, RemoteVerseHighlight } from '../db/noteSyncRepo';
+import type { DeviceSlot } from '../domain/deviceKind';
 
 /**
  * 서버와 오가는 창구. 엔티티마다 push/pull 한 쌍이고, 각자 제 동기화 커서를 쓴다
@@ -50,10 +51,10 @@ export interface RemoteAccountApi {
  * 기기 등록까지 흉내 내야 할 이유가 없다(RemoteAccountApi와 같은 이유).
  */
 export interface RemoteDeviceApi {
-  /** 이 기기를 등록한다. 직전에 등록돼 있던 기기를 돌려준다(없으면 null) */
-  claimDevice(deviceId: string): Promise<string | null>;
-  /** 지금 서버에 등록된 기기. 등록이 없으면 null */
-  registeredDevice(): Promise<string | null>;
+  /** 이 기기를 제 종류 자리에 등록한다. 그 자리에 있던 기기를 돌려준다(없으면 null) */
+  claimDevice(deviceId: string, kind: DeviceSlot): Promise<string | null>;
+  /** 그 종류 자리에 등록된 기기. 등록이 없으면 null */
+  registeredDevice(kind: DeviceSlot): Promise<string | null>;
 }
 
 export interface RemotePullPage<T> {

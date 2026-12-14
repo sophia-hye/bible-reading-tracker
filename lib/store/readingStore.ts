@@ -7,6 +7,7 @@ import { BadgeInput, earnedBadges } from '../../src/domain/achievements';
 import { chapterKey } from '../../src/domain/chapterKey';
 import { completedCycles, depthByChapter, mergeDepthMaps } from '../../src/domain/cycle';
 import { deviceVerdict } from '../../src/domain/deviceGuard';
+import type { DeviceSlot } from '../../src/domain/deviceKind';
 import { readKeysForCycle } from '../../src/domain/readKeys';
 import { currentStreak } from '../../src/domain/streak';
 import { BIBLE_VERSIONS, BibleVersion, LAST_OT_ORDER } from '../../src/types/bible';
@@ -42,7 +43,7 @@ import { normalizePhone } from '../../src/domain/phone';
 import { getDriver } from '../db/database';
 import { isBundledTranslation, toTranslation } from '../bibleText';
 import { syncRemindersFromSettings, type ReminderSyncResult } from '../notifications';
-import { deviceId } from '../device';
+import { deviceId, deviceKind } from '../device';
 import { createSupabaseRemote } from '../remote/supabaseRemote';
 import {
   AppSettings,
@@ -86,8 +87,8 @@ interface ReadingStore {
   justCompleted: boolean;
   badges: Set<string>;
   newBadge: string | null;
-  /** 다른 기기에서 로그인해 이 기기가 물러났다 — 화면이 한 번 알리고 끈다 (FR-56) */
-  deviceKicked: boolean;
+  /** 같은 종류의 다른 기기가 로그인해 이 기기가 물러났다 — 화면이 한 번 알리고 끈다 (FR-56) */
+  deviceKicked: DeviceSlot | null;
   init: () => Promise<void>;
   clearCompleted: () => void;
   clearBadge: () => void;
@@ -254,32 +255,33 @@ async function claimThisDevice(): Promise<void> {
   const mine = await deviceId();
   if (mine.length === 0) return;
   try {
-    await remote.claimDevice(mine);
+    await remote.claimDevice(mine, deviceKind());
   } catch (error) {
     console.warn('기기를 등록하지 못했습니다:', error);
   }
 }
 
 /**
- * 등록된 기기가 다른지 본다. 다르면 true — 호출부가 이 기기를 로그아웃시킨다.
+ * 이 기기가 제 자리에서 밀려났는지 본다. 밀려났으면 그 자리의 종류를, 아니면 null을
+ * 돌려준다 — 호출부가 로그아웃시키고 화면이 "다른 휴대폰에서 로그인했어요"를 알린다.
  *
  * 서버에 닿지 못한 것을 "다른 기기"로 읽지 않는다. 그랬다가는 지하철에서 앱을 연
  * 사용자가 까닭 없이 로그아웃된다.
  */
-async function isKickedDevice(): Promise<boolean> {
-  if (!remote) return false;
+async function kickedFromSlot(): Promise<DeviceSlot | null> {
+  if (!remote) return null;
   try {
-    const [mine, registered] = await Promise.all([deviceId(), remote.registeredDevice()]);
+    const kind = deviceKind();
+    const [mine, registered] = await Promise.all([deviceId(), remote.registeredDevice(kind)]);
     const verdict = deviceVerdict({ mine, registered });
-    // 아직 등록이 없는 계정(이 기능 전에 로그인해 둔 세션)은 지금 이 기기로 못박는다
-    if (verdict === 'claim') {
-      await remote.claimDevice(mine);
-      return false;
-    }
-    return verdict === 'kicked';
+    if (verdict === 'kicked') return kind;
+    // 아직 등록이 없는 자리(이 기능 전에 로그인해 둔 세션, 또는 이 종류의 첫 기기)는
+    // 지금 이 기기로 못박는다
+    if (verdict === 'claim') await remote.claimDevice(mine, kind);
+    return null;
   } catch (error) {
     console.warn('등록된 기기를 확인하지 못했습니다:', error);
-    return false;
+    return null;
   }
 }
 
@@ -344,11 +346,11 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   justCompleted: false,
   badges: new Set<string>(),
   newBadge: null,
-  deviceKicked: false,
+  deviceKicked: null,
 
   clearCompleted: () => set({ justCompleted: false }),
   clearBadge: () => set({ newBadge: null }),
-  clearDeviceKicked: () => set({ deviceKicked: false }),
+  clearDeviceKicked: () => set({ deviceKicked: null }),
 
   init: async () => {
     let settings = await loadSettings();
@@ -371,14 +373,15 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     let userId = GUEST;
     let email: string | null = null;
     let phone: string | null = null;
-    let deviceKicked = false;
+    let deviceKicked: DeviceSlot | null = null;
     if (remote) {
       const uid = await getUserId();
       if (uid) {
-        // 한 계정 한 기기(FR-56): 그사이 다른 기기가 등록했으면 이 기기는 물러난다
-        if (await isKickedDevice()) {
+        // 한 계정 한 기기(FR-56): 같은 자리에 다른 기기가 등록했으면 이 기기는 물러난다
+        const kicked = await kickedFromSlot();
+        if (kicked !== null) {
           await authSignOut();
-          deviceKicked = true;
+          deviceKicked = kicked;
         } else {
           userId = uid;
           [email, phone] = await Promise.all([getUserEmail(), accountPhone()]);

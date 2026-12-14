@@ -3,6 +3,7 @@
 
 import { RemoteReadingLog } from '../../src/db/readingRepo';
 import { RemoteChapterNote, RemoteVerseHighlight } from '../../src/db/noteSyncRepo';
+import type { DeviceSlot } from '../../src/domain/deviceKind';
 import { isBibleVersion } from '../../src/types/bible';
 import {
   RemoteAccountApi,
@@ -159,8 +160,11 @@ export function createSupabaseRemote(): RemoteApi & RemoteAccountApi & RemoteDev
      * 이 기기를 등록한다(supabase/migrations/0005_device_limit.sql). 대상은 넘기지
      * 않는다 — 서버 함수가 토큰의 auth.uid()만 본다.
      */
-    async claimDevice(id: string): Promise<string | null> {
-      const { data, error } = await client().rpc('brt_claim_device', { p_device: id });
+    async claimDevice(id: string, kind: DeviceSlot): Promise<string | null> {
+      const { data, error } = await client().rpc('brt_claim_device', {
+        p_device: id,
+        p_kind: kind,
+      });
       if (error) throw new Error(`claimDevice failed: ${error.message}`);
       return typeof data === 'string' && data.length > 0 ? data : null;
     },
@@ -169,10 +173,11 @@ export function createSupabaseRemote(): RemoteApi & RemoteAccountApi & RemoteDev
      * 서버에 등록된 기기. 본인 행만 보이므로(RLS) 대상을 따로 거르지 않는다.
      * 프로필 행이 아직 없으면 등록도 없다 — 그때는 null이다.
      */
-    async registeredDevice(): Promise<string | null> {
+    async registeredDevice(kind: DeviceSlot): Promise<string | null> {
       const { data, error } = await client()
-        .from('brt_profile')
+        .from('brt_device')
         .select('device_id')
+        .eq('kind', kind)
         .maybeSingle();
       if (error) throw new Error(`registeredDevice failed: ${error.message}`);
       const id: unknown = data?.device_id;
