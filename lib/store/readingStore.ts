@@ -46,6 +46,7 @@ import { isBundledTranslation, toTranslation } from '../bibleText';
 import { syncRemindersFromSettings, type ReminderSyncResult } from '../notifications';
 import { deviceId, deviceKind } from '../device';
 import { createSupabaseRemote } from '../remote/supabaseRemote';
+import { usePremiumStore } from './premiumStore';
 import {
   AppSettings,
   CheckUnit,
@@ -302,6 +303,8 @@ async function adoptSession(
   await claimThisDevice();
   const [email, phone] = await Promise.all([getUserEmail(), accountPhone()]);
   set({ email, phone, ...loadFor(uid, get().version) });
+  // 부여는 계정에 붙는다 — 로그인한 그 자리에서 다시 읽지 않으면 아직 무료로 보인다 (FR-63)
+  void usePremiumStore.getState().refreshGrant();
   await get().sync();
 }
 
@@ -588,6 +591,8 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   signOut: async () => {
     await authSignOut();
     set({ email: null, phone: null, ...loadFor(GUEST, get().version) });
+    // 계정을 떠나면 그 계정에 준 프리미엄도 따라가지 않는다
+    void usePremiumStore.getState().refreshGrant();
   },
 
   deleteAccount: async () => {

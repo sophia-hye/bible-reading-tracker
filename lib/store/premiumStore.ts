@@ -102,6 +102,12 @@ interface PremiumStore {
   clearError: () => void;
   /** 이 기능을 쓸 수 있는가 */
   can: (feature: PremiumFeature) => boolean;
+  /**
+   * 서버 부여를 다시 읽는다 (FR-63). 계정이 바뀌면 불러야 한다 —
+   * 부여는 **계정**에 붙고 구매는 기기(스토어 계정)에 붙는다. 앱 시작 때만 읽으면
+   * 로그인한 그 자리에서는 아직 무료로 보인다.
+   */
+  refreshGrant: () => Promise<void>;
 }
 
 export const usePremiumStore = create<PremiumStore>((set, get) => ({
@@ -145,6 +151,20 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
       if (generation === mine) set({ entitlement: fresh, ownedVersions: versions });
     } catch (error) {
       console.warn('프리미엄 상태 갱신 실패:', error);
+    }
+  },
+
+  async refreshGrant(): Promise<void> {
+    const mine = generation;
+    const stamp = now();
+    try {
+      // 스토어 권한은 캐시에서 다시 읽고 그 위에 지금 계정의 부여를 얹는다 —
+      // 그래야 로그아웃했을 때 이전 계정의 부여가 남지 않는다
+      const base = await cachedEntitlement(asyncKeyValue, stamp);
+      const next = await applyGrant(base, stamp);
+      if (generation === mine) set({ entitlement: next });
+    } catch (error) {
+      console.warn('프리미엄 부여 갱신 실패:', error);
     }
   },
 
