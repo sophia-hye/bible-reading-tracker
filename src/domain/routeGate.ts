@@ -16,8 +16,15 @@ export interface GateInput {
   segment: string | undefined;
 }
 
-/** 온보딩 중에도 열어 두는 화면 — 인트로가 스스로 보내는 곳 */
-const OPEN_DURING_ONBOARDING: readonly string[] = ['onboarding', 'auth'];
+/**
+ * 온보딩 중에도 열어 두는 화면 — 온보딩이 스스로 보내는 곳.
+ *
+ * `app/onboarding.tsx`의 `router.push` 대상이 모두 여기 있어야 한다. 테스트가 그 파일을
+ * 읽어 대조하므로, 새 버튼이 생기면 목록을 고치기 전에는 테스트가 깨진다.
+ * - auth: 인트로의 "무료로 시작", "로그인"
+ * - premium: 목표 단계의 "직접 고르기 (프리미엄)" — 맞춤 계획은 유료다(FR-24·49)
+ */
+export const OPEN_DURING_ONBOARDING: readonly string[] = ['onboarding', 'auth', 'premium'];
 
 export function onboardingRedirect({ ready, onboardingDone, segment }: GateInput): RedirectTarget {
   if (!ready) return null;
