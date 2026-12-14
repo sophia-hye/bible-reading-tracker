@@ -38,6 +38,8 @@ VARIANTS = {
     'icon-tinted':     ('#1A1A1A', '#D8D8D8', '#5A5A5A', '#FFFFFF', PAD),
     'adaptive-icon':   (None,      '#111111', '#CBC9C4', '#B91C1C', PAD_SAFE),
     'monochrome-icon': (None,      '#FFFFFF', '#FFFFFF', '#FFFFFF', PAD_SAFE),
+    # 스플래시는 아이콘의 둥근 네모 없이 마크만 놓는다 - 바탕은 플러그인이 칠한다
+    'splash-icon':     (None,      '#111111', '#CBC9C4', '#B91C1C', 0),
 }
 
 
