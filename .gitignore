@@ -25,3 +25,7 @@ exports/
 
 # 번들 본문 생성기 임시 다운로드
 .bible-src/
+
+# 네이티브 생성물 - prebuild/EAS가 다시 만든다(관리형 워크플로)
+/ios
+/android
