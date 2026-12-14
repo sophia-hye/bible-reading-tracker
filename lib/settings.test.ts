@@ -9,14 +9,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   }),
 }));
 
-import {
-  DEFAULT_SETTINGS,
-  goalFromSettings,
-  goalToSettings,
-  loadSettings,
-  migrateSettings,
-  saveSettings,
-} from './settings';
+import { DEFAULT_SETTINGS, deviceLocale, goalFromSettings, goalToSettings, loadSettings, migrateSettings, saveSettings } from './settings';
 
 const KEY = 'brt_settings';
 
@@ -141,8 +134,16 @@ describe('migrateSettings — 깨진 저장값 검역', () => {
 });
 
 describe('loadSettings / saveSettings', () => {
-  it('저장한 적 없으면 기본 설정', async () => {
-    await expect(loadSettings()).resolves.toEqual({ ...DEFAULT_SETTINGS });
+  it('저장한 적 없으면 기본 설정 — 말만 기기를 따른다', async () => {
+    // 처음 켠 사람에게 어느 말로 말을 걸지는 기기가 이미 안다
+    await expect(loadSettings()).resolves.toEqual({ ...DEFAULT_SETTINGS, locale: deviceLocale() });
+  });
+
+  it('한 번이라도 저장한 뒤에는 저장된 말이 이긴다 — 기기를 다시 묻지 않는다', async () => {
+    store.set(KEY, JSON.stringify({ ...DEFAULT_SETTINGS, locale: 'ko', onboardingDone: true }));
+    await expect(loadSettings()).resolves.toMatchObject({ locale: 'ko' });
+    store.set(KEY, JSON.stringify({ ...DEFAULT_SETTINGS, locale: 'en', onboardingDone: true }));
+    await expect(loadSettings()).resolves.toMatchObject({ locale: 'en' });
   });
 
   it('0.9.x 저장값을 읽을 때 목표로 옮긴다', async () => {

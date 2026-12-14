@@ -15,26 +15,20 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { dateToHhmm, formatKoTime, hhmmToDate, type AppSettings } from '../lib/settings';
+import { dateToHhmm, hhmmToDate, type AppSettings } from '../lib/settings';
+import { useLocale, useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
+import { formatTime, formatWhen, weekdayLabels } from '../src/domain/clockText';
 import { nextOccurrence } from '../src/domain/reminder';
 
-const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 const SUPPORTED = Platform.OS === 'ios' || Platform.OS === 'android';
 /** 화면에 머무는 동안 '다음 알림' 표시가 낡지 않도록 갱신 */
 const NOW_REFRESH_MS = 60_000;
 
-/** '12월 10일(목) 오후 9:00' */
-function formatNext(date: Date): string {
-  const weekday = DAYS[(date.getDay() + 6) % 7] ?? '';
-  const time = formatKoTime(
-    `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`,
-  );
-  return `${date.getMonth() + 1}월 ${date.getDate()}일(${weekday}) ${time}`;
-}
-
 export default function ReminderScreen() {
   const router = useRouter();
+  const t = useT();
+  const locale = useLocale();
   const settings = useReadingStore((s) => s.settings);
   const updateSettings = useReadingStore((s) => s.updateSettings);
   const syncReminders = useReadingStore((s) => s.syncReminders);
@@ -45,6 +39,8 @@ export default function ReminderScreen() {
   const [days, setDays] = useState<number[]>(settings.reminderDays);
   const [show, setShow] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  // days는 고른 요일(숫자)이라 이름이 겹친다 — 글자는 dayLabels로 받는다
+  const dayLabels = weekdayLabels(locale);
 
   // 저장된 설정이 바뀌면(초기화 완료 포함) 입력 상태를 맞춘다 — 기본값을 되덮어쓰지 않도록
   useEffect(() => {
@@ -80,7 +76,7 @@ export default function ReminderScreen() {
       setNow(new Date());
     } catch (error) {
       console.error('알림 설정 저장 실패:', error);
-      Alert.alert('저장 실패', '알림 설정을 저장하지 못했어요. 다시 시도해주세요.');
+      Alert.alert(t('reminder.saveFailedTitle'), t('reminder.saveFailedBody'));
     }
   };
 
@@ -98,7 +94,7 @@ export default function ReminderScreen() {
   const openOsSettings = () => {
     Linking.openSettings().catch((error) => {
       console.warn('OS 설정 열기 실패:', error);
-      Alert.alert('설정을 열 수 없어요', '기기 설정 앱에서 알림 권한을 직접 변경해주세요.');
+      Alert.alert(t('reminder.osFailedTitle'), t('reminder.osFailedBody'));
     });
   };
 
@@ -114,13 +110,13 @@ export default function ReminderScreen() {
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color="#222" />
         </Pressable>
-        <Text style={styles.title}>알림</Text>
+        <Text style={styles.title}>{t('reminder.title')}</Text>
         <View style={{ width: 26 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.option}>
-          <Text style={styles.optTitle}>매일 읽기 알림</Text>
+          <Text style={styles.optTitle}>{t('reminder.daily')}</Text>
           <Switch value={on} onValueChange={toggleOn} trackColor={{ true: '#111' }} />
         </View>
 
@@ -128,7 +124,7 @@ export default function ReminderScreen() {
           <Pressable style={styles.banner} onPress={openOsSettings}>
             <Ionicons name="notifications-off-outline" size={16} color="#B91C1C" />
             <Text style={styles.bannerText}>
-              기기에서 알림이 차단돼 있어 발송되지 않아요. <Text style={styles.bannerLink}>설정 열기 ›</Text>
+              {t('reminder.blocked')} <Text style={styles.bannerLink}>{t('reminder.openSettings')}</Text>
             </Text>
           </Pressable>
         )}
@@ -139,10 +135,10 @@ export default function ReminderScreen() {
           onPress={() => setShow(true)}
         >
           <View>
-            <Text style={styles.optSub}>알림 시간</Text>
-            <Text style={styles.optTitle}>{formatKoTime(time)}</Text>
+            <Text style={styles.optSub}>{t('reminder.time')}</Text>
+            <Text style={styles.optTitle}>{formatTime(time, locale)}</Text>
           </View>
-          <Text style={styles.edit}>변경</Text>
+          <Text style={styles.edit}>{t('reminder.change')}</Text>
         </Pressable>
         {show && (
           <View style={styles.pickerWrap}>
@@ -165,9 +161,9 @@ export default function ReminderScreen() {
           </View>
         )}
 
-        <Text style={styles.kicker}>반복</Text>
+        <Text style={styles.kicker}>{t('reminder.repeat')}</Text>
         <View style={styles.daysRow}>
-          {DAYS.map((d, i) => {
+          {dayLabels.map((d, i) => {
             const active = days.includes(i);
             return (
               <Pressable
@@ -182,27 +178,24 @@ export default function ReminderScreen() {
           })}
         </View>
 
-        {noDays && <Text style={styles.warn}>요일을 하나 이상 선택하면 알림이 예약돼요.</Text>}
+        {noDays && <Text style={styles.warn}>{t('reminder.noDays')}</Text>}
         {leftover && (
-          <Text style={styles.warn}>
-            이전 알림을 정리하지 못했어요. 앱을 다시 시작하면 재시도합니다.
-          </Text>
+          <Text style={styles.warn}>{t('reminder.leftover')}</Text>
         )}
 
         {!SUPPORTED ? (
-          <Text style={styles.note}>알림은 iOS·Android 앱에서만 동작합니다.</Text>
+          <Text style={styles.note}>{t('reminder.unsupported')}</Text>
         ) : next && scheduled > 0 ? (
           <View style={styles.nextBox}>
             <Ionicons name="time-outline" size={16} color="#8A8780" />
             <Text style={styles.nextText}>
-              다음 알림 · <Text style={styles.nextStrong}>{formatNext(next)}</Text>
+              {t('reminder.next')}
+              <Text style={styles.nextStrong}>{formatWhen(next, locale)}</Text>
             </Text>
           </View>
         ) : (
           <Text style={styles.note}>
-            {on
-              ? '알림을 허용하면 선택한 시간에 읽기 알림이 도착해요.'
-              : '알림을 켜면 선택한 시간·요일에 읽기 알림이 도착해요.'}
+            {on ? t('reminder.needPermission') : t('reminder.offHint')}
           </Text>
         )}
       </ScrollView>

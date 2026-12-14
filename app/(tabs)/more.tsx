@@ -10,6 +10,7 @@ import { usePremiumStore } from '../../lib/store/premiumStore';
 import { GUEST, useReadingStore } from '../../lib/store/readingStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { formatPhone } from '../../src/domain/phone';
+import { UI_LOCALES, UI_LOCALE_NAMES } from '../../src/domain/uiLocale';
 
 function Item({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value?: string }) {
   return (
@@ -32,7 +33,10 @@ export default function MoreScreen() {
 
   const onReconcile = () => {
     const n = reconcileChapters();
-    Alert.alert(t('more.reconcile'), n > 0 ? `${n} chapters reset / ${n}개 장을 안읽음으로 되돌렸어요.` : 'Nothing to reset / 되돌릴 장이 없어요.');
+    Alert.alert(
+      t('more.reconcile'),
+      n > 0 ? t('more.reconcileDone', { n }) : t('more.reconcileNone'),
+    );
   };
 
   const changeUnit = (unit: CheckUnit) => {
@@ -48,15 +52,18 @@ export default function MoreScreen() {
     Alert.alert(t('more.checkUnit'), undefined, [
       { text: t('tracker.unitVerse'), onPress: () => changeUnit('verse') },
       { text: t('tracker.unitChapter'), onPress: () => changeUnit('chapter') },
-      { text: 'Cancel', style: 'cancel' },
+      { text: t('common.cancel'), style: 'cancel' },
     ]);
   };
 
   const onLanguage = () => {
     Alert.alert(t('more.language'), undefined, [
-      { text: '한국어', onPress: () => updateSettings({ locale: 'ko' }) },
-      { text: 'English', onPress: () => updateSettings({ locale: 'en' }) },
-      { text: 'Cancel', style: 'cancel' },
+      // 말 이름은 그 말로 적는다 — 모르는 말로 "Korean"이라 써 두면 고를 수 없다
+      ...UI_LOCALES.map((code) => ({
+        text: UI_LOCALE_NAMES[code],
+        onPress: () => void updateSettings({ locale: code }),
+      })),
+      { text: t('common.cancel'), style: 'cancel' },
     ]);
   };
 
@@ -161,7 +168,7 @@ export default function MoreScreen() {
           <Pressable style={styles.row} onPress={onLanguage}>
             <Ionicons name="language-outline" size={20} color="#8A8780" style={{ width: 28 }} />
             <Text style={styles.label}>{t('more.language')}</Text>
-            <Text style={styles.value}>{settings.locale === 'en' ? 'English' : '한국어'}</Text>
+            <Text style={styles.value}>{UI_LOCALE_NAMES[settings.locale]}</Text>
             <Ionicons name="chevron-forward" size={16} color="#C4C0B8" style={{ marginLeft: 6 }} />
           </Pressable>
           <Item

@@ -4,23 +4,14 @@ import React from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookProgressBar } from '../../components/BookProgressBar';
+import { useT } from '../../lib/i18n';
 import { useReadingStore } from '../../lib/store/readingStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 
-// 미리보기 샘플 — 실제 그룹 데이터는 백엔드(그룹 테이블/멤버 진행 집계) 연결 후 표시
-const SAMPLE = {
-  name: '청년부 통독',
-  goalLabel: '90일 함께 읽기',
-  read: 1240,
-  total: 1780,
-  members: [
-    { name: '지혜', percent: 0.92 },
-    { name: '소피아', percent: 0.78 },
-    { name: '은혜', percent: 0.61 },
-    { name: '다윗', percent: 0.55 },
-    { name: '한나', percent: 0.4 },
-  ],
-};
+// 미리보기 샘플 — 실제 그룹 데이터는 백엔드(그룹 테이블/멤버 진행 집계) 연결 후 표시.
+// 사람 이름까지 지금 말로 보여 준다 — 영어 화면에 한국어 이름만 늘어서 있으면 남의 앱처럼 보인다
+const SAMPLE = { read: 1240, total: 1780 };
+const SAMPLE_PERCENTS = [0.92, 0.78, 0.61, 0.55, 0.4];
 
 function Avatar({ name }: { name: string }) {
   return (
@@ -34,7 +25,11 @@ export default function CommunityScreen() {
   const router = useRouter();
   const userId = useReadingStore((s) => s.userId);
   const signedIn = userId !== 'local';
-  const soon = () => Alert.alert('곧 제공', '그룹 만들기·참여는 다음 업데이트에서 제공됩니다.');
+  const t = useT();
+  const soon = () => Alert.alert(t('common.soon'), t('comm.soonBody'));
+  const members = t('comm.sampleMembers')
+    .split(',')
+    .map((name, i) => ({ name: name.trim(), percent: SAMPLE_PERCENTS[i] ?? 0 }));
 
   // 로그인/설정 게이트
   if (!isSupabaseConfigured || !signedIn) {
@@ -42,15 +37,13 @@ export default function CommunityScreen() {
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.gate}>
           <Ionicons name="people-outline" size={48} color="#C4C0B8" />
-          <Text style={styles.gateTitle}>함께 읽기</Text>
+          <Text style={styles.gateTitle}>{t('comm.gateTitle')}</Text>
           <Text style={styles.gateSub}>
-            {isSupabaseConfigured
-              ? '로그인하면 교회·소그룹에 참여해 함께 통독할 수 있어요.'
-              : '커뮤니티 기능은 계정 연결이 필요합니다.'}
+            {isSupabaseConfigured ? t('comm.gateSignedOut') : t('comm.gateNoServer')}
           </Text>
           {isSupabaseConfigured && (
             <Pressable style={styles.primary} onPress={() => router.push('/auth')}>
-              <Text style={styles.primaryText}>로그인 / 회원가입</Text>
+              <Text style={styles.primaryText}>{t('more.login')}</Text>
             </Pressable>
           )}
         </View>
@@ -63,22 +56,25 @@ export default function CommunityScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.h1}>커뮤니티</Text>
+        <Text style={styles.h1}>{t('comm.title')}</Text>
 
         <View style={styles.previewBanner}>
           <Ionicons name="eye-outline" size={14} color="#8A8780" />
-          <Text style={styles.previewText}>미리보기 — 실제 그룹 연결은 곧 제공</Text>
+          <Text style={styles.previewText}>{t('comm.preview')}</Text>
         </View>
 
-        <Text style={styles.groupName}>{SAMPLE.name}</Text>
+        <Text style={styles.groupName}>{t('comm.sampleGroup')}</Text>
 
         {/* 그룹 진행 카드 */}
         <View style={styles.card}>
-          <Text style={styles.cardKicker}>그룹 진행 · {SAMPLE.goalLabel}</Text>
+          <Text style={styles.cardKicker}>{t('comm.groupKicker', { goal: t('comm.sampleGoal') })}</Text>
           <View style={styles.cardRow}>
             <Text style={styles.cardPct}>{pct}%</Text>
             <Text style={styles.cardCount}>
-              {SAMPLE.read.toLocaleString()} / {SAMPLE.total.toLocaleString()} 장
+              {t('comm.groupChapters', {
+                read: SAMPLE.read.toLocaleString(),
+                total: SAMPLE.total.toLocaleString(),
+              })}
             </Text>
           </View>
           <View style={styles.cardBar}>
@@ -86,8 +82,8 @@ export default function CommunityScreen() {
           </View>
         </View>
 
-        <Text style={styles.section}>멤버 · {SAMPLE.members.length}</Text>
-        {SAMPLE.members.map((m) => (
+        <Text style={styles.section}>{t('comm.members', { n: members.length })}</Text>
+        {members.map((m) => (
           <View key={m.name} style={styles.member}>
             <Avatar name={m.name} />
             <View style={styles.memberBody}>
@@ -101,14 +97,14 @@ export default function CommunityScreen() {
         ))}
 
         <Pressable style={styles.invite} onPress={soon}>
-          <Text style={styles.inviteText}>멤버 초대</Text>
+          <Text style={styles.inviteText}>{t('comm.invite')}</Text>
         </Pressable>
 
         <View style={styles.links}>
           {[
-            { icon: 'trophy-outline' as const, label: '리더보드', href: '/leaderboard' },
-            { icon: 'flame-outline' as const, label: '챌린지', href: '/challenges' },
-            { icon: 'leaf-outline' as const, label: 'QT 묵상', href: '/qt' },
+            { icon: 'trophy-outline' as const, label: t('comm.leaderboard'), href: '/leaderboard' },
+            { icon: 'flame-outline' as const, label: t('comm.challenges'), href: '/challenges' },
+            { icon: 'leaf-outline' as const, label: t('comm.qt'), href: '/qt' },
           ].map((l) => (
             <Pressable key={l.href} style={styles.linkRow} onPress={() => router.push(l.href)}>
               <Ionicons name={l.icon} size={20} color="#8A8780" style={{ width: 28 }} />

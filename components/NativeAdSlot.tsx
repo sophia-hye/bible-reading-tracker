@@ -13,10 +13,13 @@ import { gateLoad } from '../src/domain/nativeGate';
  * 모듈 수준에서 getEnforcing으로 던지고, Metro가 그것을 치명 오류로 먼저 보고해
  * 개발 중에 빨간 화면이 뜬다 — try/catch로는 막을 수 없다(src/domain/nativeGate.ts).
  */
+/** 불러오기 실패 경고에 적는 이름 — 사용자 화면이 아니라 개발자 로그로 간다 */
+const AD_LABEL = 'native ad';
+
 function loadCard(): React.ComponentType | null {
   return gateLoad<React.ComponentType>({
     available: hasTurboModule(ADS_NATIVE_MODULE),
-    label: '네이티브 광고',
+    label: AD_LABEL,
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     load: () => (require('./NativeAdCard') as { default: React.ComponentType }).default,
     warn: console.warn,

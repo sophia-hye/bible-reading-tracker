@@ -161,7 +161,7 @@ export async function buyPremium(
   nowISO: string,
 ): Promise<Entitlement> {
   if (planOfProduct(productId) === null) {
-    throw new Error(`프리미엄 상품이 아닙니다: ${productId}`);
+    throw new Error('billing.notPremiumProduct');
   }
   let bought: readonly OwnedPurchase[];
   try {
@@ -169,7 +169,7 @@ export async function buyPremium(
     bought = await billing.buy(productId);
   } catch (error) {
     console.error('프리미엄 결제 실패:', error);
-    throw new Error('결제를 끝내지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    throw new Error('billing.failed');
   }
 
   const cache = await readCache(store);
@@ -202,8 +202,8 @@ export async function buyVersion(
   nowISO: string,
 ): Promise<string[]> {
   const version = paidVersionOfProduct(productId);
-  if (version === null) throw new Error(`역본 상품이 아닙니다: ${productId}`);
-  if (version.blocked !== null) throw new Error('아직 판매하지 않는 역본입니다.');
+  if (version === null) throw new Error('billing.notVersionProduct');
+  if (version.blocked !== null) throw new Error('billing.notOnSale');
 
   let bought: readonly OwnedPurchase[];
   try {
@@ -211,7 +211,7 @@ export async function buyVersion(
     bought = await billing.buy(productId);
   } catch (error) {
     console.error('역본 결제 실패:', error);
-    throw new Error('결제를 끝내지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    throw new Error('billing.failed');
   }
 
   const cache = await readCache(store);

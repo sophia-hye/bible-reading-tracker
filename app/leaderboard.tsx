@@ -3,18 +3,23 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useT } from '../lib/i18n';
 
-const SAMPLE = [
-  { name: '제임스', ch: 1240 },
-  { name: '은혜', ch: 1100 },
-  { name: '소피아 (나)', ch: 980, me: true },
-  { name: '다윗', ch: 890 },
-  { name: '한나', ch: 720 },
-];
+// 미리보기 샘플 — 사람 이름도 지금 말로 보여 준다. 셋째 줄이 '나'다
+const SAMPLE_CHAPTERS = [1240, 1100, 980, 890, 720];
+const ME_INDEX = 2;
 
 export default function LeaderboardScreen() {
   const router = useRouter();
+  const t = useT();
   const [scope, setScope] = useState<'group' | 'public'>('group');
+  const rows = t('lead.sampleNames')
+    .split(',')
+    .map((name, i) => ({
+      name: i === ME_INDEX ? `${name.trim()} ${t('lead.me')}` : name.trim(),
+      ch: SAMPLE_CHAPTERS[i] ?? 0,
+      me: i === ME_INDEX,
+    }));
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -22,39 +27,41 @@ export default function LeaderboardScreen() {
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color="#222" />
         </Pressable>
-        <Text style={styles.title}>리더보드</Text>
+        <Text style={styles.title}>{t('lead.title')}</Text>
         <View style={{ width: 26 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.previewBanner}>
           <Ionicons name="eye-outline" size={14} color="#8A8780" />
-          <Text style={styles.previewText}>미리보기 — 실제 연결은 곧 제공</Text>
+          <Text style={styles.previewText}>{t('lead.preview')}</Text>
         </View>
 
         <View style={styles.toggle}>
           <Pressable style={[styles.seg, scope === 'group' && styles.segOn]} onPress={() => setScope('group')}>
-            <Text style={[styles.segText, scope === 'group' && styles.segTextOn]}>그룹</Text>
+            <Text style={[styles.segText, scope === 'group' && styles.segTextOn]}>{t('lead.group')}</Text>
           </Pressable>
           <Pressable style={[styles.seg, scope === 'public' && styles.segOn]} onPress={() => setScope('public')}>
-            <Text style={[styles.segText, scope === 'public' && styles.segTextOn]}>전체 공개</Text>
+            <Text style={[styles.segText, scope === 'public' && styles.segTextOn]}>{t('lead.public')}</Text>
           </Pressable>
         </View>
 
-        <Text style={styles.caption}>이번 달 읽은 장</Text>
+        <Text style={styles.caption}>{t('lead.caption')}</Text>
 
-        {SAMPLE.map((m, i) => (
+        {rows.map((m, i) => (
           <View key={m.name} style={[styles.row, m.me && styles.rowMe]}>
             <Text style={[styles.rank, m.me && styles.rankMe]}>{i + 1}</Text>
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>{m.name.slice(0, 1)}</Text>
             </View>
             <Text style={[styles.name, m.me && styles.nameMe]}>{m.name}</Text>
-            <Text style={[styles.ch, m.me && styles.nameMe]}>{m.ch.toLocaleString()} ch</Text>
+            <Text style={[styles.ch, m.me && styles.nameMe]}>
+              {t('lead.chapters', { n: m.ch.toLocaleString() })}
+            </Text>
           </View>
         ))}
 
-        <Text style={styles.note}>경쟁이 아니라 격려를 위해 비교해요. 설정에서 언제든 비공개로 바꿀 수 있어요.</Text>
+        <Text style={styles.note}>{t('lead.note')}</Text>
       </ScrollView>
     </SafeAreaView>
   );

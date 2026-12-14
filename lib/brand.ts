@@ -15,3 +15,16 @@ export const APP_NAME_EN = 'One Chapter, One Verse';
 
 /** 시작 화면과 공유 카드에 함께 놓는 한 줄 */
 export const APP_TAGLINE = '한 절씩, 끝까지';
+
+/** 같은 뜻의 영어 한 줄 — 공유 카드는 쓰는 말로 나가야 남에게 보일 때 읽힌다 */
+export const APP_TAGLINE_EN = 'One verse at a time, all the way through';
+
+/** 지금 말로 된 앱 이름 */
+export function appName(locale: 'ko' | 'en'): string {
+  return locale === 'en' ? APP_NAME_EN : APP_NAME;
+}
+
+/** 지금 말로 된 한 줄 */
+export function appTagline(locale: 'ko' | 'en'): string {
+  return locale === 'en' ? APP_TAGLINE_EN : APP_TAGLINE;
+}

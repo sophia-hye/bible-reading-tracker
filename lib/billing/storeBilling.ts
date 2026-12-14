@@ -106,7 +106,7 @@ async function awaitPurchase(sku: string, start: () => Promise<unknown>): Promis
       finish(() => reject(new Error(error.message)));
     });
     const timer = setTimeout(() => {
-      finish(() => reject(new Error('결제 응답을 받지 못했습니다.')));
+      finish(() => reject(new Error('billing.noResponse')));
     }, PURCHASE_TIMEOUT_MS);
 
     start().catch((error: unknown) => {
@@ -146,7 +146,7 @@ export function createStoreBilling(): BillingApi {
         console.warn('스토어를 쓸 수 없습니다(개발 빌드가 필요합니다) — 무료로 둡니다.');
         expoGoWarned = true;
       }
-      throw new Error('스토어를 쓸 수 없습니다(개발 빌드가 필요합니다).');
+      throw new Error('billing.unavailable');
     }
     await initConnection();
     open = true;
@@ -231,7 +231,7 @@ export function createStoreBilling(): BillingApi {
       const plan: PremiumPlan | null = planOfProduct(productId);
       // 역본 단품은 구독이 아니라 일회성 상품이다 — 평생 상품과 같은 길로 보낸다
       if (plan === null && !isVersionProduct(productId)) {
-        throw new Error(`이 앱의 상품이 아닙니다: ${productId}`);
+        throw new Error('billing.wrongProduct');
       }
       await ensureOpen();
 

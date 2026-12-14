@@ -201,7 +201,7 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
       set({ entitlement });
       return entitlement.premium;
     } catch (error) {
-      set({ error: error instanceof Error ? error.message : '결제를 끝내지 못했습니다.' });
+      set({ error: error instanceof Error ? error.message : 'billing.failed' });
       return false;
     } finally {
       // finally로 풀지 않으면 한 번 터진 뒤 모든 결제·복원이 조용히 거부된다
@@ -224,7 +224,7 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
       set({ ownedVersions: versions });
       return true;
     } catch (error) {
-      set({ error: error instanceof Error ? error.message : '결제를 끝내지 못했습니다.' });
+      set({ error: error instanceof Error ? error.message : 'billing.failed' });
       return false;
     } finally {
       set({ busy: false });

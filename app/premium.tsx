@@ -172,7 +172,11 @@ export default function PremiumScreen() {
 
         {error !== null && (
           <Pressable onPress={clearError} style={styles.errorBox} accessibilityRole="button">
-            <Text style={styles.errorText}>{error}</Text>
+            {/*
+              가게가 준 글자는 그대로, 우리가 적은 것은 열쇠다 — t()는 모르는 열쇠를
+              그대로 돌려주므로 둘이 한 줄에서 만난다 (스토어 SDK의 글자는 OS가 옮긴다)
+            */}
+            <Text style={styles.errorText}>{t(error)}</Text>
           </Pressable>
         )}
 

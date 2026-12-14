@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChapterDot, DotMatrix } from '../../../components/DotMatrix';
-import { bookName, useLocale } from '../../../lib/i18n';
+import { bookName, useLocale, useT } from '../../../lib/i18n';
 import { usePremiumStore } from '../../../lib/store/premiumStore';
 import { useReadingStore } from '../../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../../src/data/bibleData';
@@ -18,6 +18,7 @@ const INK: (string | null)[] = [null, '#B7B3AB', '#857F76', '#4F4B45', '#111111'
 type Mode = 'current' | 'cumulative';
 
 export default function BookDetailScreen() {
+  const t = useT();
   const router = useRouter();
   const canVerseUnit = usePremiumStore((s) => s.can('verseUnit'));
   const { order } = useLocalSearchParams<{ order: string }>();
@@ -30,7 +31,7 @@ export default function BookDetailScreen() {
   if (!book) {
     return (
       <SafeAreaView style={styles.safe}>
-        <Text style={styles.missing}>책을 찾을 수 없습니다.</Text>
+        <Text style={styles.missing}>{t('bookx.missing')}</Text>
       </SafeAreaView>
     );
   }
@@ -73,38 +74,48 @@ export default function BookDetailScreen() {
         </Pressable>
       </View>
       <Text style={styles.count}>
-        {canVerseUnit ? '절 트래커' : '장 트래커'} · {readCount} / {book.chapterCount} 장 읽음
+        {t('bookx.count', {
+          tracker: canVerseUnit ? t('bookx.verseTracker') : t('bookx.chapterTracker'),
+          read: readCount,
+          total: book.chapterCount,
+        })}
       </Text>
 
       <View style={styles.toggle}>
         <Pressable style={[styles.segment, mode === 'current' && styles.segmentOn]} onPress={() => setMode('current')}>
-          <Text style={[styles.segmentText, mode === 'current' && styles.segmentTextOn]}>현재 회독</Text>
+          <Text style={[styles.segmentText, mode === 'current' && styles.segmentTextOn]}>
+            {t('bookx.currentCycle')}
+          </Text>
         </Pressable>
         <Pressable
           style={[styles.segment, mode === 'cumulative' && styles.segmentOn]}
           onPress={() => setMode('cumulative')}
         >
-          <Text style={[styles.segmentText, mode === 'cumulative' && styles.segmentTextOn]}>전체 누적</Text>
+          <Text style={[styles.segmentText, mode === 'cumulative' && styles.segmentTextOn]}>
+            {t('bookx.cumulative')}
+          </Text>
         </Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <DotMatrix title={`${book.nameEn} · ${book.chapterCount}장`} dots={dots} onToggle={onDotPress} />
+        <DotMatrix
+          title={t('bookx.matrixTitle', { book: bookName(book, locale), n: book.chapterCount })}
+          dots={dots}
+          onToggle={onDotPress}
+        />
 
         {mode === 'cumulative' && (
           <View style={styles.legend}>
-            <Text style={styles.legendLabel}>적게 읽음</Text>
+            <Text style={styles.legendLabel}>{t('bookx.legendLow')}</Text>
             {INK.slice(1).map((c, i) => (
               <View key={i} style={[styles.legendDot, { backgroundColor: c as string }]} />
             ))}
-            <Text style={styles.legendLabel}>여러 번</Text>
+            <Text style={styles.legendLabel}>{t('bookx.legendHigh')}</Text>
           </View>
         )}
 
         <Text style={styles.hint}>
-          {canVerseUnit
-            ? '장을 누르면 그 장의 절을 체크할 수 있어요. 점 크기는 장 길이(절 수)입니다.'
-            : '절 단위 체크는 프리미엄 기능이에요. 점 크기는 장 길이(절 수)입니다.'}
+          {canVerseUnit ? t('bookx.hintVerse') : t('bookx.hintChapter')}
         </Text>
       </ScrollView>
     </SafeAreaView>

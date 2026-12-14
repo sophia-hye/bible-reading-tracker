@@ -4,7 +4,8 @@ import React from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
-import { APP_NAME, APP_TAGLINE } from '../lib/brand';
+import { appName, appTagline } from '../lib/brand';
+import { useLocale, useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
 import { progressSummary } from '../src/domain/progress';
 import { currentStreak } from '../src/domain/streak';
@@ -29,6 +30,8 @@ function Ring({ percent }: { percent: number }) {
 
 export default function ShareScreen() {
   const router = useRouter();
+  const t = useT();
+  const locale = useLocale();
   const { entries, cycle, readDates } = useReadingStore();
   const summary = progressSummary(entries, cycle);
   const streak = currentStreak(readDates, new Date().toISOString().slice(0, 10));
@@ -36,13 +39,20 @@ export default function ShareScreen() {
 
   const onShare = () =>
     Share.share({
-      message: `성경 통독 ${cycle}회독 ${pct}% (${summary.read}/${TOTAL_CHAPTERS}장) · ${streak}일 연속\n${APP_TAGLINE}. — ${APP_NAME}`,
+      // 공유 문구도 쓰는 말로 나간다 — 남에게 보이는 글이라 더욱
+      message: `${t('share.message', {
+        cycle,
+        pct,
+        read: summary.read,
+        total: TOTAL_CHAPTERS,
+        streak,
+      })}\n${appTagline(locale)}. — ${appName(locale)}`,
     });
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <Text style={styles.title}>진행 공유</Text>
+        <Text style={styles.title}>{t('share.title')}</Text>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="close" size={26} color="#222" />
         </Pressable>
@@ -50,21 +60,22 @@ export default function ShareScreen() {
 
       <View style={styles.body}>
         <View style={styles.card}>
-          <Text style={styles.cardKicker}>나의 통독 여정</Text>
+          <Text style={styles.cardKicker}>{t('share.cardKicker')}</Text>
           <Ring percent={summary.read / TOTAL_CHAPTERS} />
           <Text style={styles.cardStat}>
-            {summary.read.toLocaleString()} / {TOTAL_CHAPTERS.toLocaleString()}장
+            {t('share.chapters', {
+              read: summary.read.toLocaleString(),
+              total: TOTAL_CHAPTERS.toLocaleString(),
+            })}
           </Text>
-          <Text style={styles.cardSub}>
-            {cycle}회독 · {streak}일 연속
-          </Text>
-          <Text style={styles.cardQuote}>“{APP_TAGLINE}”</Text>
-          <Text style={styles.cardBrand}>{APP_NAME}</Text>
+          <Text style={styles.cardSub}>{t('share.cardSub', { cycle, streak })}</Text>
+          <Text style={styles.cardQuote}>“{appTagline(locale)}”</Text>
+          <Text style={styles.cardBrand}>{appName(locale)}</Text>
         </View>
 
         <Pressable style={styles.primary} onPress={onShare}>
           <Ionicons name="share-outline" size={18} color="#FFF" />
-          <Text style={styles.primaryText}>공유하기</Text>
+          <Text style={styles.primaryText}>{t('share.button')}</Text>
         </Pressable>
       </View>
     </SafeAreaView>

@@ -3,9 +3,24 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { legacyPlanToGoal, type GoalScopeKind, type ReadingGoal } from '../src/domain/goal';
 import { isReadingOrder, type ReadingOrder } from '../src/domain/readingOrder';
+import { localeFromTag, type UiLocale } from '../src/domain/uiLocale';
 import { TOTAL_BOOKS } from '../src/types/bible';
 
-export type Locale = 'ko' | 'en';
+export type Locale = UiLocale;
+
+/**
+ * 기기가 쓰는 말. 처음 켠 사람에게 어느 말로 말을 걸지의 첫 짐작이다.
+ *
+ * Intl이 없는 환경(구형 JS 엔진)에서는 던지므로 감싼다 — 말을 못 알아냈다고 앱이 서면 안 된다.
+ * 알아내지 못하면 한국어다(이 앱이 선 자리가 거기다). 사람이 고르고 나면 그 선택이 이긴다.
+ */
+export function deviceLocale(): Locale {
+  try {
+    return localeFromTag(Intl.DateTimeFormat().resolvedOptions().locale);
+  } catch {
+    return 'ko';
+  }
+}
 
 /** 읽음 체크 단위 — 절 하나하나 체크할지, 장 단위로 체크할지 */
 export type CheckUnit = 'verse' | 'chapter';
@@ -132,7 +147,11 @@ export const VERSE_CACHE_VERSION = 2;
 export async function loadSettings(): Promise<AppSettings> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    return raw ? migrateSettings(JSON.parse(raw) as Record<string, unknown>) : { ...DEFAULT_SETTINGS };
+    // 저장된 설정이 없다 = 처음 켠 것이다. 그때만 기기의 말을 따른다 —
+    // 한 번이라도 저장된 뒤에는 사람이 고른 말(또는 고르지 않고 둔 말)이 이긴다
+    return raw
+      ? migrateSettings(JSON.parse(raw) as Record<string, unknown>)
+      : { ...DEFAULT_SETTINGS, locale: deviceLocale() };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

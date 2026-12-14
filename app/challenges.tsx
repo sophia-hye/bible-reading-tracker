@@ -3,16 +3,19 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useT } from '../lib/i18n';
 
+/** 참여할 수 있는 챌린지 — 글자는 지금 말로 꺼낸다 */
 const JOINABLE = [
-  { name: '365일 통독', detail: '1년 · 하루 약 3~4장' },
-  { name: '신약 90일', detail: '90일 · 하루 약 3장' },
-  { name: '시편·잠언 한 달', detail: '30일 · 하루 약 5장' },
+  { key: 'year', name: 'chal.year', detail: 'chal.yearMeta' },
+  { key: 'nt90', name: 'chal.nt90', detail: 'chal.nt90Meta' },
+  { key: 'psalms', name: 'chal.psalms', detail: 'chal.psalmsMeta' },
 ];
 
 export default function ChallengesScreen() {
   const router = useRouter();
-  const soon = () => Alert.alert('곧 제공', '챌린지 참여는 다음 업데이트에서 제공됩니다.');
+  const t = useT();
+  const soon = () => Alert.alert(t('common.soon'), t('chal.soonBody'));
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -20,35 +23,35 @@ export default function ChallengesScreen() {
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color="#222" />
         </Pressable>
-        <Text style={styles.title}>챌린지</Text>
+        <Text style={styles.title}>{t('chal.title')}</Text>
         <View style={{ width: 26 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.previewBanner}>
           <Ionicons name="eye-outline" size={14} color="#8A8780" />
-          <Text style={styles.previewText}>미리보기 — 실제 연결은 곧 제공</Text>
+          <Text style={styles.previewText}>{t('chal.preview')}</Text>
         </View>
 
-        <Text style={styles.section}>진행 중</Text>
+        <Text style={styles.section}>{t('chal.active')}</Text>
         <View style={styles.active}>
-          <Text style={styles.activeKicker}>90일 통독 · 청년부</Text>
-          <Text style={styles.activeTitle}>45일째 / 90일</Text>
+          <Text style={styles.activeKicker}>{t('chal.activeKicker')}</Text>
+          <Text style={styles.activeTitle}>{t('chal.activeTitle')}</Text>
           <View style={styles.bar}>
             <View style={[styles.barFill, { width: '52%' }]} />
           </View>
-          <Text style={styles.activeMeta}>620 / 1,189장 · 하루 약 13장</Text>
+          <Text style={styles.activeMeta}>{t('chal.activeMeta')}</Text>
         </View>
 
-        <Text style={styles.section}>챌린지 참여</Text>
+        <Text style={styles.section}>{t('chal.join')}</Text>
         {JOINABLE.map((c) => (
-          <View key={c.name} style={styles.row}>
+          <View key={c.key} style={styles.row}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>{c.name}</Text>
-              <Text style={styles.rowSub}>{c.detail}</Text>
+              <Text style={styles.rowTitle}>{t(c.name)}</Text>
+              <Text style={styles.rowSub}>{t(c.detail)}</Text>
             </View>
             <Pressable style={styles.join} onPress={soon}>
-              <Text style={styles.joinText}>참여</Text>
+              <Text style={styles.joinText}>{t('chal.joinButton')}</Text>
             </Pressable>
           </View>
         ))}

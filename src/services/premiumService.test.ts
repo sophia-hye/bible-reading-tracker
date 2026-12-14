@@ -175,7 +175,7 @@ describe('buyPremium', () => {
     const billing = createFakeBilling();
     billing.fail('user cancelled');
     await expect(buyPremium(billing, createMemoryStore(), PREMIUM_PRODUCTS.monthly, NOW)).rejects.toThrow(
-      /결제/,
+      'billing.failed',
     );
   });
 
@@ -216,7 +216,9 @@ describe('buyPremium', () => {
 
   it('refuses a product that is not a premium product', async () => {
     const billing = createFakeBilling();
-    await expect(buyPremium(billing, createMemoryStore(), 'version.niv', NOW)).rejects.toThrow(/상품/);
+    await expect(buyPremium(billing, createMemoryStore(), 'version.niv', NOW)).rejects.toThrow(
+      'billing.notPremiumProduct',
+    );
     expect(billing.calls()).not.toContain('buy');
   });
 });
@@ -245,7 +247,7 @@ describe('buyVersion', () => {
     const billing = createFakeBilling();
     await expect(
       buyVersion(billing, createMemoryStore(), PREMIUM_PRODUCTS.monthly, NOW),
-    ).rejects.toThrow('역본 상품이 아닙니다');
+    ).rejects.toThrow('billing.notVersionProduct');
     expect(billing.calls()).not.toContain('buy');
   });
 
@@ -255,7 +257,7 @@ describe('buyVersion', () => {
     expect(locked).toBeDefined();
 
     await expect(buyVersion(billing, createMemoryStore(), locked!.productId, NOW)).rejects.toThrow(
-      '아직 판매하지 않는 역본입니다.',
+      'billing.notOnSale',
     );
     expect(billing.calls()).not.toContain('buy');
   });

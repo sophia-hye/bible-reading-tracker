@@ -3,11 +3,13 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
 import { defaultMissionTarget, MISSION_LADDER } from '../src/domain/cycle';
 
 export default function MissionScreen() {
   const router = useRouter();
+  const t = useT();
   const { completed, settings, setMission } = useReadingStore();
   // 목표는 역본을 합친 완독 횟수를 따른다 — 역본별 회차(cycle)를 넣으면
   // 역본을 바꾼 사람에게 이미 지난 목표가 추천된다.
@@ -31,13 +33,15 @@ export default function MissionScreen() {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>회독 목표 설정</Text>
-        <Text style={styles.sub}>평생 통독 여정의 다음 목표를 정하세요. 언제든 바꿀 수 있어요.</Text>
+        <Text style={styles.title}>{t('mission.title')}</Text>
+        <Text style={styles.sub}>{t('mission.sub')}</Text>
 
         <Pressable style={[styles.row, current === null && styles.rowOn]} onPress={() => choose(null)}>
           <View style={styles.rowText}>
-            <Text style={styles.rowTitle}>자동 (추천)</Text>
-            <Text style={styles.rowSub}>{auto != null ? `현재 추천: ${auto}독` : '사다리 완료'}</Text>
+            <Text style={styles.rowTitle}>{t('mission.auto')}</Text>
+            <Text style={styles.rowSub}>
+              {auto != null ? t('mission.autoNow', { n: auto }) : t('mission.autoDone')}
+            </Text>
           </View>
           {current === null && <Ionicons name="checkmark-circle" size={22} color="#B91C1C" />}
         </Pressable>
@@ -45,8 +49,8 @@ export default function MissionScreen() {
         {options.map((v) => (
           <Pressable key={v} style={[styles.row, current === v && styles.rowOn]} onPress={() => choose(v)}>
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>{v}독 완료</Text>
-              <Text style={styles.rowSub}>성경을 {v}번 통독하기</Text>
+              <Text style={styles.rowTitle}>{t('mission.round', { n: v })}</Text>
+              <Text style={styles.rowSub}>{t('mission.roundSub', { n: v })}</Text>
             </View>
             {current === v && <Ionicons name="checkmark-circle" size={22} color="#B91C1C" />}
           </Pressable>

@@ -8,6 +8,7 @@ import {
   useNativeAd,
 } from 'react-native-google-mobile-ads';
 import { adUnitId } from '../lib/ads/adUnits';
+import { useT } from '../lib/i18n';
 
 /**
  * 네이티브 광고 한 장. 광고 SDK를 **정적으로** import하는 유일한 컴포넌트다 —
@@ -19,6 +20,7 @@ import { adUnitId } from '../lib/ads/adUnits';
  * 불러오지 못하면(오프라인·노필) 자리를 비워 둔다. 빈 상자를 남기지 않는다.
  */
 export default function NativeAdCard() {
+  const t = useT();
   // adUnitId가 null이면(운영 빌드에 설정 없음) 요청 자체를 보내지 않고 idle로 머문다
   const { status, nativeAd } = useNativeAd({ adUnitId: adUnitId('native') });
 
@@ -27,7 +29,7 @@ export default function NativeAdCard() {
   return (
     <NativeAdView nativeAd={nativeAd} style={styles.card}>
       <View style={styles.head}>
-        <Text style={styles.badge}>광고</Text>
+        <Text style={styles.badge}>{t('ads.label')}</Text>
         <NativeAsset assetType={NativeAssetType.HEADLINE}>
           <Text style={styles.headline} numberOfLines={1} />
         </NativeAsset>
