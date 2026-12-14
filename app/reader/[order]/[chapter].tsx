@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChapterNoteSheet } from '../../../components/ChapterNoteSheet';
-import { HIGHLIGHT_FILL, HighlightPicker } from '../../../components/HighlightPicker';
+import { HIGHLIGHT_FILL, HighlightPicker, type VerseRange } from '../../../components/HighlightPicker';
 import { attributionFor, loadChapterText, TRANSLATIONS } from '../../../lib/bibleText';
 import { getDriver } from '../../../lib/db/database';
 import { bookName, useLocale, useT } from '../../../lib/i18n';
@@ -29,6 +30,7 @@ import {
 import { countVerseReads, getReadVerses, setVerseRead } from '../../../src/db/readingRepo';
 import { isChapterComplete } from '../../../src/domain/chapterCompletion';
 import { bumpAtEnd, isAtEnd, OVER_SCROLL_IDLE } from '../../../src/domain/overScroll';
+import { commonColor, verseAtY, versesBetween, type VerseBand } from '../../../src/domain/verseSelect';
 import type { HighlightColor } from '../../../src/domain/note';
 import { PAID_VERSIONS } from '../../../src/domain/versionCatalog';
 import type { VerseLine } from '../../../src/types/bundledBible';
@@ -58,8 +60,24 @@ export default function ReaderScreen() {
   const [note, setNote] = useState<string | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [highlights, setHighlights] = useState<Record<number, HighlightColor>>({});
-  // 색을 고르는 중인 절
-  const [coloring, setColoring] = useState<number | null>(null);
+  // 색을 고를 절 범위
+  const [coloring, setColoring] = useState<VerseRange | null>(null);
+  // 끌어서 고르는 중인 범위 (아직 색을 고르기 전)
+  const [selection, setSelection] = useState<VerseRange | null>(null);
+  /**
+   * 절마다 재어 둔 세로 띠. 글 길이가 제각각이라 계산으로는 알 수 없다.
+   * 화면에 그려진 값이므로 state가 아니라 ref다 — 다시 그릴 일이 없다.
+   */
+  const bands = useRef<Map<number, VerseBand>>(new Map());
+  // 길게 눌러 고르기가 시작되었는가. 그 전에는 세로 손짓을 스크롤에 양보한다
+  const armed = useRef(false);
+  const dragFrom = useRef<number | null>(null);
+  const dragCenter = useRef(0);
+  /**
+   * 고른 범위를 ref로도 들고 있는다. 손을 떼는 순간은 state가 다시 그려지기 전일 수
+   * 있어, 그때 읽은 selection이 한 박자 낡은 값일 수 있다.
+   */
+  const selectionRef = useRef<VerseRange | null>(null);
 
   // 끝에서 올린 손짓 — 두 번이면 다음 장 (FR-62)
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -89,6 +107,15 @@ export default function ReaderScreen() {
   useEffect(() => {
     setReadVerses(new Set(getReadVerses(getDriver(), { userId, version, cycle, bookOrder, chapter })));
   }, [userId, version, cycle, bookOrder, chapter]);
+
+  // 본문이 바뀌면 재어 둔 띠는 쓸모없다 — 남겨 두면 엉뚱한 절이 골라진다
+  useEffect(() => {
+    bands.current = new Map();
+    armed.current = false;
+    dragFrom.current = null;
+    selectionRef.current = null;
+    setSelection(null);
+  }, [version, bookOrder, chapter]);
 
   // 장이 바뀌면 센 손짓을 버리고 맨 위에서 다시 읽는다
   useEffect(() => {
@@ -152,18 +179,101 @@ export default function ReaderScreen() {
     setNoteOpen(false);
   };
 
-  const startColoring = (verse: number) => {
+  /**
+   * 길게 눌러 고르기를 시작한다. 손을 떼면 그 절 하나, 그대로 끌면 지나간 절까지다.
+   *
+   * 여기서 바로 색을 묻지 않는 이유: 길게 누른 손가락이 아직 화면에 있다. 끌 수 있는
+   * 여지를 남겨 두어야 "드래그해서 여러 절"이 가능하다.
+   */
+  const startSelecting = (verse: number) => {
     if (!premiumReady) return;
     if (!canNotes) {
       router.push({ pathname: '/premium', params: { reason: 'notes' } });
       return;
     }
-    setColoring(verse);
+    const band = bands.current.get(verse);
+    if (band === undefined) {
+      // 띠를 재지 못한 절(아직 그려지지 않음) — 끌기 없이 그 절만 받는다
+      setColoring({ from: verse, to: verse });
+      return;
+    }
+    armed.current = true;
+    dragFrom.current = verse;
+    dragCenter.current = (band.top + band.bottom) / 2;
+    selectionRef.current = { from: verse, to: verse };
+    setSelection(selectionRef.current);
   };
 
-  const pickColor = (verse: number, color: HighlightColor | null) => {
+  /**
+   * 길게 누른 뒤 끌지 않고 손을 뗀 경우. 끌었다면 PanResponder가 먼저 가져가
+   * 여기까지 오지 않는다.
+   */
+  const endSelecting = () => {
+    if (!armed.current) return;
+    armed.current = false;
+    const picked = selectionRef.current;
+    dragFrom.current = null;
+    selectionRef.current = null;
+    setSelection(null);
+    if (picked !== null) setColoring(picked);
+  };
+
+  const selected = useMemo(
+    () => (selection === null ? [] : versesBetween(selection.from, selection.to)),
+    [selection],
+  );
+
+  const coloringVerses = useMemo(
+    () => (coloring === null ? [] : versesBetween(coloring.from, coloring.to)),
+    [coloring],
+  );
+
+  /**
+   * 끌어서 고르기. 길게 누른 뒤에만(armed) 손짓을 가져온다 — 그 전에 가져오면
+   * 본문을 손가락으로 넘길 수 없다.
+   *
+   * 세로 위치는 누른 절의 한가운데에서 움직인 만큼으로 센다. 고르는 동안에는 본문이
+   * 스크롤되지 않으므로(아래 두 줄) 움직인 거리가 곧 본문 안에서의 거리다.
+   */
+  const selectResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: () => armed.current,
+        onPanResponderMove: (_event, gesture) => {
+          const from = dragFrom.current;
+          if (from === null) return;
+          const verse = verseAtY([...bands.current.values()], dragCenter.current + gesture.dy);
+          if (verse === null || selectionRef.current?.to === verse) return;
+          selectionRef.current = { from, to: verse };
+          setSelection(selectionRef.current);
+        },
+        onPanResponderRelease: () => {
+          armed.current = false;
+          dragFrom.current = null;
+          const picked = selectionRef.current;
+          selectionRef.current = null;
+          setSelection(null);
+          if (picked !== null) setColoring(picked);
+        },
+        onPanResponderTerminate: () => {
+          armed.current = false;
+          dragFrom.current = null;
+          selectionRef.current = null;
+          setSelection(null);
+        },
+        // 고르는 중에는 스크롤에 빼앗기지 않는다 — 빼앗기면 범위가 중간에서 끊긴다
+        onPanResponderTerminationRequest: () => false,
+        onShouldBlockNativeResponder: () => true,
+      }),
+    [],
+  );
+
+  const pickColor = (color: HighlightColor | null) => {
     const ref = { userId, bookOrder, chapter };
-    setVerseHighlight(getDriver(), { ...ref, verse, color, now: new Date().toISOString() });
+    const now = new Date().toISOString();
+    for (const verse of coloringVerses) {
+      setVerseHighlight(getDriver(), { ...ref, verse, color, now });
+    }
     setHighlights(getChapterHighlights(getDriver(), ref));
     setColoring(null);
   };
@@ -270,22 +380,36 @@ export default function ReaderScreen() {
         contentContainerStyle={styles.content}
         onScrollEndDrag={onEndDrag}
         scrollEventThrottle={32}
+        scrollEnabled={selection === null}
       >
         {error ? (
           <Text style={styles.error}>{t('reader.loadFailed')}</Text>
         ) : (
-          verses.map((v) => {
+          <View {...selectResponder.panHandlers}>
+            {verses.map((v) => {
             const read = readVerses.has(v.verse);
             const color = highlights[v.verse];
+            const picking = selected.includes(v.verse);
             return (
-              <View key={v.verse} style={styles.verseRow}>
+              <View
+                key={v.verse}
+                style={[styles.verseRow, picking && styles.verseRowPicking]}
+                onLayout={(event) => {
+                  const { y, height } = event.nativeEvent.layout;
+                  bands.current.set(v.verse, { verse: v.verse, top: y, bottom: y + height });
+                }}
+              >
                 <Pressable onPress={() => toggleVerse(v.verse)} hitSlop={6} style={[styles.circle, read ? styles.circleOn : styles.circleOff]}>
                   <Text style={[styles.circleNum, read && styles.circleNumOn]}>{v.verse}</Text>
                 </Pressable>
-                {/* 길게 눌러 색을 고른다 — 짧게 누르는 손짓은 본문 스크롤과 겹치지 않아야 한다 */}
+                {/*
+                  길게 눌러 고르기를 시작하고, 그대로 끌면 여러 절이 된다 (FR-64).
+                  짧게 누르는 손짓은 본문 스크롤과 겹치지 않아야 한다.
+                */}
                 <Pressable
                   style={styles.verseTextBox}
-                  onLongPress={() => startColoring(v.verse)}
+                  onLongPress={() => startSelecting(v.verse)}
+                  onPressOut={endSelecting}
                   delayLongPress={300}
                   accessibilityRole="button"
                   accessibilityLabel={t('reader.highlightA11y', { verse: v.verse })}
@@ -302,7 +426,8 @@ export default function ReaderScreen() {
                 </Pressable>
               </View>
             );
-          })
+            })}
+          </View>
         )}
         {error === null && verses.length > 0 ? (
           <Text style={styles.attribution}>{attributionFor(version)}</Text>
@@ -332,8 +457,8 @@ export default function ReaderScreen() {
       />
 
       <HighlightPicker
-        verse={coloring}
-        current={coloring === null ? null : highlights[coloring] ?? null}
+        range={coloring}
+        current={commonColor(coloringVerses, (verse) => highlights[verse])}
         onPick={pickColor}
         onClose={() => setColoring(null)}
       />
@@ -403,6 +528,7 @@ const styles = StyleSheet.create({
   verseTextBox: { flex: 1 },
   verseText: { color: '#222' },
   error: { marginTop: 40, textAlign: 'center', color: '#8A8780', fontSize: 14, lineHeight: 21 },
+  verseRowPicking: { backgroundColor: '#F1EFEA', borderRadius: 8 },
   nudge: { fontSize: 13, color: '#B91C1C', textAlign: 'center', marginTop: 18 },
   attribution: { marginTop: 10, fontSize: 11, color: '#B3B0A9', textAlign: 'center' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingVertical: 14, borderTopWidth: 1, borderTopColor: '#ECEAE4' },

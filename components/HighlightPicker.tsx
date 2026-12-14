@@ -11,12 +11,17 @@ export const HIGHLIGHT_FILL: Record<HighlightColor, string> = {
   pink: '#FCE1EC',
 };
 
+export interface VerseRange {
+  from: number;
+  to: number;
+}
+
 interface Props {
-  /** 색을 고를 절. null이면 닫힌다 */
-  verse: number | null;
-  /** 그 절에 이미 그어진 색 */
+  /** 색을 고를 절 범위. null이면 닫힌다 */
+  range: VerseRange | null;
+  /** 그 절들에 공통으로 그어진 색. 서로 다르면 null이다 */
   current: HighlightColor | null;
-  onPick: (verse: number, color: HighlightColor | null) => void;
+  onPick: (color: HighlightColor | null) => void;
   onClose: () => void;
 }
 
@@ -25,14 +30,21 @@ interface Props {
  *
  * 같은 색을 다시 누르면 뗀다 — 떼는 버튼을 따로 찾지 않아도 되게.
  */
-export function HighlightPicker({ verse, current, onPick, onClose }: Props) {
+export function HighlightPicker({ range, current, onPick, onClose }: Props) {
   const t = useT();
+  // 한 절이면 "3절에", 여러 절이면 "3~7절에" — 무엇에 긋는지가 분명해야 한다
+  const title =
+    range === null
+      ? ''
+      : range.from === range.to
+        ? t('reader.highlightTitle', { verse: range.from })
+        : t('reader.highlightRangeTitle', { from: Math.min(range.from, range.to), to: Math.max(range.from, range.to) });
 
   return (
-    <Modal visible={verse !== null} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible={range !== null} animationType="fade" transparent onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button">
         <View style={styles.sheet}>
-          <Text style={styles.title}>{t('reader.highlightTitle', { verse: verse ?? 0 })}</Text>
+          <Text style={styles.title}>{title}</Text>
           <View style={styles.row}>
             {HIGHLIGHT_COLORS.map((color) => {
               const on = current === color;
@@ -40,7 +52,7 @@ export function HighlightPicker({ verse, current, onPick, onClose }: Props) {
                 <Pressable
                   key={color}
                   style={[styles.swatch, { backgroundColor: HIGHLIGHT_FILL[color] }, on && styles.swatchOn]}
-                  onPress={() => verse !== null && onPick(verse, on ? null : color)}
+                  onPress={() => range !== null && onPick(on ? null : color)}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
                   accessibilityLabel={color}
