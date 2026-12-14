@@ -5,10 +5,19 @@ import { RemoteReadingLog } from '../../src/db/readingRepo';
 import { RemoteChapterNote, RemoteVerseHighlight } from '../../src/db/noteSyncRepo';
 import type { DeviceSlot } from '../../src/domain/deviceKind';
 import type { PremiumGrant } from '../../src/domain/premiumGrant';
+import type { GroupMemberStat } from '../../src/domain/groupProgress';
+import type { ReadingStat } from '../../src/domain/readingStat';
+import type {
+  ChallengeSummary,
+  CreateChallengeInput,
+  CreateGroupInput,
+  GroupSummary,
+} from '../../src/domain/group';
 import { isBibleVersion } from '../../src/types/bible';
 import {
   RemoteAccountApi,
   RemoteApi,
+  RemoteCommunityApi,
   RemoteDeviceApi,
   RemotePremiumApi,
   RemotePullPage,
@@ -159,8 +168,179 @@ async function pullRows<Row extends ServerRow, T>(
   return { rows, maxUpdatedAt };
 }
 
-export function createSupabaseRemote(): RemoteApi & RemoteAccountApi & RemoteDeviceApi & RemotePremiumApi {
+interface GroupRow {
+  id: string;
+  name: string;
+  invite_code: string;
+  goal_kind: string;
+  goal_chapters: number;
+  goal_days: number | null;
+  started_on: string;
+  role: string;
+  nickname: string;
+  member_count: number;
+  read_chapters: number;
+  total_chapters: number;
+}
+
+interface MemberRow {
+  user_id: string;
+  nickname: string;
+  role: string;
+  start_chapters: number;
+  chapters_total: number;
+  chapters_month: number;
+  streak: number;
+}
+
+interface ChallengeRow {
+  id: string;
+  title: string;
+  preset: string;
+  target_chapters: number;
+  days: number;
+  started_on: string;
+  member_count: number;
+  joined: boolean;
+  start_chapters: number;
+}
+
+function toGroupSummary(row: GroupRow): GroupSummary {
   return {
+    id: row.id,
+    name: row.name,
+    inviteCode: row.invite_code,
+    goalKind: row.goal_kind,
+    goalChapters: row.goal_chapters,
+    goalDays: row.goal_days,
+    startedOn: row.started_on,
+    role: row.role,
+    nickname: row.nickname,
+    memberCount: row.member_count,
+    readChapters: row.read_chapters,
+    totalChapters: row.total_chapters,
+  };
+}
+
+function toMemberStat(row: MemberRow): GroupMemberStat {
+  return {
+    userId: row.user_id,
+    nickname: row.nickname,
+    role: row.role,
+    startChapters: row.start_chapters,
+    chaptersTotal: row.chapters_total,
+    chaptersMonth: row.chapters_month,
+    streak: row.streak,
+  };
+}
+
+function toChallengeSummary(row: ChallengeRow): ChallengeSummary {
+  return {
+    id: row.id,
+    title: row.title,
+    preset: row.preset,
+    targetChapters: row.target_chapters,
+    days: row.days,
+    startedOn: row.started_on,
+    memberCount: row.member_count,
+    joined: row.joined,
+    startChapters: row.start_chapters,
+  };
+}
+
+export function createSupabaseRemote(): RemoteApi &
+  RemoteAccountApi &
+  RemoteDeviceApi &
+  RemotePremiumApi &
+  RemoteCommunityApi {
+  return {
+    /**
+     * 내 요약을 올린다(FR-69). 본인 행만 쓸 수 있으므로(RLS) 대상을 따로 넘기지
+     * 않는다 — user_id는 토큰에서 온다.
+     */
+    async pushReadingStat(stat: ReadingStat): Promise<void> {
+      const user = (await client().auth.getUser()).data.user;
+      if (user === null) throw new Error('not authenticated');
+      const { error } = await client()
+        .from('brt_reading_stat')
+        .upsert(
+          {
+            user_id: user.id,
+            chapters_total: stat.chaptersTotal,
+            chapters_month: stat.chaptersMonth,
+            month: stat.month,
+            streak: stat.streak,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id' },
+        );
+      if (error) throw new Error(`pushReadingStat failed: ${error.message}`);
+    },
+
+    async myGroups(): Promise<GroupSummary[]> {
+      const { data, error } = await client().rpc('brt_my_groups');
+      if (error) throw new Error(`myGroups failed: ${error.message}`);
+      return ((data ?? []) as GroupRow[]).map(toGroupSummary);
+    },
+
+    async groupMembers(groupId: string): Promise<GroupMemberStat[]> {
+      const { data, error } = await client().rpc('brt_group_members', { p_group: groupId });
+      if (error) throw new Error(`groupMembers failed: ${error.message}`);
+      return ((data ?? []) as MemberRow[]).map(toMemberStat);
+    },
+
+    async createGroup(input: CreateGroupInput): Promise<string> {
+      const { data, error } = await client().rpc('brt_create_group', {
+        p_name: input.name,
+        p_nickname: input.nickname,
+        p_goal_kind: input.goalKind,
+        p_goal_chapters: input.goalChapters,
+        p_goal_days: input.goalDays,
+      });
+      if (error) throw new Error(`createGroup failed: ${error.message}`);
+      if (typeof data !== 'string') throw new Error('createGroup failed: no group id');
+      return data;
+    },
+
+    async joinGroup(code: string, nickname: string): Promise<string> {
+      const { data, error } = await client().rpc('brt_join_group', {
+        p_code: code,
+        p_nickname: nickname,
+      });
+      if (error) throw new Error(`joinGroup failed: ${error.message}`);
+      if (typeof data !== 'string') throw new Error('joinGroup failed: no group id');
+      return data;
+    },
+
+    async leaveGroup(groupId: string): Promise<void> {
+      const { error } = await client().rpc('brt_leave_group', { p_group: groupId });
+      if (error) throw new Error(`leaveGroup failed: ${error.message}`);
+    },
+
+    async groupChallenges(groupId: string): Promise<ChallengeSummary[]> {
+      const { data, error } = await client().rpc('brt_group_challenges', { p_group: groupId });
+      if (error) throw new Error(`groupChallenges failed: ${error.message}`);
+      return ((data ?? []) as ChallengeRow[]).map(toChallengeSummary);
+    },
+
+    async createChallenge(input: CreateChallengeInput): Promise<string> {
+      const { data, error } = await client().rpc('brt_create_challenge', {
+        p_group: input.groupId,
+        p_title: input.title,
+        p_preset: input.preset,
+        p_target_chapters: input.targetChapters,
+        p_days: input.days,
+      });
+      if (error) throw new Error(`createChallenge failed: ${error.message}`);
+      if (typeof data !== 'string') throw new Error('createChallenge failed: no challenge id');
+      return data;
+    },
+
+    async joinChallenge(challengeId: string): Promise<void> {
+      const { error } = await client().rpc('brt_join_challenge', { p_challenge: challengeId });
+      if (error) throw new Error(`joinChallenge failed: ${error.message}`);
+    },
+
     /**
      * 결제 없이 준 프리미엄(supabase/migrations/0007_premium_grant.sql).
      * 본인 행만 보이므로(RLS) 대상을 따로 거르지 않는다. 행이 없으면 부여가 없는 것이다.

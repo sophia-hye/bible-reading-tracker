@@ -86,6 +86,8 @@ interface ReadingStore {
   depth: Map<string, number>;
   maxDepth: number;
   readDates: string[];
+  /** 날짜별로 지나간 장 수 — 그룹에 올릴 요약이 여기서 나온다(FR-69) */
+  dayCounts: DayCount[];
   settings: AppSettings;
   /** 마지막 알림 동기화 결과 (권한·예약 수) — 화면이 실제 상태를 표시하는 근거 */
   reminderSync: ReminderSyncResult | null;
@@ -233,6 +235,7 @@ function loadFor(userId: string, version: BibleVersion) {
     depth,
     maxDepth: maxOf(depth),
     readDates,
+    dayCounts: days,
     badges: computeBadges({
       everRead,
       completed,
@@ -387,6 +390,7 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   depth: new Map<string, number>(),
   maxDepth: 0,
   readDates: [],
+  dayCounts: [],
   settings: DEFAULT_SETTINGS,
   reminderSync: null,
   justCompleted: false,

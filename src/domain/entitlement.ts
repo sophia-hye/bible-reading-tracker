@@ -56,6 +56,8 @@ export const PREMIUM_FEATURES = [
   'widget',
   'yearReport',
   'bookCycles',
+  // 그룹 만들기만 프리미엄이다 — 초대받아 들어가는 것은 누구나 무료다(FR-69)
+  'groupCreate',
 ] as const;
 
 export type PremiumFeature = (typeof PREMIUM_FEATURES)[number];

@@ -5,6 +5,14 @@ import { RemoteReadingLog } from '../db/readingRepo';
 import { RemoteChapterNote, RemoteVerseHighlight } from '../db/noteSyncRepo';
 import type { DeviceSlot } from '../domain/deviceKind';
 import type { PremiumGrant } from '../domain/premiumGrant';
+import type { GroupMemberStat } from '../domain/groupProgress';
+import type { ReadingStat } from '../domain/readingStat';
+import type {
+  ChallengeSummary,
+  CreateChallengeInput,
+  CreateGroupInput,
+  GroupSummary,
+} from '../domain/group';
 
 /**
  * 서버와 오가는 창구. 엔티티마다 push/pull 한 쌍이고, 각자 제 동기화 커서를 쓴다
@@ -64,6 +72,31 @@ export interface RemoteDeviceApi {
 export interface RemotePremiumApi {
   /** 이 계정에 걸린 부여. 없으면 null */
   premiumGrant(): Promise<PremiumGrant | null>;
+}
+
+/**
+ * 함께 읽는 그룹 창구 (FR-69·70·71). RemoteApi와 따로 둔다 — 동기화를 시험하는
+ * 가짜 서버가 그룹까지 흉내 낼 이유가 없다(RemoteAccountApi와 같은 이유).
+ *
+ * 만들기·참여·떠나기는 모두 RPC다. 그룹은 멤버가 아닌 사람에게 보이지 않으므로
+ * (RLS) 코드로 들어가는 길이 표 조회로는 아예 열리지 않고, 초대 코드를 고르는
+ * 쪽도 서버여야 남의 코드를 미리 심어 두고 기다리는 일이 없다.
+ */
+export interface RemoteCommunityApi {
+  /** 내 요약을 올린다 — 남이 보는 것은 이 넷뿐이다 */
+  pushReadingStat(stat: ReadingStat): Promise<void>;
+  /** 내가 속한 그룹들 (멤버 수·진행 합계까지) */
+  myGroups(): Promise<GroupSummary[]>;
+  /** 그룹 멤버와 각자의 요약. 멤버가 아니면 오류 */
+  groupMembers(groupId: string): Promise<GroupMemberStat[]>;
+  /** 그룹을 만든다. 만든 그룹의 id */
+  createGroup(input: CreateGroupInput): Promise<string>;
+  /** 초대 코드로 들어간다. 들어간 그룹의 id */
+  joinGroup(code: string, nickname: string): Promise<string>;
+  leaveGroup(groupId: string): Promise<void>;
+  groupChallenges(groupId: string): Promise<ChallengeSummary[]>;
+  createChallenge(input: CreateChallengeInput): Promise<string>;
+  joinChallenge(challengeId: string): Promise<void>;
 }
 
 export interface RemotePullPage<T> {

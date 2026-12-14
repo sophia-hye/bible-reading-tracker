@@ -46,6 +46,7 @@ const FEATURE_KEYS: readonly string[] = [
   'premium.featWidget',
   'premium.featYearReport',
   'premium.featBookCycles',
+  'premium.featGroupCreate',
 ];
 
 const PLAN_LABELS: Record<PremiumPlan, string> = {
@@ -61,6 +62,7 @@ const REASON_KEYS: Record<string, string> = {
   notes: 'premium.lockedNotes',
   yearReport: 'premium.lockedYearReport',
   bookCycles: 'premium.lockedBookCycles',
+  groupCreate: 'premium.lockedGroupCreate',
 };
 
 export default function PremiumScreen() {
