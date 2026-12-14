@@ -52,9 +52,7 @@ export default function RootLayout() {
     if (target !== null) router.replace(target);
   }, [ready, onboardingDone, segments, router]);
 
-  // 다른 기기에서 로그인해 이 기기가 물러났을 때 한 번 알린다 (FR-56).
-  // 조용히 로그아웃시키면 사용자는 기록이 사라진 것으로 본다
-  // 새 회차가 열리면 트래커의 점이 통째로 비워진다. 말하지 않으면 기록을 잃은 줄 안다
+  // 새 회차가 열리면 트래커의 점이 통째로 비워진다. 말하지 않으면 기록을 잃은 줄 안다 (FR-59)
   useEffect(() => {
     if (newPass === null) return;
     const n = newPass;
@@ -62,6 +60,8 @@ export default function RootLayout() {
     Alert.alert(t('pass.openedTitle', { n }), t('pass.openedBody'));
   }, [newPass, clearNewPass, t]);
 
+  // 다른 기기에서 로그인해 이 기기가 물러났을 때 한 번 알린다 (FR-56).
+  // 조용히 로그아웃시키면 사용자는 기록이 사라진 것으로 본다
   useEffect(() => {
     if (deviceKicked === null) return;
     const kind = t(deviceKicked === 'tablet' ? 'device.kindTablet' : 'device.kindPhone');
