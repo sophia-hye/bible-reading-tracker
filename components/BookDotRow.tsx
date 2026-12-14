@@ -29,6 +29,10 @@ interface Props {
   /** 시작 점을 옮긴다 — 트래커가 한 곳만 쥐도록 setState를 그대로 받는다 */
   setRange: (start: RangeStart | null) => void;
   locale: Locale;
+  /** 지금 목표 밖이라 체크할 수 없는 책 (FR-57). 본문 읽기는 그대로 둔다 */
+  locked?: boolean;
+  /** 잠긴 점을 눌렀을 때 — 트래커가 한 번만 안내한다. memo를 깨지 않도록 고정된 함수여야 한다 */
+  onLocked?: () => void;
 }
 
 /**
@@ -44,6 +48,8 @@ export const BookDotRow = React.memo(function BookDotRow({
   pending,
   setRange,
   locale,
+  locked = false,
+  onLocked,
 }: Props) {
   const router = useRouter();
   // 책 이름과 점의 왼쪽 선을 맞춘다 — 격자는 제스처 띠를 피해 가운데로 놓인다
@@ -56,9 +62,10 @@ export const BookDotRow = React.memo(function BookDotRow({
       book.verses.map((verseCount, i) => ({
         chapter: i + 1,
         sizeStep: chapterSizeStep(verseCount, THRESHOLDS),
-        fill: readMask[i] === '1' ? '#111111' : null,
+        // 잠긴 책의 읽은 점은 흐리게 — 지운 것이 아니라 지금 목표가 아닐 뿐이다
+        fill: readMask[i] === '1' ? (locked ? '#C9C6BF' : '#111111') : null,
       })),
-    [book, readMask],
+    [book, readMask, locked],
   );
 
   const firstUnread = useMemo(() => {
@@ -72,11 +79,16 @@ export const BookDotRow = React.memo(function BookDotRow({
 
   const onToggle = useCallback(
     (chapter: number) => {
+      // 잠긴 책은 눌러도 체크하지 않는다 — 까닭을 한 번 알리고 만다
+      if (locked) {
+        onLocked?.();
+        return;
+      }
       // 절 단위에서는 점을 눌러 절 그리드로 들어가고, 장 단위에서는 그 자리에서 체크한다
       if (byChapter) setChapterUnit(book.order, chapter, readMask[chapter - 1] !== '1');
       else router.push(`/book/${book.order}/${chapter}`);
     },
-    [byChapter, book.order, readMask, router, setChapterUnit],
+    [locked, onLocked, byChapter, book.order, readMask, router, setChapterUnit],
   );
 
   const onPendingChange = useCallback(
@@ -97,14 +109,17 @@ export const BookDotRow = React.memo(function BookDotRow({
   return (
     <View style={[styles.book, { width: gridWidth }]}>
       <Pressable onPress={openBook} hitSlop={6} accessibilityRole="button">
-        <Text style={styles.bookName}>{bookName(book, locale)} ›</Text>
+        <Text style={[styles.bookName, locked && styles.bookNameLocked]}>
+          {bookName(book, locale)} ›
+        </Text>
       </Pressable>
+      {/* 잠긴 책에서는 드래그도 범위 선택도 막는다 — 한 번에 여러 장이 들어가는 길이다 */}
       <DotMatrix
         dots={dots}
         onToggle={onToggle}
-        onSet={byChapter ? onSet : undefined}
-        onSetEnd={byChapter ? flushChapterWrites : undefined}
-        rangeMode={byChapter && rangeMode}
+        onSet={byChapter && !locked ? onSet : undefined}
+        onSetEnd={byChapter && !locked ? flushChapterWrites : undefined}
+        rangeMode={byChapter && rangeMode && !locked}
         pending={pending}
         onPendingChange={onPendingChange}
       />
@@ -115,4 +130,5 @@ export const BookDotRow = React.memo(function BookDotRow({
 const styles = StyleSheet.create({
   book: { marginTop: 12, alignSelf: 'center' },
   bookName: { fontSize: 15, fontWeight: '600', color: '#222', marginBottom: 2 },
+  bookNameLocked: { color: '#9A978F' },
 });

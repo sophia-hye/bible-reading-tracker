@@ -1,14 +1,25 @@
-import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookDotRow, type RangeStart } from '../../components/BookDotRow';
 import { labelFor } from '../../lib/bibleText';
 import { useLocale, useT } from '../../lib/i18n';
 import type { CheckUnit } from '../../lib/settings';
 import { usePremiumStore } from '../../lib/store/premiumStore';
+import { goalFromSettings } from '../../lib/settings';
 import { useReadingStore } from '../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../src/data/bibleData';
+import { goalBookOrders } from '../../src/domain/goal';
+import { focusGenre, locksOutsideGoal } from '../../src/domain/trackerFocus';
 
 const GENRES = BIBLE_BOOKS.reduce<string[]>((acc, b) => {
   if (!acc.includes(b.genre)) acc.push(b.genre);
@@ -55,6 +66,46 @@ export default function TrackerScreen() {
     // readKeys가 바뀔 때만 다시 센다 (isRead는 그 Set을 읽는다)
   }, [readKeys, isRead]);
 
+  // ── 지금 목표의 범위 (FR-57) ──
+  const goal = useMemo(() => goalFromSettings(settings), [settings]);
+  const scope = useMemo(() => {
+    const orders = goalBookOrders(goal, BIBLE_BOOKS);
+    return {
+      inGoal: new Set(orders),
+      locks: locksOutsideGoal({ goalOrders: orders, books: BIBLE_BOOKS }),
+      focus: focusGenre({ goalOrders: orders, books: BIBLE_BOOKS }),
+    };
+  }, [goal]);
+
+  // 섹션마다 제 y를 적어 둔다 — 트래커를 열 때 목표 섹션을 맨 위로 올리기 위해서다
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const sectionY = useRef<Map<string, number>>(new Map());
+  const onSectionLayout = useCallback(
+    (genre: string) =>
+      (event: LayoutChangeEvent): void => {
+        sectionY.current.set(genre, event.nativeEvent.layout.y);
+      },
+    [],
+  );
+
+  // 탭을 누를 때마다 목표 섹션으로 올린다. 그 뒤 사용자가 스크롤하는 것은 막지 않는다 —
+  // 다른 섹션을 둘러볼 수 있어야 한다는 것이 이 화면의 약속이다
+  useFocusEffect(
+    useCallback(() => {
+      const target = scope.focus === null ? null : sectionY.current.get(scope.focus);
+      if (target === undefined || target === null) return;
+      // 섹션 제목이 잘리지 않도록 조금 위에서 멈춘다
+      scroller.current?.scrollTo({ y: Math.max(0, target - 12), animated: false });
+    }, [scope.focus]),
+  );
+
+  const notifyLocked = useCallback(() => {
+    Alert.alert(t('tracker.lockedTitle'), t('tracker.lockedBody'), [
+      { text: t('tracker.lockedStay'), style: 'cancel' },
+      { text: t('tracker.lockedChangeGoal'), onPress: () => router.push('/goal') },
+    ]);
+  }, [t, router]);
+
   const changeUnit = (unit: CheckUnit) => {
     if (unit === 'verse' && !canVerseUnit) {
       router.push({ pathname: '/premium', params: { reason: 'verseUnit' } });
@@ -67,7 +118,7 @@ export default function TrackerScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView ref={scroller} contentContainerStyle={styles.content}>
         <Text style={styles.h1}>{t('tracker.title')}</Text>
         <Text style={styles.sub}>{t(byChapter ? 'tracker.subChapter' : 'tracker.subVerse', { n: cycle })}</Text>
         {/* 읽음 기록은 역본별이다 — 어느 역본의 진도를 보고 있는지 밝힌다 */}
@@ -113,10 +164,16 @@ export default function TrackerScreen() {
           const books = BIBLE_BOOKS.filter((b) => b.genre === genre);
           const total = books.reduce((sum, b) => sum + b.chapterCount, 0);
           const read = books.reduce((sum, b) => sum + countRead(masks.get(b.order) ?? ''), 0);
+          const hasGoalBook = books.some((b) => scope.inGoal.has(b.order));
           return (
-            <View key={genre} style={styles.genre}>
+            <View key={genre} style={styles.genre} onLayout={onSectionLayout(genre)}>
               <View style={styles.genreHead}>
-                <Text style={styles.genreTitle}>{genre}</Text>
+                <View style={styles.genreTitleBox}>
+                  <Text style={styles.genreTitle}>{genre}</Text>
+                  {scope.locks && hasGoalBook && (
+                    <Text style={styles.goalBadge}>{t('tracker.goalBadge')}</Text>
+                  )}
+                </View>
                 <Text style={styles.genreCount}>
                   {read} / {total}
                 </Text>
@@ -132,6 +189,8 @@ export default function TrackerScreen() {
                   pending={range?.book === book.order ? range.position : null}
                   setRange={setRange}
                   locale={locale}
+                  locked={scope.locks && !scope.inGoal.has(book.order)}
+                  onLocked={notifyLocked}
                 />
               ))}
             </View>
@@ -170,6 +229,17 @@ const styles = StyleSheet.create({
   rangeBtnTextOn: { color: '#FFF' },
   genre: { marginBottom: 26 },
   genreHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 },
+  genreTitleBox: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  goalBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#B91C1C',
+    backgroundColor: '#FDECEC',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
   genreTitle: { fontSize: 13, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase' },
   genreCount: { fontSize: 12, color: '#A8A59E' },
 });
