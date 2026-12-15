@@ -346,6 +346,11 @@ export function createSupabaseRemote(): RemoteApi &
      * 본인 행만 보이므로(RLS) 대상을 따로 거르지 않는다. 행이 없으면 부여가 없는 것이다.
      */
     async premiumGrant(): Promise<PremiumGrant | null> {
+      // 로그인하지 않았으면 묻지 않는다. anon에게는 이 표를 읽을 권한이 아예 없어서
+      // (0007_premium_grant.sql) 호출하면 permission denied가 돌아온다 - 뜻은 "부여가
+      // 없다"와 같은데 오류로 올라와, 앱을 켤 때마다 경고가 찍히고 진짜 문제를 가린다
+      const { data: session } = await client().auth.getSession();
+      if (session.session === null) return null;
       const { data, error } = await client()
         .from('brt_premium_grant')
         .select('until')
