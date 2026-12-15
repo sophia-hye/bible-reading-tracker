@@ -36,12 +36,29 @@ interface SendSmsPayload {
   readonly sms: { readonly otp?: string };
 }
 
+/**
+ * 콘솔에 값을 붙여 넣을 때 앞뒤 공백이나 줄바꿈이 딸려오는 일이 잦다. 눈에는 안
+ * 보이는데 서명과 길이 검사를 전부 망가뜨리므로, 읽을 때 걷어낸다.
+ */
 function requireEnv(name: string): string {
-  const value = Deno.env.get(name);
+  const value = Deno.env.get(name)?.trim();
   if (value === undefined || value === '') {
     throw new Error(`환경 변수 ${name}이 없습니다`);
   }
   return value;
+}
+
+/**
+ * 솔라피 API Key는 16자 또는 22자다. 틀린 채로 보내면 업체가 ValidationError로
+ * 되돌려주는데, 그 응답만 봐서는 무엇이 어떻게 틀렸는지 알 수 없다. 길이를 먼저
+ * 재서 알려 준다 - 값 자체는 어디에도 남기지 않는다.
+ */
+function checkApiKey(apiKey: string): void {
+  if (apiKey.length === 16 || apiKey.length === 22) return;
+  throw new PermanentError(
+    `SOLAPI_API_KEY가 ${apiKey.length}자입니다. 16자나 22자여야 합니다 - ` +
+      '콘솔의 Key ID를 그대로 넣었는지, API Secret과 바뀌지 않았는지 보세요',
+  );
 }
 
 /** 다시 보내도 결과가 같은 오류. Supabase가 헛되이 재시도하지 않게 구분한다 */
@@ -97,7 +114,9 @@ function messageText(otp: string): string {
 }
 
 async function sendViaSolapi(to: string, otp: string): Promise<void> {
-  const header = await authorization(requireEnv('SOLAPI_API_KEY'), requireEnv('SOLAPI_API_SECRET'));
+  const apiKey = requireEnv('SOLAPI_API_KEY');
+  checkApiKey(apiKey);
+  const header = await authorization(apiKey, requireEnv('SOLAPI_API_SECRET'));
   const body = {
     message: { to, from: requireEnv('SOLAPI_SENDER'), text: messageText(otp) },
   };
