@@ -50,6 +50,45 @@ function chaptersOf(orders: readonly number[]): number {
   return orders.reduce((sum, order) => sum + (BIBLE_BOOKS.find((b) => b.order === order)?.chapterCount ?? 0), 0);
 }
 
+/**
+ * 말 고르기.
+ *
+ * 첫 화면(step 0)과 첫 설정 단계(step 1) 양쪽에 둔다. 이미 로그인한 사람은 첫 화면을
+ * 건너뛰므로(아래 useEffect), 거기에만 두면 말이 틀렸을 때 알아듣지 못하는 말로 쓰인
+ * 온보딩을 끝까지 지나야 한다 - 설정에 있는 언어 항목은 온보딩을 끝내야 닿는다.
+ */
+function LanguageRow({
+  locale,
+  label,
+  onPick,
+  style,
+}: {
+  readonly locale: string;
+  readonly label: string;
+  readonly onPick: (code: 'ko' | 'en') => void;
+  readonly style?: object;
+}) {
+  return (
+    <View style={[styles.langRow, style]} accessibilityRole="radiogroup">
+      {UI_LOCALES.map((code) => {
+        const on = locale === code;
+        return (
+          <Pressable
+            key={code}
+            style={[styles.lang, on && styles.langOn]}
+            onPress={() => onPick(code)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`${label}: ${UI_LOCALE_NAMES[code]}`}
+          >
+            <Text style={[styles.langText, on && styles.langTextOn]}>{UI_LOCALE_NAMES[code]}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function Onboarding() {
   const router = useRouter();
   const canCustomGoal = usePremiumStore((s) => s.can('customGoal'));
@@ -199,23 +238,11 @@ export default function Onboarding() {
             없고, 틀렸을 때 **첫 화면에서** 바로잡을 수 있다 — 뒤로 미루면 알아듣지 못하는 말로
             쓰인 화면을 지나야 한다. 고른 즉시 저장한다(설정에서 언제든 다시 바꾼다).
           */}
-          <View style={styles.langRow} accessibilityRole="radiogroup">
-            {UI_LOCALES.map((code) => {
-              const on = locale === code;
-              return (
-                <Pressable
-                  key={code}
-                  style={[styles.lang, on && styles.langOn]}
-                  onPress={() => void updateSettings({ locale: code })}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={`${t('onb.language')}: ${UI_LOCALE_NAMES[code]}`}
-                >
-                  <Text style={[styles.langText, on && styles.langTextOn]}>{UI_LOCALE_NAMES[code]}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <LanguageRow
+            locale={locale}
+            label={t('onb.language')}
+            onPick={(code) => void updateSettings({ locale: code })}
+          />
         </Animated.View>
       </SafeAreaView>
     );
@@ -226,6 +253,12 @@ export default function Onboarding() {
     return (
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <ScrollView contentContainerStyle={styles.body}>
+          <LanguageRow
+            locale={locale}
+            label={t('onb.language')}
+            onPick={(code) => void updateSettings({ locale: code })}
+            style={styles.langRowTop}
+          />
           <Dots active={0} />
           <Text style={styles.kicker}>{APP_NAME}</Text>
           <Text style={styles.h1}>{t('onb.beforeStart')}</Text>
@@ -520,6 +553,8 @@ const styles = StyleSheet.create({
   langRow: { flexDirection: 'row', backgroundColor: '#EFEDE7', borderRadius: 999, padding: 3, marginTop: 4 },
   lang: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 999 },
   langOn: { backgroundColor: '#FFFFFF' },
+  // 설정 단계에서는 본문 위 오른쪽에 조용히 둔다 - 고를 것은 아래 본문이지 말이 아니다
+  langRowTop: { alignSelf: 'flex-end', marginTop: 0, marginBottom: 12 },
   langText: { fontSize: 13, color: '#55524C', fontWeight: '600' },
   langTextOn: { color: '#1A1A1A', fontWeight: '700' },
   kicker2: { fontSize: 12, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase', marginTop: 24, marginBottom: 10 },
