@@ -39,6 +39,14 @@ import { PAID_VERSIONS } from '../../../src/domain/versionCatalog';
 const FONT_SIZES = [16, 18, 21];
 
 /**
+ * '이 장 다 읽음'을 누르고 다음 장으로 넘어가기까지.
+ *
+ * 곧바로 밀면 방금 누른 것이 먹었는지 보이지 않는다. 체크가 차는 것을 한 번 보고 나서
+ * 넘어가야 사람이 제 손으로 넘긴 것처럼 느낀다.
+ */
+const ADVANCE_DELAY_MS = 260;
+
+/**
  * 읽기 화면.
  *
  * 장은 **좌우로 넘긴다**. 예전에는 끝까지 내린 뒤 한 번 더 올리면 본문이 그 자리에서
@@ -91,6 +99,17 @@ export default function ReaderScreen() {
   const [pickerBook, setPickerBook] = useState<number | null>(null);
 
   const pager = useRef<FlatList<number>>(null);
+  /** 다 읽음을 누른 뒤 넘기기까지 기다리는 중인 타이머 */
+  const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelAdvance = useCallback(() => {
+    if (advanceTimer.current === null) return;
+    clearTimeout(advanceTimer.current);
+    advanceTimer.current = null;
+  }, []);
+
+  // 화면을 떠나면 예약된 넘김도 거둔다 - 없어진 화면을 밀 수는 없다
+  useEffect(() => cancelAdvance, [cancelAdvance]);
   const book = BIBLE_BOOKS.find((b) => b.order === bookOrder);
   const valid = book !== undefined && chapter >= 1 && chapter <= book.chapterCount;
 
@@ -121,10 +140,12 @@ export default function ReaderScreen() {
   /** 넘김이 멎은 자리가 곧 지금 장이다 */
   const onPageEnd = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      // 손으로 넘겼으면 예약된 자동 넘김은 거둔다 - 한 번 눌러 두 장이 지나가면 안 된다
+      cancelAdvance();
       const index = Math.round(event.nativeEvent.contentOffset.x / width);
       setChapter(index + 1);
     },
-    [width],
+    [width, cancelAdvance],
   );
 
   const handleCounts = useCallback((target: number, read: number, shown: number) => {
@@ -198,8 +219,23 @@ export default function ReaderScreen() {
    */
   const chapterDone = isRead(bookOrder, chapter);
   const toggleChapterDone = () => {
-    setChapterUnit(bookOrder, chapter, !chapterDone);
+    const done = !chapterDone;
+    setChapterUnit(bookOrder, chapter, done);
     bumpRefresh();
+    /*
+      다 읽었다고 눌렀으면 다음 장을 펴 준다. 다 읽은 사람이 다음에 할 일은 하나뿐인데,
+      그걸 또 손으로 찾게 하면 읽던 흐름이 거기서 끊긴다.
+
+      해제할 때는 넘기지 않는다 - 잘못 눌러 되돌리는 길이고, 되돌리자마자 화면이 움직이면
+      무엇을 되돌렸는지 보이지 않는다. 책의 마지막 장에서도 넘기지 않는다(다음 책으로
+      건너뛰는 것은 이 화면이 정할 일이 아니다).
+    */
+    if (!done || chapter >= book.chapterCount) return;
+    cancelAdvance();
+    advanceTimer.current = setTimeout(() => {
+      advanceTimer.current = null;
+      goToChapter(chapter + 1);
+    }, ADVANCE_DELAY_MS);
   };
 
   const saveNote = (body: string) => {
