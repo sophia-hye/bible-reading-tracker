@@ -44,16 +44,30 @@ function requireEnv(name: string): string {
   return value;
 }
 
+/** 다시 보내도 결과가 같은 오류. Supabase가 헛되이 재시도하지 않게 구분한다 */
+class PermanentError extends Error {}
+
+/** 업체가 잠깐 막혔거나 늦은 경우. 다시 시도할 값어치가 있다 */
+class TransientError extends Error {}
+
+/** 로그에 번호를 통째로 남기지 않는다. 어떤 모양으로 왔는지만 알면 고칠 수 있다 */
+function maskNumber(raw: string): string {
+  return raw.length <= 4 ? '****' : `${raw.slice(0, 2)}***${raw.slice(-2)}`;
+}
+
 /**
- * 앱은 E.164(+821062918111)로 보내고 솔라피는 국내 번호를 0으로 시작하는 모양으로 받는다.
+ * Supabase Auth는 번호를 + 없이 넘긴다(821062918111). 앱이 E.164로 보내도 Auth가
+ * 저장하면서 +를 떼기 때문이다. 다른 경로로 +가 붙어 올 수도 있어 둘 다 받는다.
+ * 솔라피는 국내 번호를 0으로 시작하는 모양으로 받는다.
+ *
  * 해외 번호는 발송 단가와 설정이 따로라 지금은 받지 않는다 - 조용히 실패하는 대신
  * 분명히 거절해서, 왜 안 왔는지 찾느라 헤매지 않게 한다.
  */
-function toSolapiNumber(e164: string): string {
-  if (!e164.startsWith('+82')) {
-    throw new Error('국내 번호로만 보낼 수 있습니다');
-  }
-  return `0${e164.slice(3)}`;
+function toSolapiNumber(raw: string): string {
+  const digits = raw.replace(/[^0-9]/g, '');
+  if (digits.startsWith('82')) return `0${digits.slice(2)}`;
+  if (digits.startsWith('0')) return digits;
+  throw new PermanentError(`국내 번호로만 보낼 수 있습니다 (받은 모양: ${maskNumber(raw)})`);
 }
 
 /**
@@ -82,28 +96,34 @@ function messageText(otp: string): string {
   return `[한장한절] 인증번호 ${otp}`;
 }
 
-async function sendViaSolapi(phone: string, otp: string): Promise<void> {
+async function sendViaSolapi(to: string, otp: string): Promise<void> {
   const header = await authorization(requireEnv('SOLAPI_API_KEY'), requireEnv('SOLAPI_API_SECRET'));
   const body = {
-    message: {
-      to: toSolapiNumber(phone),
-      from: requireEnv('SOLAPI_SENDER'),
-      text: messageText(otp),
-    },
+    message: { to, from: requireEnv('SOLAPI_SENDER'), text: messageText(otp) },
   };
 
-  const response = await fetch(SOLAPI_SEND_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: header },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-  });
-
-  if (!response.ok) {
-    // 응답 본문에 인증번호는 들어 있지 않다. 업체가 돌려준 사유만 남긴다
-    const reason = await response.text().catch(() => '');
-    throw new Error(`솔라피 발송 실패 (${response.status}): ${reason.slice(0, 200)}`);
+  let response: Response;
+  try {
+    response = await fetch(SOLAPI_SEND_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: header },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
+  } catch (error) {
+    // 끊겼거나 시간이 넘었다. 업체 쪽 사정일 수 있으니 다시 시도할 오류로 올린다
+    const reason = error instanceof Error ? error.message : '알 수 없는 오류';
+    throw new TransientError(`솔라피에 닿지 못했습니다: ${reason}`);
   }
+
+  if (response.ok) return;
+
+  // 응답 본문에 인증번호는 들어 있지 않다. 업체가 돌려준 사유만 남긴다.
+  // 국외 IP 차단(403 OverseasAccessBlocked)이면 여기에 요청 IP와 국가가 찍혀 온다
+  const reason = (await response.text().catch(() => '')).slice(0, 300);
+  const detail = `솔라피 발송 실패 (${response.status}): ${reason}`;
+  // 5xx만 업체의 일시적 장애로 본다. 4xx는 다시 보내도 같은 답이 온다
+  throw response.status >= 500 ? new TransientError(detail) : new PermanentError(detail);
 }
 
 function jsonResponse(body: unknown, status: number, retryAfter = false): Response {
@@ -135,13 +155,26 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: { message: '번호 또는 인증번호가 없습니다' } }, 400);
   }
 
+  let to: string;
   try {
-    await sendViaSolapi(phone, otp);
+    to = toSolapiNumber(phone);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '알 수 없는 오류';
+    console.error('번호 변환 실패:', message);
+    return jsonResponse({ error: { http_code: 400, message } }, 400);
+  }
+
+  try {
+    await sendViaSolapi(to, otp);
   } catch (error) {
     const message = error instanceof Error ? error.message : '알 수 없는 오류';
     console.error('문자 발송 실패:', message);
-    // 업체가 잠깐 막힌 것일 수 있으므로 다시 시도할 수 있는 오류로 돌려준다
-    return jsonResponse({ error: { http_code: 429, message } }, 429, true);
+    if (error instanceof TransientError) {
+      // 429·503만 Supabase가 다시 시도한다. 잠깐의 장애라면 그 사이 풀릴 수 있다
+      return jsonResponse({ error: { http_code: 429, message } }, 429, true);
+    }
+    // 다시 보내도 같은 결과다. 재시도로 5초 예산을 태우지 않고 바로 알린다
+    return jsonResponse({ error: { http_code: 500, message } }, 500);
   }
 
   return jsonResponse({}, 200);
