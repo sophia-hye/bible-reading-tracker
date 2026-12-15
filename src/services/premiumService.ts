@@ -6,7 +6,7 @@
 
 import { Entitlement, FREE, OwnedPurchase, entitlementOf, planOfProduct } from '../domain/entitlement';
 import { ownedVersionIds, paidVersionOfProduct } from '../domain/versionCatalog';
-import { BillingApi, BillingProduct, VersionProduct } from './billing';
+import { BillingApi, BillingProduct, RestoreOptions, VersionProduct } from './billing';
 import { KeyValueStore } from './keyValue';
 
 const PURCHASES_KEY = 'brt_purchases';
@@ -112,11 +112,12 @@ export async function refreshEntitlement(
   billing: BillingApi,
   store: KeyValueStore,
   nowISO: string,
+  options?: RestoreOptions,
 ): Promise<Entitlement> {
   let fromStore: readonly OwnedPurchase[];
   try {
     await billing.connect();
-    fromStore = await billing.restore();
+    fromStore = await billing.restore(options);
   } catch {
     return cachedEntitlement(store, nowISO);
   }

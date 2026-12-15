@@ -36,7 +36,12 @@ import {
   paidVersionOfProduct,
   sellableVersions,
 } from '../../src/domain/versionCatalog';
-import type { BillingApi, BillingProduct, VersionProduct } from '../../src/services/billing';
+import type {
+  BillingApi,
+  BillingProduct,
+  RestoreOptions,
+  VersionProduct,
+} from '../../src/services/billing';
 import { isExpoGo } from '../native/available';
 
 const SUBSCRIPTION_SKUS = [PREMIUM_PRODUCTS.monthly, PREMIUM_PRODUCTS.yearly];
@@ -152,16 +157,21 @@ export function createStoreBilling(): BillingApi {
     open = true;
   };
 
-  const restore = async (): Promise<OwnedPurchase[]> => {
+  const restore = async ({ syncWithStore = false }: RestoreOptions = {}): Promise<
+    OwnedPurchase[]
+  > => {
     await ensureOpen();
     const nowMs = Date.now();
     const owned: OwnedPurchase[] = [];
 
-    try {
-      // iOS에서 App Store와 거래 내역을 맞춘다 — 기기를 바꾼 사용자를 위해(Apple 3.1.1)
-      await restorePurchases();
-    } catch (error) {
-      console.warn('구매 복원 동기화 실패:', error);
+    // iOS에서 App Store와 거래 내역을 맞춘다 - 기기를 바꾼 사용자를 위해(Apple 3.1.1).
+    // 이 동기화는 Apple 계정 로그인 창을 띄우므로 사용자가 직접 눌렀을 때만 돈다
+    if (syncWithStore) {
+      try {
+        await restorePurchases();
+      } catch (error) {
+        console.warn('구매 복원 동기화 실패:', error);
+      }
     }
 
     const purchases = await getAvailablePurchases();

@@ -2,7 +2,7 @@
 
 import { OwnedPurchase, PREMIUM_PRODUCTS, planOfProduct } from '../../domain/entitlement';
 import { paidVersionOfProduct, sellableVersions } from '../../domain/versionCatalog';
-import { BillingApi, BillingProduct, VersionProduct } from '../billing';
+import { BillingApi, BillingProduct, RestoreOptions, VersionProduct } from '../billing';
 
 const CATALOG: readonly BillingProduct[] = [
   { productId: PREMIUM_PRODUCTS.monthly, plan: 'monthly', priceLabel: '₩2,900' },
@@ -28,6 +28,8 @@ export interface FakeBilling extends BillingApi {
   fail(message?: string): void;
   connected(): boolean;
   calls(): readonly string[];
+  /** restore가 어떤 옵션으로 불렸는지 - 시작할 때 App Store 동기화를 켰는지 보려고 둔다 */
+  restoreCalls(): readonly RestoreOptions[];
 }
 
 export function createFakeBilling(options: { expiresAt?: string } = {}): FakeBilling {
@@ -35,6 +37,7 @@ export function createFakeBilling(options: { expiresAt?: string } = {}): FakeBil
   let failure: string | null = null;
   let open = false;
   const log: string[] = [];
+  const restoreLog: RestoreOptions[] = [];
 
   const guard = (name: string): void => {
     log.push(name);
@@ -70,9 +73,13 @@ export function createFakeBilling(options: { expiresAt?: string } = {}): FakeBil
       owned = [...owned.filter((p) => p.productId !== productId), { productId, expiresAt }];
       return owned.map((purchase) => ({ ...purchase }));
     },
-    async restore(): Promise<OwnedPurchase[]> {
+    async restore(options: RestoreOptions = {}): Promise<OwnedPurchase[]> {
       guard('restore');
+      restoreLog.push({ ...options });
       return owned.map((purchase) => ({ ...purchase }));
+    },
+    restoreCalls(): readonly RestoreOptions[] {
+      return restoreLog.map((entry) => ({ ...entry }));
     },
     seed(purchases: readonly OwnedPurchase[]): void {
       owned = purchases.map((purchase) => ({ ...purchase }));

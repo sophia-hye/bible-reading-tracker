@@ -55,6 +55,22 @@ describe('cachedEntitlement', () => {
 });
 
 describe('refreshEntitlement', () => {
+  // 시작할 때 App Store와 맞추면 iOS가 Apple 계정 로그인 창을 띄운다. 사용자는 아무것도
+  // 하지 않았는데 암호를 묻는 창을 받고, 그 창이 첫 화면을 가린다
+  it('does not sync with the store unless asked', async () => {
+    const billing = createFakeBilling();
+    await refreshEntitlement(billing, createMemoryStore(), NOW);
+
+    expect(billing.restoreCalls()).toEqual([{}]);
+  });
+
+  it('syncs with the store when the user asked to restore', async () => {
+    const billing = createFakeBilling();
+    await refreshEntitlement(billing, createMemoryStore(), NOW, { syncWithStore: true });
+
+    expect(billing.restoreCalls()).toEqual([{ syncWithStore: true }]);
+  });
+
   it('restores what the store already knows about and caches it', async () => {
     const billing = createFakeBilling();
     billing.seed([{ productId: PREMIUM_PRODUCTS.lifetime, expiresAt: null }]);

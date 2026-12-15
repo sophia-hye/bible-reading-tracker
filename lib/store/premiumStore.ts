@@ -242,7 +242,11 @@ export const usePremiumStore = create<PremiumStore>((set, get) => ({
     set({ busy: true, error: null });
     try {
       const stamp = now();
-      const entitlement = await applyGrant(await refreshEntitlement(api, asyncKeyValue, stamp), stamp);
+      // 사용자가 직접 누른 복원이다 - 여기서만 App Store와 맞춘다(로그인 창이 뜰 수 있다)
+      const entitlement = await applyGrant(
+        await refreshEntitlement(api, asyncKeyValue, stamp, { syncWithStore: true }),
+        stamp,
+      );
       const versions = await cachedOwnedVersions(asyncKeyValue, stamp);
       generation += 1;
       set({ entitlement, ownedVersions: versions });
