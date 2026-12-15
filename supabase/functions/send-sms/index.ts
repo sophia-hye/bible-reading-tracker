@@ -8,6 +8,16 @@
 //   토큰이 발급되기 **전에** 불리는 훅이라 JWT 검증을 끄고, 대신 아래에서
 //   Standard Webhooks 서명으로 요청이 진짜 Supabase에서 왔는지 확인한다.
 //
+// 훅 주소에 **반드시** ?forceFunctionRegion=ap-northeast-2 를 붙인다.
+//   솔라피는 전송자격인증제(전기통신사업법 제22조의11)에 따라 국외 IP의 문자 발송을
+//   막는데, 공지가 "서버 위치가 해외인 서버리스·엣지"를 그 대상으로 콕 집어 적고 있다.
+//   엣지 함수는 요청자와 가까운 리전에서 도니, 서울로 못박지 않으면 어느 날 조용히
+//   해외에서 돌다가 403 OverseasAccessBlocked를 받는다.
+//
+//   2026-12-15 실측(3회): 리전 ap-northeast-2, 바깥으로 나가는 IPv4 3.36.26.42,
+//   국가 KR(Amazon). api.solapi.com은 AAAA가 없어 IPv4로만 접속하므로 이 값이 기준이다.
+//   막히면 응답에 요청 IP와 국가가 찍혀 오니, 그때 Postgres 함수 훅으로 옮긴다.
+//
 // 필요한 시크릿 (supabase secrets set, 저장소에 두지 않는다):
 //   SEND_SMS_HOOK_SECRETS  Supabase가 훅을 만들 때 준 v1,whsec_... 값
 //   SOLAPI_API_KEY         솔라피 콘솔에서 발급
