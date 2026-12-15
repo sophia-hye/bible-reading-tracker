@@ -401,6 +401,7 @@ const KO: Dict = {
   'reminder.osFailedBody': '기기 설정 앱에서 알림 권한을 직접 변경해주세요.',
   // onboarding
   'onb.language': '언어',
+  'onb.back': '이전 단계',
   'onb.startFree': '무료로 시작',
   'onb.haveAccount': '이미 계정이 있어요',
   'onb.beforeStart': '시작하기 전에',
@@ -910,6 +911,7 @@ const EN: Dict = {
   'reminder.osFailedBody': 'Change the notification permission in your device settings.',
   // onboarding
   'onb.language': 'Language',
+  'onb.back': 'Previous step',
   'onb.startFree': 'Start free',
   'onb.haveAccount': 'I already have an account',
   'onb.beforeStart': 'Before you begin',

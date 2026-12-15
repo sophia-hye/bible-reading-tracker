@@ -1,9 +1,11 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {
   Alert,
   Animated,
+  BackHandler,
   Platform,
   Pressable,
   ScrollView,
@@ -57,6 +59,49 @@ function chaptersOf(orders: readonly number[]): number {
  * 건너뛰므로(아래 useEffect), 거기에만 두면 말이 틀렸을 때 알아듣지 못하는 말로 쓰인
  * 온보딩을 끝까지 지나야 한다 - 설정에 있는 언어 항목은 온보딩을 끝내야 닿는다.
  */
+/**
+ * 단계 표시줄. 점만 있던 자리에 뒤로 가기를 함께 둔다.
+ *
+ * 온보딩은 역본·목표·알림을 잇따라 고르게 하는데, 앞 단계를 잘못 골랐을 때 빠져나갈 길이
+ * 없었다. 되돌리려면 끝까지 간 뒤 설정에서 고쳐야 했고, 그 사이에 고른 것이 무엇이었는지는
+ * 화면에 더 이상 남아 있지 않다. 처음 쓰는 사람이 가장 많이 잘못 누르는 자리다.
+ *
+ * 점을 가운데 두기 위해 오른쪽에도 같은 너비를 비워 둔다.
+ */
+function StepHeader({
+  active,
+  onBack,
+  backLabel,
+}: {
+  readonly active: number;
+  /** 없으면 돌아갈 앞 단계가 없다 (첫 단계, 또는 이미 로그인해 계정 단계를 건너뛴 경우) */
+  readonly onBack?: () => void;
+  readonly backLabel: string;
+}) {
+  return (
+    <View style={styles.stepHead}>
+      {onBack === undefined ? (
+        <View style={styles.stepHeadPad} />
+      ) : (
+        <Pressable
+          onPress={onBack}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={backLabel}
+        >
+          <Ionicons name="chevron-back" size={24} color="#8A8780" />
+        </Pressable>
+      )}
+      <View style={styles.dotsRow}>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={[styles.dot, i === active && styles.dotOn]} />
+        ))}
+      </View>
+      <View style={styles.stepHeadPad} />
+    </View>
+  );
+}
+
 function LanguageRow({
   locale,
   label,
@@ -153,6 +198,20 @@ export default function Onboarding() {
     if (step === 0 && userId !== GUEST) setStep(1);
   }, [step, userId]);
 
+  /*
+    안드로이드의 뒤로 가기는 단계 안에서 돈다. 그대로 두면 한 번 눌렀을 때 온보딩을 통째로
+    벗어나, 거기까지 고른 역본·목표가 사라진다. 그 버튼이 그 기기에서는 '이전'이다.
+  */
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      // 첫 단계, 그리고 이미 로그인해 계정 단계를 건너뛴 경우에는 돌아갈 앞 단계가 없다
+      if (step <= 0 || (step === 1 && userId !== GUEST)) return false;
+      setStep((s) => s - 1);
+      return true;
+    });
+    return () => sub.remove();
+  }, [step, userId]);
+
   /** 무료 시작 — 계정을 먼저 만든다(전화번호). 키가 없는 빌드에서는 게스트로 진행한다 */
   const startFree = (): void => {
     if (!isSupabaseConfigured) {
@@ -188,14 +247,6 @@ export default function Onboarding() {
 
   const toggleDay = (d: number) =>
     setReminderDays((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]));
-
-  const Dots = ({ active }: { active: number }) => (
-    <View style={styles.dots}>
-      {[0, 1, 2].map((i) => (
-        <View key={i} style={[styles.dot, i === active && styles.dotOn]} />
-      ))}
-    </View>
-  );
 
   // ── Step 0: Start ──
   if (step === 0) {
@@ -259,7 +310,15 @@ export default function Onboarding() {
             onPick={(code) => void updateSettings({ locale: code })}
             style={styles.langRowTop}
           />
-          <Dots active={0} />
+          {/*
+            이미 로그인한 사람에게는 앞 단계가 없다 - 계정 단계로 돌아가 봐야 위의 효과가
+            곧바로 이 단계로 되돌려 보낸다
+          */}
+          <StepHeader
+            active={0}
+            backLabel={t('onb.back')}
+            onBack={userId === GUEST ? () => setStep(0) : undefined}
+          />
           <Text style={styles.kicker}>{APP_NAME}</Text>
           <Text style={styles.h1}>{t('onb.beforeStart')}</Text>
           <Text style={styles.sub}>{t('onb.chooseTranslation')}</Text>
@@ -311,7 +370,7 @@ export default function Onboarding() {
     return (
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <ScrollView contentContainerStyle={styles.body}>
-          <Dots active={1} />
+          <StepHeader active={1} backLabel={t('onb.back')} onBack={() => setStep(1)} />
           <Text style={styles.h1}>{t('goal.title')}</Text>
           <Text style={styles.sub}>{t('goal.sub')}</Text>
 
@@ -472,7 +531,7 @@ export default function Onboarding() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.body}>
-        <Dots active={2} />
+        <StepHeader active={2} backLabel={t('onb.back')} onBack={() => setStep(2)} />
         <Text style={styles.h1}>{t('onb.streakTitle')}</Text>
         <Text style={styles.sub}>{t('onb.streakSub')}</Text>
 
@@ -543,7 +602,9 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#FAF9F6' },
   body: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 },
   footer: { paddingHorizontal: 24, paddingBottom: 16, paddingTop: 8, gap: 12, alignItems: 'center' },
-  dots: { flexDirection: 'row', gap: 6, justifyContent: 'center', marginBottom: 18 },
+  stepHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
+  stepHeadPad: { width: 24 },
+  dotsRow: { flexDirection: 'row', gap: 6 },
   dot: { width: 18, height: 4, borderRadius: 2, backgroundColor: '#DAD7D0' },
   dotOn: { backgroundColor: '#111', width: 26 },
   kicker: { fontSize: 11, letterSpacing: 1.5, color: '#9A968E', marginBottom: 8 },
