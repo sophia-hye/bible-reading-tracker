@@ -1,9 +1,10 @@
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
+import BrandSplash from '../components/BrandSplash';
 import { initAds } from '../lib/ads/ads';
 import { rememberCelebrationOrigin } from '../lib/ads/celebrationOrigin';
 import { useT } from '../lib/i18n';
@@ -38,6 +39,9 @@ export default function RootLayout() {
   const clearNewPass = useReadingStore((s) => s.clearNewPass);
   const initPremium = usePremiumStore((s) => s.init);
   const showsAds = usePremiumStore((s) => s.ready && !s.entitlement.premium);
+  // 네이티브 스플래시를 이어받는 화면. 다 사라지면 트리에서 걷어낸다
+  const [brandSplashDone, setBrandSplashDone] = useState(false);
+  const finishBrandSplash = useCallback(() => setBrandSplashDone(true), []);
 
   useEffect(() => {
     init();
@@ -104,6 +108,8 @@ export default function RootLayout() {
       <View style={{ flex: 1, backgroundColor: '#FAF9F6' }}>
         <StatusBar style="dark" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#FAF9F6' } }} />
+        {/* 첫 프레임부터 깔려 있어야 네이티브 스플래시가 내려갈 때 빈 화면이 비치지 않는다 */}
+        {!brandSplashDone && <BrandSplash ready={ready} onDone={finishBrandSplash} />}
       </View>
     </SafeAreaProvider>
   );

@@ -8,6 +8,9 @@ import { useReadingStore } from './store/readingStore';
 type Dict = Record<string, string>;
 
 const KO: Dict = {
+  // splash - 켤 때 잠깐 머무는 화면. 개역한글은 저작권이 풀려 있어 그대로 실을 수 있다
+  'splash.verse': '너희는 가만히 있어 내가 하나님 됨을 알지어다',
+  'splash.verseRef': '시편 46:10',
   // tabs
   'tab.home': '홈',
   'tab.tracker': '트래커',
@@ -523,6 +526,9 @@ const KO: Dict = {
 };
 
 const EN: Dict = {
+  // splash - KJV는 저작권이 풀려 있어 그대로 실을 수 있다
+  'splash.verse': 'Be still, and know that I am God.',
+  'splash.verseRef': 'Psalm 46:10',
   'tab.home': 'Home',
   'tab.tracker': 'Tracker',
   'tab.calendar': 'Days',
