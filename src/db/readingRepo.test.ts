@@ -9,6 +9,7 @@ import {
   getLastSynced,
   getReadDates,
   getReadingEntries,
+  hasOtherUserReading,
   markReadingLogsSynced,
   mergeRemoteReadingLog,
   naturalKey,
@@ -76,6 +77,28 @@ describe('dirty tracking & sync', () => {
       { id: naturalKey(U, V, 1, 1, 2), updatedAt: 'T1' },
     ]);
     expect(getDirtyReadingLogs(driver, U)).toHaveLength(0);
+  });
+});
+
+describe('hasOtherUserReading', () => {
+  // 로그아웃하면 게스트로 돌아와 트래커가 텅 빈다. 기록은 계정 아래 그대로 있으므로
+  // 화면이 "다시 로그인하면 돌아온다"고 말할 수 있어야 한다
+  it('is false on a device that only ever had this user', () => {
+    setChapterRead(driver, { ...ref(1, 1), read: true, now: '2026-06-20T00:00:00Z' });
+
+    expect(hasOtherUserReading(driver, U)).toBe(false);
+  });
+
+  it('is true for the guest when a signed-in account read on this device', () => {
+    setChapterRead(driver, { ...ref(1, 1), read: true, now: '2026-06-20T00:00:00Z' });
+
+    expect(hasOtherUserReading(driver, 'local')).toBe(true);
+  });
+
+  it('ignores chapters that were unchecked - nothing is waiting to come back', () => {
+    setChapterRead(driver, { ...ref(1, 1), read: false, now: '2026-06-20T00:00:00Z' });
+
+    expect(hasOtherUserReading(driver, 'local')).toBe(false);
   });
 });
 

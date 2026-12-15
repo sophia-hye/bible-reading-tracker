@@ -21,6 +21,7 @@ import {
   getCycleState,
   getReadDayCounts,
   getReadingEntries,
+  hasOtherUserReading,
   reassignUser,
   setChapterRead,
   setChapterUnitRead,
@@ -86,6 +87,11 @@ interface ReadingStore {
   depth: Map<string, number>;
   maxDepth: number;
   readDates: string[];
+  /**
+   * 이 기기에 다른 계정의 읽은 기록이 있다. 로그아웃해 게스트로 돌아오면 트래커가 텅 비는데,
+   * 그 기록은 계정 아래 그대로 있다 — 화면이 그 사실을 말해 주는 근거다
+   */
+  otherAccountData: boolean;
   /** 날짜별로 지나간 장 수 — 그룹에 올릴 요약이 여기서 나온다(FR-69) */
   dayCounts: DayCount[];
   settings: AppSettings;
@@ -228,6 +234,8 @@ function loadFor(userId: string, version: BibleVersion) {
   return {
     userId,
     version,
+    // 로그아웃해 게스트로 돌아왔을 때 "기록이 사라졌다"고 오해하지 않도록 화면이 쓴다
+    otherAccountData: hasOtherUserReading(driver, userId),
     entries: mine.entries,
     cycle: mine.cycle,
     completed,
@@ -390,6 +398,7 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   depth: new Map<string, number>(),
   maxDepth: 0,
   readDates: [],
+  otherAccountData: false,
   dayCounts: [],
   settings: DEFAULT_SETTINGS,
   reminderSync: null,

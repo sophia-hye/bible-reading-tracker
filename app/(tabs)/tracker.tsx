@@ -17,7 +17,7 @@ import { useLocale, useT } from '../../lib/i18n';
 import type { CheckUnit } from '../../lib/settings';
 import { usePremiumStore } from '../../lib/store/premiumStore';
 import { goalFromSettings } from '../../lib/settings';
-import { useReadingStore } from '../../lib/store/readingStore';
+import { GUEST, useReadingStore } from '../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../src/data/bibleData';
 import { goalBookOrders } from '../../src/domain/goal';
 import { focusGenre, locksOutsideGoal } from '../../src/domain/trackerFocus';
@@ -38,6 +38,9 @@ export default function TrackerScreen() {
   const router = useRouter();
   const locale = useLocale();
   const { cycle, isRead, readKeys, settings, version, setCheckUnit } = useReadingStore();
+  // 로그아웃하면 화면이 게스트 영역으로 바뀌어 격자가 텅 빈다. 기록은 계정 아래 그대로
+  // 있는데 빈 격자는 아무 말도 하지 않아, 사람은 기록을 잃은 것으로 본다
+  const signedOut = useReadingStore((s) => s.userId === GUEST && s.otherAccountData);
   const canVerseUnit = usePremiumStore((s) => s.can('verseUnit'));
   // 절 단위는 프리미엄이다(FR-42·49). 고른 값을 덮어쓰지 않고 판정만 덮어 — 구독하면
   // 예전에 고른 단위가 그대로 돌아온다.
@@ -206,6 +209,20 @@ export default function TrackerScreen() {
       </View>
 
       <ScrollView ref={scroller} contentContainerStyle={styles.content}>
+        {signedOut ? (
+          <Pressable
+            style={styles.recall}
+            onPress={() => router.push('/auth')}
+            accessibilityRole="button"
+            accessibilityLabel={`${t('tracker.recallBody')} · ${t('auth.signIn')}`}
+          >
+            <Ionicons name="cloud-outline" size={18} color="#8A8780" />
+            <Text style={styles.recallText}>
+              {t('tracker.recallBody')} <Text style={styles.recallLink}>{t('auth.signIn')}</Text>
+            </Text>
+          </Pressable>
+        ) : null}
+
         <Text style={styles.hint}>
           {byChapter ? t(rangeMode ? 'tracker.rangeHint' : 'tracker.dragHint') : t('tracker.verseHint')}
         </Text>
@@ -282,6 +299,19 @@ const styles = StyleSheet.create({
   segmentText: { fontSize: 13, fontWeight: '600', color: '#8A8780' },
   segmentTextOn: { color: '#111' },
   hint: { fontSize: 12, color: '#A8A59E', marginBottom: 4, lineHeight: 18 },
+  // 경고가 아니라 안내다 - 붉은색을 쓰면 뭔가 잘못된 줄 안다
+  recall: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#F1EFE9',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 12,
+  },
+  recallText: { flex: 1, fontSize: 13, lineHeight: 19, color: '#55524C' },
+  recallLink: { color: '#B23B3B', fontWeight: '700' },
   rangeBtn: {
     alignSelf: 'flex-start',
     paddingVertical: 7,

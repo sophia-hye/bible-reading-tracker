@@ -107,6 +107,21 @@ export function getReadingEntries(
  * 읽은 날짜(YYYY-MM-DD) 목록 — streak/주간 계산용. read_at 기준, 회차·역본 무관.
  * 어떤 역본을 읽었든 그날 성경을 읽은 것이므로 연속 기록은 역본을 가리지 않는다.
  */
+/**
+ * 이 기기에 **다른 계정의** 읽은 기록이 남아 있는지.
+ *
+ * 로그아웃하면 화면이 게스트 영역으로 바뀌어 트래커가 텅 빈다. 기록은 그 계정 아래 그대로
+ * 있지만 빈 격자는 아무 말도 하지 않아, 사람은 기록을 잃은 것으로 본다. 이 값이 참이면
+ * 화면이 "다시 로그인하면 돌아온다"고 말해 줄 수 있다.
+ */
+export function hasOtherUserReading(driver: SqliteDriver, userId: string): boolean {
+  const rows = driver.all<{ one: number }>(
+    'SELECT 1 AS one FROM reading_log WHERE user_id != ? AND read = 1 LIMIT 1',
+    [userId],
+  );
+  return rows.length > 0;
+}
+
 export function getReadDates(driver: SqliteDriver, userId: string): string[] {
   return driver
     .all<{ d: string }>(

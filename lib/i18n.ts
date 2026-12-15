@@ -10,6 +10,7 @@ type Dict = Record<string, string>;
 const KO: Dict = {
   // splash - 켤 때 잠깐 머무는 화면. 개역한글은 저작권이 풀려 있어 그대로 실을 수 있다
   'splash.verse': '너희는 가만히 있어 내가 하나님 됨을 알지어다',
+  'tracker.recallBody': '읽은 기록은 계정에 그대로 있어요. 다시 로그인하면 돌아옵니다.',
   'splash.verseRef': '시편 46:10',
   // tabs
   'tab.home': '홈',
@@ -528,6 +529,7 @@ const KO: Dict = {
 const EN: Dict = {
   // splash - KJV는 저작권이 풀려 있어 그대로 실을 수 있다
   'splash.verse': 'Be still, and know that I am God.',
+  'tracker.recallBody': 'Your reading is still on your account. Sign in and it comes back.',
   'splash.verseRef': 'Psalm 46:10',
   'tab.home': 'Home',
   'tab.tracker': 'Tracker',
