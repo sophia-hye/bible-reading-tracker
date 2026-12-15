@@ -46,7 +46,7 @@ export default function ReaderScreen() {
   const locale = useLocale();
   const ch = (n: number) => (locale === 'en' ? `${n}` : `${n}장`);
   // 역본은 스토어 한 곳에서만 고른다 — 읽음 기록이 역본별이므로 본문과 점이 어긋나면 안 된다
-  const { userId, version, cycle, isRead, toggle, updateSettings } = useReadingStore();
+  const { userId, version, cycle, isRead, toggle, setChapterUnit, updateSettings } = useReadingStore();
   const [bookOrder, setBookOrder] = useState(Number(params.order) || 1);
   const [chapter, setChapter] = useState(Number(params.chapter) || 1);
   const [verses, setVerses] = useState<VerseLine[]>([]);
@@ -162,6 +162,23 @@ export default function ReaderScreen() {
     // 판정은 방금 쓴 DB를 세어 연타로 화면 상태가 밀려도 어긋나지 않게 한다.
     const allRead = isChapterComplete(countVerseReads(driver, ref), verseCount);
     if (allRead !== isRead(bookOrder, chapter)) toggle(bookOrder, chapter);
+  };
+
+  /**
+   * 이 장을 통째로 읽음/해제한다.
+   *
+   * 동그라미를 절마다 누르게만 두면 22절짜리 장에 스물두 번이다. 그 중 하나라도 빠지면
+   * 장은 끝내 읽음이 되지 않아, 스무 번을 눌러 놓고도 트래커에는 아무것도 올라오지 않는다.
+   * 읽는 사람은 "다 읽었다"를 한 번에 말할 수 있어야 한다.
+   *
+   * 절 행까지 함께 쓰는 경로(setChapterUnit)를 쓴다 - 장만 적어 두면 다음 실행의
+   * 정리(reconcileChapters)가 그 체크를 지운다.
+   */
+  const chapterDone = isRead(bookOrder, chapter);
+  const toggleChapterDone = () => {
+    const next = !chapterDone;
+    setChapterUnit(bookOrder, chapter, next);
+    setReadVerses(next ? new Set(Array.from({ length: verseCount }, (_v, i) => i + 1)) : new Set());
   };
 
   /** verse가 0이면 장 전체 메모, 1 이상이면 그 절의 메모를 연다 */
@@ -468,7 +485,30 @@ export default function ReaderScreen() {
         <Pressable style={styles.nav} disabled={chapter <= 1} onPress={() => setChapter((c) => Math.max(1, c - 1))}>
           <Text style={[styles.navText, chapter <= 1 && styles.navDisabled]}>‹ {ch(chapter - 1)}</Text>
         </Pressable>
-        <Text style={styles.count}>{t('reader.versesRead', { read: Math.min(readVerses.size, shownCount), total: shownCount })}</Text>
+        <Pressable
+          style={[styles.done, chapterDone && styles.doneOn]}
+          onPress={toggleChapterDone}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: chapterDone }}
+          accessibilityLabel={t('reader.markChapter')}
+        >
+          <View style={styles.doneTop}>
+            <Ionicons
+              name={chapterDone ? 'checkmark-circle' : 'checkmark-circle-outline'}
+              size={16}
+              color={chapterDone ? '#FFFFFF' : '#55524C'}
+            />
+            <Text style={[styles.doneText, chapterDone && styles.doneTextOn]}>
+              {t('reader.markChapter')}
+            </Text>
+          </View>
+          <Text style={[styles.count, chapterDone && styles.countOn]}>
+            {t('reader.versesRead', {
+              read: Math.min(readVerses.size, shownCount),
+              total: shownCount,
+            })}
+          </Text>
+        </Pressable>
         <Pressable style={styles.nav} disabled={chapter >= book.chapterCount} onPress={() => setChapter((c) => Math.min(book.chapterCount, c + 1))}>
           <Text style={[styles.navText, chapter >= book.chapterCount && styles.navDisabled]}>{ch(chapter + 1)} ›</Text>
         </Pressable>
@@ -563,7 +603,14 @@ const styles = StyleSheet.create({
   nav: { minWidth: 60 },
   navText: { fontSize: 14, color: '#222', fontWeight: '600' },
   navDisabled: { color: '#CBC9C4' },
-  count: { fontSize: 13, color: '#8A8780' },
+  count: { fontSize: 11, color: '#8A8780' },
+  countOn: { color: '#E8E4DC' },
+  // 읽는 내내 눈에 있어야 하지만 본문을 이기면 안 된다 - 평소엔 종이색 알약, 누르면 채운다
+  done: { alignItems: 'center', gap: 2, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: '#F1EFE9' },
+  doneOn: { backgroundColor: '#1F1D1A' },
+  doneTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  doneText: { fontSize: 13, color: '#55524C', fontWeight: '700' },
+  doneTextOn: { color: '#FFFFFF' },
   missing: { padding: 24, fontSize: 16, color: '#8A8780' },
   pickerHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#ECEAE4' },
   pickerTitle: { fontSize: 17, fontWeight: '700', color: '#111' },
