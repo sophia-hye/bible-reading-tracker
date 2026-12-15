@@ -9,7 +9,8 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   }),
 }));
 
-import { DEFAULT_SETTINGS, deviceLocale, goalFromSettings, goalToSettings, loadSettings, migrateSettings, saveSettings } from './settings';
+import { adoptSettings, DEFAULT_SETTINGS, deviceLocale, goalFromSettings, goalToSettings, loadSettings, migrateSettings, saveSettings, settingsKey } from './settings';
+import { GUEST_USER } from '../src/domain/userId';
 
 const KEY = 'brt_settings';
 
@@ -160,9 +161,59 @@ describe('loadSettings / saveSettings', () => {
   });
 
   it('부분 패치를 합쳐 저장한다', async () => {
-    const saved = await saveSettings({ checkUnit: 'chapter' });
+    const saved = await saveSettings(GUEST_USER, { checkUnit: 'chapter' });
     expect(saved.checkUnit).toBe('chapter');
     expect(saved.goalDays).toBe(DEFAULT_SETTINGS.goalDays);
     await expect(loadSettings()).resolves.toEqual(saved);
+  });
+});
+
+describe('계정마다 따로 두는 설정', () => {
+  const A = 'user-a';
+  const B = 'user-b';
+
+  it('게스트는 예전 열쇠를 그대로 쓴다 — 쓰던 사람의 설정이 사라지지 않게', () => {
+    expect(settingsKey(GUEST_USER)).toBe(KEY);
+    expect(settingsKey(A)).toBe(`${KEY}:${A}`);
+  });
+
+  it('한 계정의 목표가 다른 계정으로 새지 않는다', async () => {
+    await saveSettings(A, { goalKind: 'preset', goalPreset: 'pentateuch', goalDays: 60 });
+    await saveSettings(B, { goalKind: 'preset', goalPreset: 'psalms-proverbs', goalDays: 90 });
+
+    await expect(loadSettings(A)).resolves.toMatchObject({ goalPreset: 'pentateuch', goalDays: 60 });
+    await expect(loadSettings(B)).resolves.toMatchObject({
+      goalPreset: 'psalms-proverbs',
+      goalDays: 90,
+    });
+  });
+
+  it('처음 로그인하는 계정은 쓰던 설정을 넘겨받는다 — 막 고른 목표를 잃지 않게', async () => {
+    const current = { ...DEFAULT_SETTINGS, goalDays: 60, onboardingDone: true, locale: 'en' as const };
+    await expect(adoptSettings(A, current)).resolves.toEqual(current);
+    await expect(loadSettings(A)).resolves.toEqual(current);
+  });
+
+  it('넘겨받은 뒤 기기 쪽은 비운다 — 다음 사람이 앞사람 목표를 물려받지 않게', async () => {
+    const current = { ...DEFAULT_SETTINGS, goalDays: 60, onboardingDone: true, locale: 'en' as const };
+    store.set(KEY, JSON.stringify(current));
+    await adoptSettings(A, current);
+
+    const guest = await loadSettings(GUEST_USER);
+    expect(guest.goalDays).toBe(DEFAULT_SETTINGS.goalDays);
+    expect(guest.onboardingDone).toBe(false);
+    // 말은 기기의 것이다 — 계정을 바꿨다고 앱 말이 바뀌면 안 된다
+    expect(guest.locale).toBe('en');
+  });
+
+  it('이미 제 설정이 있는 계정은 그것이 이긴다 — 다시 로그인하면 그 목표가 돌아온다', async () => {
+    await saveSettings(A, { goalDays: 90, onboardingDone: true });
+    const current = { ...DEFAULT_SETTINGS, goalDays: 60, onboardingDone: true };
+    await expect(adoptSettings(A, current)).resolves.toMatchObject({ goalDays: 90 });
+  });
+
+  it('게스트에게는 넘길 자리가 없다', async () => {
+    const current = { ...DEFAULT_SETTINGS, goalDays: 60 };
+    await expect(adoptSettings(GUEST_USER, current)).resolves.toEqual(current);
   });
 });

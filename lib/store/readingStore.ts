@@ -55,15 +55,17 @@ import {
   DEFAULT_SETTINGS,
   goalFromSettings,
   goalToSettings,
+  adoptSettings,
   loadSettings,
   saveSettings,
   VERSE_CACHE_VERSION,
 } from '../settings';
 import { isSupabaseConfigured } from '../supabase';
 import { todayISO } from '../today';
+import { GUEST_USER } from '../../src/domain/userId';
 
 /** 로그인하지 않은 사용자의 user_id. 화면에서도 "게스트인가"를 이 값으로 판정한다 */
-export const GUEST = 'local';
+export const GUEST = GUEST_USER;
 const remote = isSupabaseConfigured ? createSupabaseRemote() : null;
 const now = () => new Date().toISOString();
 
@@ -327,7 +329,12 @@ async function adoptSession(
   // 로그인한 그 자리에서 이 기기를 등록한다 — 이전 기기는 다음 확인 때 물러난다
   await claimThisDevice();
   const [email, phone] = await Promise.all([getUserEmail(), accountPhone()]);
-  set({ email, phone, ...loadFor(uid, get().version) });
+  // 그 계정이 전에 정해 둔 목표·역본으로 갈아탄다. 처음 로그인하는 계정이면 지금 쓰던
+  // 설정이 그 계정으로 옮겨 간다 - 온보딩에서 막 고른 목표를 잃지 않게
+  const settings = await adoptSettings(uid, get().settings);
+  set({ email, phone, settings, ...loadFor(uid, toTranslation(settings.translation)) });
+  // 계정이 바뀌면 알림 시각도 그 계정의 것이다
+  void get().syncReminders().catch(() => undefined);
   // 부여는 계정에 붙는다 — 로그인한 그 자리에서 다시 읽지 않으면 아직 무료로 보인다 (FR-63)
   void usePremiumStore.getState().refreshGrant();
   await get().sync();
@@ -414,23 +421,7 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   clearNewPass: () => set({ newPass: null }),
 
   init: async () => {
-    let settings = await loadSettings();
-    // 본문 정리 로직이 바뀌면 기존(잘못된) 캐시 1회 무효화
-    if ((settings.verseCacheVersion ?? 0) < VERSE_CACHE_VERSION) {
-      clearVerseCache(getDriver());
-      settings = await saveSettings({ verseCacheVersion: VERSE_CACHE_VERSION });
-    }
-    // 0.9.x의 'KJV' 등 번들에 없는 역본 설정을 저장소에서도 한 번 정리한다
-    if (!isBundledTranslation(settings.translation)) {
-      settings = await saveSettings({ translation: toTranslation(settings.translation) });
-    }
-    const version = toTranslation(settings.translation);
-    // 역본 차원이 없던 때의 기록을 지금 보고 있는 역본 것으로 확정한다 (1회, 설계 §3.4)
-    claimLegacyVersion(getDriver(), version);
-    // 목표 시작일을 한 번 못박는다 — 비어 있으면 기한이 날마다 밀려 진도 기준이 흐려진다
-    if (!settings.goalStartedOn) {
-      settings = await saveSettings({ goalStartedOn: todayISO() });
-    }
+    // 설정은 계정마다 다르다 - 누구인지부터 가려야 그 사람의 목표를 읽는다
     let userId = GUEST;
     let email: string | null = null;
     let phone: string | null = null;
@@ -449,6 +440,32 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
         }
       }
     }
+    /*
+      설정을 계정별로 가르기 전에는 기기 한 칸에만 있었다. 그 칸을 그대로 두고 계정 칸만
+      보면, 이미 로그인해 둔 사람은 제 칸이 비어 있어 온보딩부터 다시 보게 된다.
+      이 기기에서 처음 보는 계정이면 기기에 있던 설정을 그 계정으로 한 번 옮긴다.
+      옮기면서 기기 칸은 비워지므로, 다음에 다른 계정이 들어와도 물려받지 않는다.
+    */
+    let settings =
+      userId === GUEST
+        ? await loadSettings(GUEST)
+        : await adoptSettings(userId, await loadSettings(GUEST));
+    // 본문 정리 로직이 바뀌면 기존(잘못된) 캐시 1회 무효화
+    if ((settings.verseCacheVersion ?? 0) < VERSE_CACHE_VERSION) {
+      clearVerseCache(getDriver());
+      settings = await saveSettings(userId, { verseCacheVersion: VERSE_CACHE_VERSION });
+    }
+    // 0.9.x의 'KJV' 등 번들에 없는 역본 설정을 저장소에서도 한 번 정리한다
+    if (!isBundledTranslation(settings.translation)) {
+      settings = await saveSettings(userId, { translation: toTranslation(settings.translation) });
+    }
+    const version = toTranslation(settings.translation);
+    // 역본 차원이 없던 때의 기록을 지금 보고 있는 역본 것으로 확정한다 (1회, 설계 §3.4)
+    claimLegacyVersion(getDriver(), version);
+    // 목표 시작일을 한 번 못박는다 — 비어 있으면 기한이 날마다 밀려 진도 기준이 흐려진다
+    if (!settings.goalStartedOn) {
+      settings = await saveSettings(userId, { goalStartedOn: todayISO() });
+    }
     set({ ready: true, settings, email, phone, deviceKicked, ...loadFor(userId, version) });
     // 저장된 리마인더 설정을 OS 스케줄에 재반영 (권한 팝업은 띄우지 않음)
     // 이미 syncReminders 내부에서 로깅하므로 여기서는 미처리 거부만 막는다
@@ -459,7 +476,7 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   },
 
   updateSettings: async (patch) => {
-    const settings = await saveSettings(patch);
+    const settings = await saveSettings(get().userId, patch);
     set({ settings });
     // 역본을 바꾸면 읽음 기록이 통째로 달라진다 — 점·진도·추천을 그 역본 것으로 다시 읽는다
     if ('translation' in patch) {
@@ -618,13 +635,21 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
 
   signOut: async () => {
     await authSignOut();
-    set({ email: null, phone: null, ...loadFor(GUEST, get().version) });
+    // 목표도 계정의 것이었다 - 기기에 남은 게스트 설정으로 돌아간다
+    const settings = await loadSettings(GUEST);
+    set({
+      email: null,
+      phone: null,
+      settings,
+      ...loadFor(GUEST, toTranslation(settings.translation)),
+    });
+    void get().syncReminders().catch(() => undefined);
     // 계정을 떠나면 그 계정에 준 프리미엄도 따라가지 않는다
     void usePremiumStore.getState().refreshGrant();
   },
 
   deleteAccount: async () => {
-    const { userId, version } = get();
+    const { userId } = get();
     // 게스트에게는 지울 계정이 없다. 화면이 이미 막지만(deletionAvailability), 여기서도
     // 막아 둔다 — 이 자리를 지나면 기기의 기록이 사라진다.
     if (userId === GUEST) throw new Error('로그인한 계정이 없습니다.');
@@ -638,6 +663,13 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
 
     // 탈퇴한 뒤의 화면은 게스트다. 구매(premiumStore)는 스토어에 붙어 있어 건드리지 않는다 —
     // 계정을 지운 것이 결제를 환불하는 것은 아니다.
-    set({ email: null, phone: null, ...loadFor(GUEST, version) });
+    const settings = await loadSettings(GUEST);
+    set({
+      email: null,
+      phone: null,
+      settings,
+      ...loadFor(GUEST, toTranslation(settings.translation)),
+    });
+    void get().syncReminders().catch(() => undefined);
   },
 }));

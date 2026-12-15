@@ -5,6 +5,7 @@ import { legacyPlanToGoal, type GoalScopeKind, type ReadingGoal } from '../src/d
 import { isReadingOrder, type ReadingOrder } from '../src/domain/readingOrder';
 import { localeFromTag, type UiLocale } from '../src/domain/uiLocale';
 import { TOTAL_BOOKS } from '../src/types/bible';
+import { GUEST_USER } from '../src/domain/userId';
 
 export type Locale = UiLocale;
 
@@ -45,7 +46,23 @@ export interface AppSettings {
   verseCacheVersion: number; // 본문 캐시 무효화용
 }
 
-const KEY = 'brt_settings';
+/**
+ * 기기 한 곳에 두던 설정 열쇠. 로그인하지 않은 동안의 설정이 여기 남는다.
+ * 예전 그대로 둔다 - 열쇠를 바꾸면 이미 쓰던 사람의 설정이 통째로 사라진다.
+ */
+const DEVICE_KEY = 'brt_settings';
+
+/**
+ * 설정은 **계정마다 따로** 둔다.
+ *
+ * 한 칸에 몰아 두면 나중에 로그인한 쪽이 앞사람의 설정을 덮어쓴다. 전화번호로 로그인해
+ * 모세오경 60일을 걸어 둔 뒤 다른 계정으로 들어가면, 며칠 전에 그 계정으로 정해 둔
+ * 시편·잠언 90일 대신 모세오경이 목표로 뜬다. 읽은 기록은 계정별로 갈라 두면서 그 기록이
+ * 무엇을 향하는지(목표·역본)는 갈라 두지 않은 탓이다.
+ */
+export function settingsKey(userId: string): string {
+  return userId === GUEST_USER ? DEVICE_KEY : `${DEVICE_KEY}:${userId}`;
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   onboardingDone: false,
@@ -144,9 +161,9 @@ export function migrateSettings(raw: Record<string, unknown>): AppSettings {
  */
 export const VERSE_CACHE_VERSION = 2;
 
-export async function loadSettings(): Promise<AppSettings> {
+export async function loadSettings(userId: string = GUEST_USER): Promise<AppSettings> {
   try {
-    const raw = await AsyncStorage.getItem(KEY);
+    const raw = await AsyncStorage.getItem(settingsKey(userId));
     // 저장된 설정이 없다 = 처음 켠 것이다. 그때만 기기의 말을 따른다 —
     // 한 번이라도 저장된 뒤에는 사람이 고른 말(또는 고르지 않고 둔 말)이 이긴다
     return raw
@@ -157,11 +174,46 @@ export async function loadSettings(): Promise<AppSettings> {
   }
 }
 
-export async function saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
-  const current = await loadSettings();
+export async function saveSettings(
+  userId: string,
+  patch: Partial<AppSettings>,
+): Promise<AppSettings> {
+  const current = await loadSettings(userId);
   const next: AppSettings = { ...current, ...patch };
-  await AsyncStorage.setItem(KEY, JSON.stringify(next));
+  await AsyncStorage.setItem(settingsKey(userId), JSON.stringify(next));
   return next;
+}
+
+/**
+ * 로그인한 계정에 설정을 넘긴다.
+ *
+ * 계정에 제 설정이 있으면 그것이 이긴다 - 전에 그 계정으로 정한 목표가 돌아와야 한다.
+ * 없으면(이 기기에서 처음 로그인하는 계정) 지금 쓰던 설정을 그 계정으로 옮긴다. 온보딩에서
+ * 막 목표를 고르고 가입한 사람이 그 자리에서 목표를 잃으면 안 된다.
+ *
+ * 옮긴 뒤 기기 쪽은 비운다. 읽은 기록도 로그인할 때 계정으로 옮겨 가고(reassignUser) 게스트
+ * 자리는 비는데, 설정만 남겨 두면 다음 사람이 로그인했을 때 앞사람의 목표를 물려받는다.
+ * 말과 본문 캐시 버전은 계정이 아니라 기기의 것이므로 남긴다.
+ */
+export async function adoptSettings(userId: string, current: AppSettings): Promise<AppSettings> {
+  if (userId === GUEST_USER) return current;
+  try {
+    const raw = await AsyncStorage.getItem(settingsKey(userId));
+    if (raw !== null) return migrateSettings(JSON.parse(raw) as Record<string, unknown>);
+    await AsyncStorage.setItem(settingsKey(userId), JSON.stringify(current));
+    await AsyncStorage.setItem(
+      DEVICE_KEY,
+      JSON.stringify({
+        ...DEFAULT_SETTINGS,
+        locale: current.locale,
+        verseCacheVersion: current.verseCacheVersion,
+      }),
+    );
+    return current;
+  } catch {
+    // 저장소가 말을 듣지 않아도 화면은 지금 설정으로 간다 - 다음 저장 때 다시 쓰인다
+    return current;
+  }
 }
 
 // ── 시간 헬퍼 (reminderTime은 'HH:MM' 24시간 형식) ──
