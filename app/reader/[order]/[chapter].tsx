@@ -2,20 +2,22 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  FlatList,
   Modal,
-  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChapterNoteSheet } from '../../../components/ChapterNoteSheet';
-import { HIGHLIGHT_FILL, HighlightPicker, type VerseRange } from '../../../components/HighlightPicker';
-import { attributionFor, loadChapterText, TRANSLATIONS } from '../../../lib/bibleText';
+import { ChapterPage } from '../../../components/ChapterPage';
+import { HighlightPicker, type VerseRange } from '../../../components/HighlightPicker';
+import { TRANSLATIONS } from '../../../lib/bibleText';
 import { getDriver } from '../../../lib/db/database';
 import { bookName, useLocale, useT } from '../../../lib/i18n';
 import { usePremiumStore } from '../../../lib/store/premiumStore';
@@ -28,19 +30,32 @@ import {
   setVerseHighlight,
   WHOLE_CHAPTER,
 } from '../../../src/db/noteRepo';
-import { countVerseReads, getReadVerses, setVerseRead } from '../../../src/db/readingRepo';
+import { countVerseReads } from '../../../src/db/readingRepo';
 import { isChapterComplete } from '../../../src/domain/chapterCompletion';
-import { bumpAtEnd, isAtEnd, OVER_SCROLL_IDLE } from '../../../src/domain/overScroll';
-import { commonColor, verseAtY, versesBetween, type VerseBand } from '../../../src/domain/verseSelect';
+import { commonColor, versesBetween } from '../../../src/domain/verseSelect';
 import type { HighlightColor } from '../../../src/domain/note';
 import { PAID_VERSIONS } from '../../../src/domain/versionCatalog';
-import type { VerseLine } from '../../../src/types/bundledBible';
 
 const FONT_SIZES = [16, 18, 21];
 
+/**
+ * 읽기 화면.
+ *
+ * 장은 **좌우로 넘긴다**. 예전에는 끝까지 내린 뒤 한 번 더 올리면 본문이 그 자리에서
+ * 교체되고 스크롤이 맨 위로 순간이동했다 - 손짓과 화면이 이어지지 않아 뚝 끊겼다.
+ * 지금은 이전·지금·다음 장을 나란히 띄워 두고 손가락을 따라 밀리게 한다. 종이책을
+ * 넘기는 것과 같은 방향이고, 넘기는 동안 다음 장의 글이 이미 보인다.
+ *
+ * 끝에서 두 번 올려 넘기는 손짓(FR-62)도 그대로 둔다. 한 손으로 읽는 사람에게는
+ * 그쪽이 더 편하고, 이제는 그 경우에도 화면이 미끄러져 넘어간다.
+ *
+ * 한 장을 그리는 일은 ChapterPage가 한다 - 세 장이 동시에 떠 있으므로, 본문·읽은 절·
+ * 메모·색·고르는 손짓은 장마다 따로 있어야 한다.
+ */
 export default function ReaderScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ order: string; chapter: string }>();
+  const { width } = useWindowDimensions();
 
   const t = useT();
   const locale = useLocale();
@@ -49,92 +64,114 @@ export default function ReaderScreen() {
   const { userId, version, cycle, isRead, toggle, setChapterUnit, updateSettings } = useReadingStore();
   const [bookOrder, setBookOrder] = useState(Number(params.order) || 1);
   const [chapter, setChapter] = useState(Number(params.chapter) || 1);
-  const [verses, setVerses] = useState<VerseLine[]>([]);
-  const [readVerses, setReadVerses] = useState<Set<number>>(new Set());
-  const [error, setError] = useState<string | null>(null);
   const [fontIdx, setFontIdx] = useState(1);
 
   // 메모·하이라이트는 프리미엄이다(FR-22·49). 판정이 끝나기 전에는 잠금으로 보내지 않는다.
   const premiumReady = usePremiumStore((s) => s.ready);
   const canNotes = usePremiumStore((s) => s.can('notes'));
   const ownsVersion = usePremiumStore((s) => s.ownsVersion);
-  /** 이 장의 메모들. 열쇠는 절 번호, 0은 장 전체 메모 (FR-65) */
+
+  /** 지금 장의 메모들. 열쇠는 절 번호, 0은 장 전체 메모 (FR-65) */
   const [notes, setNotes] = useState<Record<number, string>>({});
   /** 메모장을 열어 둔 자리. null이면 닫힘, 0이면 장 전체 메모 */
   const [noteAt, setNoteAt] = useState<number | null>(null);
   const [highlights, setHighlights] = useState<Record<number, HighlightColor>>({});
-  // 색을 고를 절 범위
+  /** 색을 고를 절 범위 */
   const [coloring, setColoring] = useState<VerseRange | null>(null);
-  // 끌어서 고르는 중인 범위 (아직 색을 고르기 전)
-  const [selection, setSelection] = useState<VerseRange | null>(null);
-  /**
-   * 절마다 재어 둔 세로 띠. 글 길이가 제각각이라 계산으로는 알 수 없다.
-   * 화면에 그려진 값이므로 state가 아니라 ref다 — 다시 그릴 일이 없다.
-   */
-  const bands = useRef<Map<number, VerseBand>>(new Map());
-  // 길게 눌러 고르기가 시작되었는가. 그 전에는 세로 손짓을 스크롤에 양보한다
-  const armed = useRef(false);
-  const dragFrom = useRef<number | null>(null);
-  const dragCenter = useRef(0);
-  /**
-   * 고른 범위를 ref로도 들고 있는다. 손을 떼는 순간은 state가 다시 그려지기 전일 수
-   * 있어, 그때 읽은 selection이 한 박자 낡은 값일 수 있다.
-   */
-  const selectionRef = useRef<VerseRange | null>(null);
-
-  // 끝에서 올린 손짓 — 두 번이면 다음 장 (FR-62)
-  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const overScroll = useRef(OVER_SCROLL_IDLE);
-  const [nudge, setNudge] = useState(false);
+  /** 끌어서 고르는 중 - 그동안은 좌우 넘김을 잠근다 */
+  const [selecting, setSelecting] = useState(false);
+  /** 하단 바가 보여 줄 수. 보이는 쪽이 올려 준다 */
+  const [counts, setCounts] = useState({ chapter: 0, read: 0, shown: 0 });
+  /** 메모·색·장 체크를 쓴 뒤 올린다. 떠 있는 세 장이 이 값을 보고 다시 읽는다 */
+  const [refreshKey, setRefreshKey] = useState(0);
+  const bumpRefresh = useCallback(() => setRefreshKey((n) => n + 1), []);
 
   // 책/장 선택 모달
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerBook, setPickerBook] = useState<number | null>(null);
 
+  const pager = useRef<FlatList<number>>(null);
   const book = BIBLE_BOOKS.find((b) => b.order === bookOrder);
   const valid = book !== undefined && chapter >= 1 && chapter <= book.chapterCount;
 
-  // 번들 본문이라 네트워크가 없다. 동기로 읽고 실패만 화면에 알린다.
+  // 머리글과 메모장이 쓸 값은 **보고 있는 장**의 것이다. 장을 그리는 일은 ChapterPage가
+  // 따로 하지만, 이쪽도 같은 것을 읽어야 머리글의 메모 표시와 색 고르기가 맞는다
   useEffect(() => {
     if (!valid) return;
-    try {
-      setVerses(loadChapterText(version, bookOrder, chapter));
-      setError(null);
-    } catch {
-      // 내부 식별자가 섞인 메시지를 그대로 보여주지 않는다
-      setVerses([]);
-      setError('load');
-    }
-  }, [valid, version, bookOrder, chapter]);
-
-  useEffect(() => {
-    setReadVerses(new Set(getReadVerses(getDriver(), { userId, version, cycle, bookOrder, chapter })));
-  }, [userId, version, cycle, bookOrder, chapter]);
-
-  // 본문이 바뀌면 재어 둔 띠는 쓸모없다 — 남겨 두면 엉뚱한 절이 골라진다
-  useEffect(() => {
-    bands.current = new Map();
-    armed.current = false;
-    dragFrom.current = null;
-    selectionRef.current = null;
-    setSelection(null);
-  }, [version, bookOrder, chapter]);
-
-  // 장이 바뀌면 센 손짓을 버리고 맨 위에서 다시 읽는다
-  useEffect(() => {
-    overScroll.current = OVER_SCROLL_IDLE;
-    setNudge(false);
-    scroller.current?.scrollTo({ y: 0, animated: false });
-  }, [bookOrder, chapter]);
-
-  // 메모·하이라이트는 역본·회차를 가리지 않는다(src/domain/note.ts) — 좌표는 장까지다
-  useEffect(() => {
     const ref = { userId, bookOrder, chapter };
     setNotes(getChapterNotes(getDriver(), ref));
     setHighlights(getChapterHighlights(getDriver(), ref));
-  }, [userId, bookOrder, chapter]);
+  }, [valid, userId, bookOrder, chapter, refreshKey]);
 
-  if (!book || !valid) {
+  const chapters = useMemo(
+    () => Array.from({ length: book?.chapterCount ?? 0 }, (_v, i) => i + 1),
+    [book?.chapterCount],
+  );
+
+  const goToChapter = useCallback(
+    (next: number, animated = true) => {
+      if (book === undefined) return;
+      const target = Math.min(Math.max(1, next), book.chapterCount);
+      setChapter(target);
+      pager.current?.scrollToIndex({ index: target - 1, animated });
+    },
+    [book],
+  );
+
+  /** 넘김이 멎은 자리가 곧 지금 장이다 */
+  const onPageEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const index = Math.round(event.nativeEvent.contentOffset.x / width);
+      setChapter(index + 1);
+    },
+    [width],
+  );
+
+  const handleCounts = useCallback((target: number, read: number, shown: number) => {
+    // 같은 값이면 그대로 둔다 - 올릴 때마다 새 객체를 넣으면 세 장이 서로를 다시 그린다
+    setCounts((prev) =>
+      prev.chapter === target && prev.read === read && prev.shown === shown
+        ? prev
+        : { chapter: target, read, shown },
+    );
+  }, []);
+
+  /**
+   * 절을 쓴 뒤 '장 읽음 = 절 전부 읽음'을 맞춘다.
+   *
+   * 판정은 화면 상태가 아니라 방금 쓴 DB를 센다 - 연타로 화면이 한 박자 밀려도 어긋나지
+   * 않는다. 어느 장에서 눌렀는지는 그 장이 알려 준다(넘기는 중이면 이쪽의 chapter가 낡다).
+   */
+  const handleReadChanged = useCallback(
+    (target: number) => {
+      const current = BIBLE_BOOKS.find((b) => b.order === bookOrder);
+      const verseCount = current?.verses[target - 1];
+      if (verseCount === undefined) return;
+      const ref = { userId, version, cycle, bookOrder, chapter: target };
+      const allRead = isChapterComplete(countVerseReads(getDriver(), ref), verseCount);
+      if (allRead !== isRead(bookOrder, target)) toggle(bookOrder, target);
+    },
+    [userId, version, cycle, bookOrder, isRead, toggle],
+  );
+
+  const needPremium = useCallback(() => {
+    router.push({ pathname: '/premium', params: { reason: 'notes' } });
+  }, [router]);
+
+  /** verse가 0이면 장 전체 메모, 1 이상이면 그 절의 메모를 연다 */
+  const openNote = useCallback(
+    (verse: number) => {
+      if (!premiumReady) return;
+      if (!canNotes) {
+        needPremium();
+        return;
+      }
+      setNoteAt(verse);
+    },
+    [premiumReady, canNotes, needPremium],
+  );
+
+  if (!valid || book === undefined) {
     return (
       <SafeAreaView style={styles.safe}>
         <Text style={styles.missing}>{t('reader.notFound')}</Text>
@@ -144,25 +181,10 @@ export default function ReaderScreen() {
 
   // 장 완독 기준은 번들 역본 중 최소 절 수(verse-counts). 역본에 따라 실제 표시 절 수가 더 많을 수 있다.
   const verseCount = book.verses[chapter - 1]!;
-  const shownCount = verses.length > 0 ? verses.length : verseCount;
+  const shownCount = counts.chapter === chapter && counts.shown > 0 ? counts.shown : verseCount;
+  const readCount = counts.chapter === chapter ? counts.read : 0;
   const fontSize = FONT_SIZES[fontIdx]!;
-
-  const toggleVerse = (verse: number) => {
-    const driver = getDriver();
-    const ref = { userId, version, cycle, bookOrder, chapter };
-    const willRead = !readVerses.has(verse);
-    setVerseRead(driver, { ...ref, verse, read: willRead, now: new Date().toISOString() });
-    setReadVerses((prev) => {
-      const next = new Set(prev);
-      if (willRead) next.add(verse);
-      else next.delete(verse);
-      return next;
-    });
-    // 장 읽음 = 절 전부 읽음 (양방향 동기화).
-    // 판정은 방금 쓴 DB를 세어 연타로 화면 상태가 밀려도 어긋나지 않게 한다.
-    const allRead = isChapterComplete(countVerseReads(driver, ref), verseCount);
-    if (allRead !== isRead(bookOrder, chapter)) toggle(bookOrder, chapter);
-  };
+  const hasNext = chapter < book.chapterCount;
 
   /**
    * 이 장을 통째로 읽음/해제한다.
@@ -176,19 +198,8 @@ export default function ReaderScreen() {
    */
   const chapterDone = isRead(bookOrder, chapter);
   const toggleChapterDone = () => {
-    const next = !chapterDone;
-    setChapterUnit(bookOrder, chapter, next);
-    setReadVerses(next ? new Set(Array.from({ length: verseCount }, (_v, i) => i + 1)) : new Set());
-  };
-
-  /** verse가 0이면 장 전체 메모, 1 이상이면 그 절의 메모를 연다 */
-  const openNote = (verse: number) => {
-    if (!premiumReady) return;
-    if (!canNotes) {
-      router.push({ pathname: '/premium', params: { reason: 'notes' } });
-      return;
-    }
-    setNoteAt(verse);
+    setChapterUnit(bookOrder, chapter, !chapterDone);
+    bumpRefresh();
   };
 
   const saveNote = (body: string) => {
@@ -198,97 +209,11 @@ export default function ReaderScreen() {
     // 저장소가 정규화(공백 정리·길이 자르기)한 결과를 그대로 다시 읽는다 —
     // 화면이 들고 있는 초안과 DB가 어긋나면 다음에 열 때 글이 달라 보인다
     setNotes(getChapterNotes(getDriver(), ref));
+    bumpRefresh();
     setNoteAt(null);
   };
 
-  /**
-   * 길게 눌러 고르기를 시작한다. 손을 떼면 그 절 하나, 그대로 끌면 지나간 절까지다.
-   *
-   * 여기서 바로 색을 묻지 않는 이유: 길게 누른 손가락이 아직 화면에 있다. 끌 수 있는
-   * 여지를 남겨 두어야 "드래그해서 여러 절"이 가능하다.
-   */
-  const startSelecting = (verse: number) => {
-    if (!premiumReady) return;
-    if (!canNotes) {
-      router.push({ pathname: '/premium', params: { reason: 'notes' } });
-      return;
-    }
-    const band = bands.current.get(verse);
-    if (band === undefined) {
-      // 띠를 재지 못한 절(아직 그려지지 않음) — 끌기 없이 그 절만 받는다
-      setColoring({ from: verse, to: verse });
-      return;
-    }
-    armed.current = true;
-    dragFrom.current = verse;
-    dragCenter.current = (band.top + band.bottom) / 2;
-    selectionRef.current = { from: verse, to: verse };
-    setSelection(selectionRef.current);
-  };
-
-  /**
-   * 길게 누른 뒤 끌지 않고 손을 뗀 경우. 끌었다면 PanResponder가 먼저 가져가
-   * 여기까지 오지 않는다.
-   */
-  const endSelecting = () => {
-    if (!armed.current) return;
-    armed.current = false;
-    const picked = selectionRef.current;
-    dragFrom.current = null;
-    selectionRef.current = null;
-    setSelection(null);
-    if (picked !== null) setColoring(picked);
-  };
-
-  const selected = useMemo(
-    () => (selection === null ? [] : versesBetween(selection.from, selection.to)),
-    [selection],
-  );
-
-  const coloringVerses = useMemo(
-    () => (coloring === null ? [] : versesBetween(coloring.from, coloring.to)),
-    [coloring],
-  );
-
-  /**
-   * 끌어서 고르기. 길게 누른 뒤에만(armed) 손짓을 가져온다 — 그 전에 가져오면
-   * 본문을 손가락으로 넘길 수 없다.
-   *
-   * 세로 위치는 누른 절의 한가운데에서 움직인 만큼으로 센다. 고르는 동안에는 본문이
-   * 스크롤되지 않으므로(아래 두 줄) 움직인 거리가 곧 본문 안에서의 거리다.
-   */
-  const selectResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: () => armed.current,
-        onPanResponderMove: (_event, gesture) => {
-          const from = dragFrom.current;
-          if (from === null) return;
-          const verse = verseAtY([...bands.current.values()], dragCenter.current + gesture.dy);
-          if (verse === null || selectionRef.current?.to === verse) return;
-          selectionRef.current = { from, to: verse };
-          setSelection(selectionRef.current);
-        },
-        onPanResponderRelease: () => {
-          armed.current = false;
-          dragFrom.current = null;
-          const picked = selectionRef.current;
-          selectionRef.current = null;
-          setSelection(null);
-          if (picked !== null) setColoring(picked);
-        },
-        onPanResponderTerminate: () => {
-          armed.current = false;
-          dragFrom.current = null;
-          selectionRef.current = null;
-          setSelection(null);
-        },
-        // 고르는 중에는 스크롤에 빼앗기지 않는다 — 빼앗기면 범위가 중간에서 끊긴다
-        onPanResponderTerminationRequest: () => false,
-        onShouldBlockNativeResponder: () => true,
-      }),
-    [],
-  );
+  const coloringVerses = coloring === null ? [] : versesBetween(coloring.from, coloring.to);
 
   const pickColor = (color: HighlightColor | null) => {
     const ref = { userId, bookOrder, chapter };
@@ -297,10 +222,9 @@ export default function ReaderScreen() {
       setVerseHighlight(getDriver(), { ...ref, verse, color, now });
     }
     setHighlights(getChapterHighlights(getDriver(), ref));
+    bumpRefresh();
     setColoring(null);
   };
-
-  const hasNext = chapter < book.chapterCount;
 
   // 무엇에 적는 메모인지 제목이 말해 준다 — 장 메모와 절 메모가 같은 창을 쓴다
   const noteTitle =
@@ -308,32 +232,21 @@ export default function ReaderScreen() {
       ? `${bookName(book, locale)} ${ch(chapter)}`
       : `${bookName(book, locale)} ${ch(chapter)} ${locale === 'en' ? `:${noteAt}` : `${noteAt}절`}`;
 
-  const onEndDrag = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-      if (!isAtEnd(contentOffset.y, contentSize.height, layoutMeasurement.height)) {
-        // 끝에서 벗어나면 센 것을 버린다 — 위에서 올린 손짓과 섞이면 안 된다
-        overScroll.current = OVER_SCROLL_IDLE;
-        setNudge(false);
-        return;
-      }
-      if (!hasNext) return;
-      const result = bumpAtEnd(overScroll.current, Date.now());
-      overScroll.current = result.state;
-      setNudge(result.state.count > 0);
-      if (result.advance) setChapter((c) => Math.min(book.chapterCount, c + 1));
-    },
-    [hasNext, book.chapterCount],
-  );
-
   const openPicker = () => {
     setPickerBook(bookOrder);
     setPickerOpen(true);
   };
-  const pickChapter = (ch: number) => {
-    if (pickerBook) setBookOrder(pickerBook);
-    setChapter(ch);
+  const pickChapter = (n: number) => {
     setPickerOpen(false);
+    // 책이 바뀌면 페이저가 통째로 다시 걸리며(key) 그 장에서 열린다.
+    // 같은 책 안이면 다시 걸리지 않으므로 이쪽에서 밀어 줘야 한다 - 밀지 않으면
+    // 머리글만 그 장을 가리키고 본문은 보던 자리에 남는다
+    if (pickerBook && pickerBook !== bookOrder) {
+      setBookOrder(pickerBook);
+      setChapter(n);
+      return;
+    }
+    goToChapter(n, false);
   };
 
   const pickerBookObj = BIBLE_BOOKS.find((b) => b.order === pickerBook);
@@ -408,81 +321,58 @@ export default function ReaderScreen() {
         </View>
       </View>
 
-      <ScrollView
-        ref={scroller}
-        contentContainerStyle={styles.content}
-        onScrollEndDrag={onEndDrag}
-        scrollEventThrottle={32}
-        scrollEnabled={selection === null}
-      >
-        {error ? (
-          <Text style={styles.error}>{t('reader.loadFailed')}</Text>
-        ) : (
-          <View {...selectResponder.panHandlers}>
-            {verses.map((v) => {
-            const read = readVerses.has(v.verse);
-            const color = highlights[v.verse];
-            const picking = selected.includes(v.verse);
-            return (
-              <View
-                key={v.verse}
-                style={[styles.verseRow, picking && styles.verseRowPicking]}
-                onLayout={(event) => {
-                  const { y, height } = event.nativeEvent.layout;
-                  bands.current.set(v.verse, { verse: v.verse, top: y, bottom: y + height });
-                }}
-              >
-                <Pressable onPress={() => toggleVerse(v.verse)} hitSlop={6} style={[styles.circle, read ? styles.circleOn : styles.circleOff]}>
-                  <Text style={[styles.circleNum, read && styles.circleNumOn]}>{v.verse}</Text>
-                </Pressable>
-                {/*
-                  길게 눌러 고르기를 시작하고, 그대로 끌면 여러 절이 된다 (FR-64).
-                  짧게 누르는 손짓은 본문 스크롤과 겹치지 않아야 한다.
-                */}
-                <Pressable
-                  style={styles.verseTextBox}
-                  onPress={() => openNote(v.verse)}
-                  onLongPress={() => startSelecting(v.verse)}
-                  onPressOut={endSelecting}
-                  delayLongPress={300}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('reader.verseA11y', { verse: v.verse })}
-                >
-                  <Text
-                    style={[
-                      styles.verseText,
-                      { fontSize, lineHeight: fontSize * 1.55 },
-                      color !== undefined && { backgroundColor: HIGHLIGHT_FILL[color] },
-                    ]}
-                  >
-                    {v.text}
-                  </Text>
-                  {/* 적어 둔 절은 표시가 남는다 — 다시 찾을 수 있어야 적어 둔 보람이 있다 */}
-                  {notes[v.verse] !== undefined ? (
-                    <View style={styles.noteMark}>
-                      <Ionicons name="document-text" size={11} color="#B91C1C" />
-                      <Text style={styles.noteMarkText} numberOfLines={1}>
-                        {notes[v.verse]}
-                      </Text>
-                    </View>
-                  ) : null}
-                </Pressable>
-              </View>
-            );
-            })}
-          </View>
+      {/*
+        책이 바뀌면 통째로 새로 건다(key) — 장 수가 달라지므로 가로 자리를 다시 재야 한다.
+        세 장만 올려 둔다: 시편 150장을 모두 그리면 들어오는 데만 한참이 걸린다.
+      */}
+      <FlatList
+        key={bookOrder}
+        ref={pager}
+        data={chapters}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        scrollEnabled={!selecting}
+        initialScrollIndex={chapter - 1}
+        getItemLayout={(_data, index) => ({ length: width, offset: width * index, index })}
+        keyExtractor={(n) => String(n)}
+        windowSize={3}
+        initialNumToRender={1}
+        maxToRenderPerBatch={1}
+        onMomentumScrollEnd={onPageEnd}
+        // 자리를 못 재고 들어온 경우(드문 경쟁 상태) 한 박자 뒤에 다시 보낸다
+        onScrollToIndexFailed={({ index }) => {
+          setTimeout(() => pager.current?.scrollToIndex({ index, animated: false }), 0);
+        }}
+        renderItem={({ item }) => (
+          <ChapterPage
+            width={width}
+            userId={userId}
+            version={version}
+            cycle={cycle}
+            bookOrder={bookOrder}
+            chapter={item}
+            verseCount={book.verses[item - 1] ?? 0}
+            fontSize={fontSize}
+            active={item === chapter}
+            hasNext={item < book.chapterCount}
+            nextLabel={ch(item + 1)}
+            premiumReady={premiumReady}
+            canNotes={canNotes}
+            onNeedPremium={needPremium}
+            onOpenNote={openNote}
+            onPickRange={setColoring}
+            onSelectingChange={setSelecting}
+            onReadChanged={handleReadChanged}
+            onCounts={handleCounts}
+            onBumpNext={() => goToChapter(item + 1)}
+            refreshKey={refreshKey}
+          />
         )}
-        {error === null && verses.length > 0 ? (
-          <Text style={styles.attribution}>{attributionFor(version)}</Text>
-        ) : null}
-        {/* 손짓은 보이지 않으므로 끝에 닿았을 때 한 줄로 알린다 — 모르는 기능은 없는 기능이다 */}
-        {nudge && hasNext ? (
-          <Text style={styles.nudge}>{t('reader.pullNext', { chapter: ch(chapter + 1) })}</Text>
-        ) : null}
-      </ScrollView>
+      />
 
       <View style={styles.footer}>
-        <Pressable style={styles.nav} disabled={chapter <= 1} onPress={() => setChapter((c) => Math.max(1, c - 1))}>
+        <Pressable style={styles.nav} disabled={chapter <= 1} onPress={() => goToChapter(chapter - 1)}>
           <Text style={[styles.navText, chapter <= 1 && styles.navDisabled]}>‹ {ch(chapter - 1)}</Text>
         </Pressable>
         <Pressable
@@ -503,14 +393,11 @@ export default function ReaderScreen() {
             </Text>
           </View>
           <Text style={[styles.count, chapterDone && styles.countOn]}>
-            {t('reader.versesRead', {
-              read: Math.min(readVerses.size, shownCount),
-              total: shownCount,
-            })}
+            {t('reader.versesRead', { read: readCount, total: shownCount })}
           </Text>
         </Pressable>
-        <Pressable style={styles.nav} disabled={chapter >= book.chapterCount} onPress={() => setChapter((c) => Math.min(book.chapterCount, c + 1))}>
-          <Text style={[styles.navText, chapter >= book.chapterCount && styles.navDisabled]}>{ch(chapter + 1)} ›</Text>
+        <Pressable style={styles.nav} disabled={!hasNext} onPress={() => goToChapter(chapter + 1)}>
+          <Text style={[styles.navText, !hasNext && styles.navDisabled]}>{ch(chapter + 1)} ›</Text>
         </Pressable>
       </View>
 
@@ -584,21 +471,6 @@ const styles = StyleSheet.create({
   transPaid: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   transText: { fontSize: 13, color: '#A8A59E', fontWeight: '600' },
   transOn: { color: '#B91C1C' },
-  content: { padding: 20, paddingBottom: 30 },
-  verseRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 18 },
-  circle: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', marginRight: 14, marginTop: 2 },
-  circleOn: { backgroundColor: '#111' },
-  circleOff: { borderWidth: 1.5, borderColor: '#CBC9C4' },
-  circleNum: { fontSize: 12, fontWeight: '700', color: '#A8A59E' },
-  circleNumOn: { color: '#FFF' },
-  verseTextBox: { flex: 1 },
-  verseText: { color: '#222' },
-  error: { marginTop: 40, textAlign: 'center', color: '#8A8780', fontSize: 14, lineHeight: 21 },
-  noteMark: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
-  noteMarkText: { flex: 1, fontSize: 12, color: '#8A8780' },
-  verseRowPicking: { backgroundColor: '#F1EFEA', borderRadius: 8 },
-  nudge: { fontSize: 13, color: '#B91C1C', textAlign: 'center', marginTop: 18 },
-  attribution: { marginTop: 10, fontSize: 11, color: '#B3B0A9', textAlign: 'center' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingVertical: 14, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
   nav: { minWidth: 60 },
   navText: { fontSize: 14, color: '#222', fontWeight: '600' },
