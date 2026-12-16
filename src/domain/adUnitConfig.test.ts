@@ -1,5 +1,7 @@
 // src/domain/adUnitConfig.ts 단위 테스트 — 운영 광고 단위를 고르는 규칙.
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { adUnitsMissingFor, pickAdUnit } from './adUnitConfig';
 
 const IOS_INTERSTITIAL = 'ca-app-pub-1234567890123456/1111111111';
@@ -84,5 +86,30 @@ describe('출시 전 점검', () => {
       },
     };
     expect(adUnitsMissingFor(cfg, 'ios')).toBe(true);
+  });
+});
+
+describe('app.json에 들어 있는 실제 설정', () => {
+  // 오타 하나로 광고가 조용히 0이 되는 자리다 - 설정 파일 자체를 규칙에 걸어 둔다
+  const appJson = JSON.parse(
+    readFileSync(join(__dirname, '..', '..', 'app.json'), 'utf8'),
+  ) as { expo: { extra: { admob: unknown } } };
+  const admob = appJson.expo.extra.admob;
+
+  it.each(['ios', 'android'])('%s의 두 단위가 모두 유효하다', (os) => {
+    expect(pickAdUnit(admob, os, 'interstitial')).not.toBeNull();
+    expect(pickAdUnit(admob, os, 'native')).not.toBeNull();
+  });
+
+  it('플랫폼끼리 같은 단위를 쓰지 않는다', () => {
+    for (const kind of ['interstitial', 'native'] as const) {
+      expect(pickAdUnit(admob, 'ios', kind)).not.toBe(pickAdUnit(admob, 'android', kind));
+    }
+  });
+
+  it('한 플랫폼 안에서 전면과 네이티브가 다르다', () => {
+    for (const os of ['ios', 'android']) {
+      expect(pickAdUnit(admob, os, 'interstitial')).not.toBe(pickAdUnit(admob, os, 'native'));
+    }
   });
 });

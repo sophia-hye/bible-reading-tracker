@@ -89,12 +89,12 @@
     "extra": {
       "admob": {
         "ios": {
-          "interstitial": "",
-          "native": ""
+          "interstitial": "ca-app-pub-3994575137849403/3169093276",
+          "native": "ca-app-pub-3994575137849403/2159263931"
         },
         "android": {
-          "interstitial": "",
-          "native": ""
+          "interstitial": "ca-app-pub-3994575137849403/1804040713",
+          "native": "ca-app-pub-3994575137849403/2239154980"
         }
       },
       "legal": {
