@@ -184,32 +184,28 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* 오늘의 읽기 카드 */}
+        {/* 오늘의 읽기 카드 - 글과 버튼을 한 줄에 둔다, 아래 항목이 더 보이도록 */}
         <View style={styles.card}>
-          <Text style={styles.cardLabel}>{t('home.todaysReading')}</Text>
-          {rec && recLabel ? (
-            <>
-              <Text style={styles.cardTitle}>{recLabel}</Text>
+          <View style={styles.cardLeft}>
+            <Text style={styles.cardLabel}>{t('home.todaysReading')}</Text>
+            <Text style={styles.cardTitle} numberOfLines={1}>
+              {/* 완독 횟수는 역본을 합친 수다 — 이 역본의 회차 번호(cycle - 1)로 말하면
+                  개역한글 1독 + WEB 1독을 한 사람에게 "1독 완료"로 줄어 보인다 */}
+              {recLabel ?? (completed > 0 ? t('home.roundDone', { n: completed }) : t('home.allDone'))}
+            </Text>
+            {rec && recLabel ? (
               <Text style={styles.cardSub}>{t('home.readingMeta', { n: rec.count, min: rec.count * 4 })}</Text>
-              <Pressable
-                style={styles.cardBtn}
-                onPress={() => router.push(`/reader/${rec.bookOrder}/${rec.startChapter}`)}
-              >
-                <Text style={styles.cardBtnText}>{t('home.readNow')}</Text>
-              </Pressable>
-            </>
-          ) : (
-            <>
-              <Text style={styles.cardTitle}>
-                {/* 완독 횟수는 역본을 합친 수다 — 이 역본의 회차 번호(cycle - 1)로 말하면
-                    개역한글 1독 + WEB 1독을 한 사람에게 "1독 완료"로 줄어 보인다 */}
-                {completed > 0 ? t('home.roundDone', { n: completed }) : t('home.allDone')}
-              </Text>
-              <Pressable style={styles.cardBtn} onPress={() => router.push('/tracker')}>
-                <Text style={styles.cardBtnText}>{t('home.openTracker')}</Text>
-              </Pressable>
-            </>
-          )}
+            ) : null}
+          </View>
+          <Pressable
+            style={styles.cardBtn}
+            onPress={() =>
+              rec ? router.push(`/reader/${rec.bookOrder}/${rec.startChapter}`) : router.push('/tracker')
+            }
+            accessibilityRole="button"
+          >
+            <Text style={styles.cardBtnText}>{rec ? t('home.readNow') : t('home.openTracker')}</Text>
+          </Pressable>
         </View>
 
         <Pressable
@@ -295,12 +291,21 @@ const styles = StyleSheet.create({
   missionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
   missionLabel: { fontSize: 14, color: '#8A8780' },
   missionValue: { fontSize: 15, fontWeight: '700', color: '#B91C1C' },
-  card: { backgroundColor: '#1A1A1A', borderRadius: 18, padding: 22, marginTop: 18 },
-  cardLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 1.5, color: '#9A968E', textTransform: 'uppercase' },
-  cardTitle: { fontSize: 26, fontWeight: '700', color: '#FFF', marginTop: 10 },
-  cardSub: { fontSize: 14, color: '#B9B5AD', marginTop: 8 },
-  cardBtn: { backgroundColor: '#FFF', alignSelf: 'flex-start', borderRadius: 24, paddingHorizontal: 22, paddingVertical: 11, marginTop: 18 },
-  cardBtnText: { fontSize: 15, fontWeight: '700', color: '#111' },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1A1A1A',
+    borderRadius: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    marginTop: 18,
+  },
+  cardLeft: { flex: 1, paddingRight: 12 },
+  cardLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2, color: '#9A968E', textTransform: 'uppercase' },
+  cardTitle: { fontSize: 20, fontWeight: '700', color: '#FFF', marginTop: 4 },
+  cardSub: { fontSize: 13, color: '#B9B5AD', marginTop: 3 },
+  cardBtn: { backgroundColor: '#FFF', borderRadius: 22, paddingHorizontal: 18, paddingVertical: 10 },
+  cardBtnText: { fontSize: 14, fontWeight: '700', color: '#111' },
   section: { fontSize: 12, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase', marginTop: 28, marginBottom: 14 },
   week: { flexDirection: 'row', justifyContent: 'space-between' },
   dayCol: { alignItems: 'center', gap: 8 },
