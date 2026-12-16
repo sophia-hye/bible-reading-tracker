@@ -88,8 +88,14 @@
     },
     "extra": {
       "admob": {
-        "interstitial": "",
-        "native": ""
+        "ios": {
+          "interstitial": "",
+          "native": ""
+        },
+        "android": {
+          "interstitial": "",
+          "native": ""
+        }
       },
       "legal": {
         "termsUrl": "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",

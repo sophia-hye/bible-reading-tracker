@@ -9,10 +9,13 @@
 //   3. 광고 SDK를 정적으로 import하지 않는다 — 모듈을 불러오는 것만으로 네이티브를 찾는다.
 
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+import { adUnitsMissingFor, pickAdUnit } from '../../src/domain/adUnitConfig';
+import type { AdUnitKind } from '../../src/domain/adUnitConfig';
 import { hasTurboModule } from '../native/available';
 import { ADS_NATIVE_MODULE } from './nativeModuleName';
 
-export type AdUnitKind = 'interstitial' | 'native';
+export type { AdUnitKind };
 
 /** 구글이 공개한 테스트 단위 — SDK를 못 불러왔을 때도 ID 자체는 유효하다 */
 const FALLBACK_TEST_IDS: Record<AdUnitKind, string> = {
@@ -33,11 +36,15 @@ function testId(kind: AdUnitKind): string {
   }
 }
 
-function configured(kind: AdUnitKind): string | null {
+/** 이 빌드의 extra.admob — 설정 자체가 없으면 undefined */
+function admobExtra(): unknown {
   const extra = Constants.expoConfig?.extra as Record<string, unknown> | undefined;
-  const admob = extra?.admob as Record<string, unknown> | undefined;
-  const value = admob?.[kind];
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+  return extra?.admob;
+}
+
+function configured(kind: AdUnitKind): string | null {
+  // 단위는 플랫폼마다 다르다 — 고르는 규칙은 src/domain/adUnitConfig가 쥐고 있다
+  return pickAdUnit(admobExtra(), Platform.OS, kind);
 }
 
 /**
@@ -56,5 +63,5 @@ export function usingTestAds(): boolean {
 
 /** 운영 단위가 하나도 설정되지 않았는가 — 출시 전 점검용 표시 */
 export function adUnitsMissing(): boolean {
-  return !__DEV__ && configured('interstitial') === null && configured('native') === null;
+  return !__DEV__ && adUnitsMissingFor(admobExtra(), Platform.OS);
 }
