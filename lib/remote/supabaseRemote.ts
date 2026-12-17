@@ -6,6 +6,7 @@ import { RemoteChapterNote, RemoteVerseHighlight } from '../../src/db/noteSyncRe
 import type { DeviceSlot } from '../../src/domain/deviceKind';
 import type { PremiumGrant } from '../../src/domain/premiumGrant';
 import type { GroupMemberStat } from '../../src/domain/groupProgress';
+import type { PostSummary } from '../../src/domain/post';
 import type { ReadingStat } from '../../src/domain/readingStat';
 import type {
   ChallengeSummary,
@@ -212,6 +213,32 @@ interface ChallengeRow {
   start_chapters: number;
 }
 
+interface PostRow {
+  id: string;
+  author_id: string;
+  author_nickname: string | null;
+  body: string;
+  expires_on: string | null;
+  answered_on: string | null;
+  created_at: string;
+  pray_count: number;
+  i_prayed: boolean;
+}
+
+function toPostSummary(row: PostRow): PostSummary {
+  return {
+    id: row.id,
+    authorId: row.author_id,
+    authorNickname: row.author_nickname,
+    body: row.body,
+    expiresOn: row.expires_on,
+    answeredOn: row.answered_on,
+    createdAt: row.created_at,
+    prayCount: row.pray_count,
+    iPrayed: row.i_prayed,
+  };
+}
+
 function toGroupSummary(row: GroupRow): GroupSummary {
   return {
     id: row.id,
@@ -269,19 +296,17 @@ export function createSupabaseRemote(): RemoteApi &
     async pushReadingStat(stat: ReadingStat): Promise<void> {
       const user = (await client().auth.getUser()).data.user;
       if (user === null) throw new Error('not authenticated');
-      const { error } = await client()
-        .from('brt_reading_stat')
-        .upsert(
-          {
-            user_id: user.id,
-            chapters_total: stat.chaptersTotal,
-            chapters_month: stat.chaptersMonth,
-            month: stat.month,
-            streak: stat.streak,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id' },
-        );
+      const { error } = await client().from('brt_reading_stat').upsert(
+        {
+          user_id: user.id,
+          chapters_total: stat.chaptersTotal,
+          chapters_month: stat.chaptersMonth,
+          month: stat.month,
+          streak: stat.streak,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' },
+      );
       if (error) throw new Error(`pushReadingStat failed: ${error.message}`);
     },
 
@@ -353,6 +378,48 @@ export function createSupabaseRemote(): RemoteApi &
      * 결제 없이 준 프리미엄(supabase/migrations/0007_premium_grant.sql).
      * 본인 행만 보이므로(RLS) 대상을 따로 거르지 않는다. 행이 없으면 부여가 없는 것이다.
      */
+    // ── 기도제목 (FR-33) ──
+
+    async groupPosts(groupId: string, includeArchived = false): Promise<PostSummary[]> {
+      const { data, error } = await client().rpc('brt_group_posts', {
+        p_group: groupId,
+        p_include_archived: includeArchived,
+      });
+      if (error) throw new Error(`groupPosts failed: ${error.message}`);
+      return ((data ?? []) as PostRow[]).map(toPostSummary);
+    },
+
+    async createPost(groupId: string, body: string, expiresOn: string | null): Promise<string> {
+      const { data, error } = await client().rpc('brt_create_post', {
+        p_group: groupId,
+        p_body: body,
+        p_expires_on: expiresOn,
+      });
+      if (error) throw new Error(`createPost failed: ${error.message}`);
+      if (typeof data !== 'string') throw new Error('createPost failed: no post id');
+      return data;
+    },
+
+    /** 돌려주는 값은 서버가 다시 센 중보 수다 — 화면의 낙관적 숫자를 여기로 맞춘다 */
+    async pray(postId: string, on: boolean): Promise<number> {
+      const { data, error } = await client().rpc('brt_pray', { p_post: postId, p_on: on });
+      if (error) throw new Error(`pray failed: ${error.message}`);
+      return typeof data === 'number' ? data : 0;
+    },
+
+    async answerPost(postId: string, answered: boolean): Promise<void> {
+      const { error } = await client().rpc('brt_answer_post', {
+        p_post: postId,
+        p_answered: answered,
+      });
+      if (error) throw new Error(`answerPost failed: ${error.message}`);
+    },
+
+    async deletePost(postId: string): Promise<void> {
+      const { error } = await client().rpc('brt_delete_post', { p_post: postId });
+      if (error) throw new Error(`deletePost failed: ${error.message}`);
+    },
+
     async premiumGrant(): Promise<PremiumGrant | null> {
       // 로그인하지 않았으면 묻지 않는다. anon에게는 이 표를 읽을 권한이 아예 없어서
       // (0007_premium_grant.sql) 호출하면 permission denied가 돌아온다 - 뜻은 "부여가
@@ -463,7 +530,9 @@ export function createSupabaseRemote(): RemoteApi &
         userId: data.user_id,
         // 서버가 jsonb에 무엇을 담아 두었든 객체가 아니면 빈 설정으로 본다
         settings:
-          typeof data.settings === 'object' && data.settings !== null && !Array.isArray(data.settings)
+          typeof data.settings === 'object' &&
+          data.settings !== null &&
+          !Array.isArray(data.settings)
             ? data.settings
             : {},
         updatedAt: data.updated_at,

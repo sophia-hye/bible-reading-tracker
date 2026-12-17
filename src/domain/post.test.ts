@@ -1,6 +1,6 @@
 // 기도제목의 만료·아카이브·중보 규칙 (FR-33).
 
-import { expiresOn, isArchived, postStatus, prayerCount, hasPrayed } from './post';
+import { expiresOn, isArchived, postStatus } from './post';
 
 describe('expiresOn', () => {
   it('기간을 안 정하면 만료가 없다', () => {
@@ -50,46 +50,6 @@ describe('isArchived', () => {
   it('날짜를 못 읽으면 아카이브하지 않는다', () => {
     // 못 읽었다고 남의 기도제목을 치우지 않는다
     expect(isArchived('', '2026-12-18')).toBe(false);
-  });
-});
-
-describe('prayerCount', () => {
-  it('중보한 사람 수를 센다', () => {
-    const reactions = [
-      { userId: 'a', kind: 'pray' },
-      { userId: 'b', kind: 'pray' },
-    ];
-    expect(prayerCount(reactions)).toBe(2);
-  });
-
-  it('한 사람이 여러 번 눌러도 하나로 센다', () => {
-    const reactions = [
-      { userId: 'a', kind: 'pray' },
-      { userId: 'a', kind: 'pray' },
-    ];
-    expect(prayerCount(reactions)).toBe(1);
-  });
-
-  it('중보가 아닌 리액션은 세지 않는다', () => {
-    expect(prayerCount([{ userId: 'a', kind: 'like' }])).toBe(0);
-  });
-
-  it('빈 목록은 0이다', () => {
-    expect(prayerCount([])).toBe(0);
-  });
-});
-
-describe('hasPrayed', () => {
-  it('내가 눌렀으면 참이다', () => {
-    expect(hasPrayed([{ userId: 'me', kind: 'pray' }], 'me')).toBe(true);
-  });
-
-  it('남이 누른 것은 내 것이 아니다', () => {
-    expect(hasPrayed([{ userId: 'you', kind: 'pray' }], 'me')).toBe(false);
-  });
-
-  it('다른 종류를 누른 것은 중보가 아니다', () => {
-    expect(hasPrayed([{ userId: 'me', kind: 'like' }], 'me')).toBe(false);
   });
 });
 

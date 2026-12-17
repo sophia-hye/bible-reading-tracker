@@ -6,6 +6,7 @@ import { RemoteChapterNote, RemoteVerseHighlight } from '../db/noteSyncRepo';
 import type { DeviceSlot } from '../domain/deviceKind';
 import type { PremiumGrant } from '../domain/premiumGrant';
 import type { GroupMemberStat } from '../domain/groupProgress';
+import type { PostSummary } from '../domain/post';
 import type { ReadingStat } from '../domain/readingStat';
 import type {
   ChallengeSummary,
@@ -28,7 +29,10 @@ export interface RemoteApi {
   pullReadingLogs(userId: string, since: string | null): Promise<RemotePullPage<RemoteReadingLog>>;
 
   pushChapterNotes(rows: RemoteChapterNote[]): Promise<void>;
-  pullChapterNotes(userId: string, since: string | null): Promise<RemotePullPage<RemoteChapterNote>>;
+  pullChapterNotes(
+    userId: string,
+    since: string | null,
+  ): Promise<RemotePullPage<RemoteChapterNote>>;
 
   pushVerseHighlights(rows: RemoteVerseHighlight[]): Promise<void>;
   pullVerseHighlights(
@@ -117,6 +121,22 @@ export interface RemoteCommunityApi {
   groupChallenges(groupId: string): Promise<ChallengeSummary[]>;
   createChallenge(input: CreateChallengeInput): Promise<string>;
   joinChallenge(challengeId: string): Promise<void>;
+
+  // ── 기도제목 (FR-33) ──
+
+  /**
+   * 그룹의 기도제목. 멤버가 아니면 오류.
+   * 기본으로는 만료된 글을 빼고 준다 — 만료일 당일까지는 들어 있다.
+   */
+  groupPosts(groupId: string, includeArchived?: boolean): Promise<PostSummary[]>;
+  /** 기도제목을 올린다. 만료일은 앱이 계산해 넘긴다(null이면 안 사라짐). 올린 글의 id */
+  createPost(groupId: string, body: string, expiresOn: string | null): Promise<string>;
+  /** 중보를 켜고 끈다. 돌려주는 값은 서버가 다시 센 중보 수 */
+  pray(postId: string, on: boolean): Promise<number>;
+  /** 응답됨을 켜고 끈다. 올린 사람만 할 수 있다 */
+  answerPost(postId: string, answered: boolean): Promise<void>;
+  /** 올린 사람 또는 방장이 지운다 */
+  deletePost(postId: string): Promise<void>;
 }
 
 export interface RemotePullPage<T> {

@@ -16,6 +16,11 @@ import type {
   CreateGroupInput,
   GroupSummary,
 } from '../../src/domain/group';
+import {
+  expiresOn as computeExpiry,
+  type PostSummary,
+  type PrayerLife,
+} from '../../src/domain/post';
 import { buildReadingStat } from '../../src/domain/readingStat';
 import { currentStreak } from '../../src/domain/streak';
 import { createSupabaseRemote } from '../remote/supabaseRemote';
@@ -44,6 +49,8 @@ interface CommunityStore {
   activeId: string | null;
   members: Record<string, GroupMemberStat[]>;
   challenges: Record<string, ChallengeSummary[]>;
+  /** 그룹별 기도제목. 만료된 글은 서버가 빼고 준다 (FR-33) */
+  posts: Record<string, PostSummary[]>;
   /** 내 요약을 올리고 그룹들을 다시 읽는다 */
   load: () => Promise<void>;
   selectGroup: (groupId: string) => Promise<void>;
@@ -54,6 +61,17 @@ interface CommunityStore {
   leaveGroup: (groupId: string) => Promise<boolean>;
   createChallenge: (input: CreateChallengeInput) => Promise<boolean>;
   joinChallenge: (challengeId: string, groupId: string) => Promise<boolean>;
+  /** 기도제목을 올린다. 만료일은 기간 선택에서 계산한다 */
+  createPost: (
+    groupId: string,
+    body: string,
+    life: PrayerLife,
+    customDays?: number,
+  ) => Promise<boolean>;
+  /** 중보를 켜고 끈다 — 숫자는 바로 움직이고 서버 답으로 맞춘다 */
+  pray: (groupId: string, postId: string, on: boolean) => Promise<boolean>;
+  answerPost: (groupId: string, postId: string, answered: boolean) => Promise<boolean>;
+  deletePost: (groupId: string, postId: string) => Promise<boolean>;
   clearError: () => void;
   /** 로그아웃·계정 전환 때 비운다 — 남의 그룹이 화면에 남아 있으면 안 된다 */
   reset: () => void;
@@ -70,6 +88,15 @@ function myStat() {
   return buildReadingStat(dayCounts, currentStreak(readDates, today), today);
 }
 
+/** 목록에서 글 하나만 바꾼 새 목록. 원본은 건드리지 않는다 */
+function patchPost(
+  posts: readonly PostSummary[],
+  postId: string,
+  change: (post: PostSummary) => PostSummary,
+): PostSummary[] {
+  return posts.map((post) => (post.id === postId ? change(post) : post));
+}
+
 function failed(error: unknown): string {
   return communityErrorKey(error instanceof Error ? error.message : String(error));
 }
@@ -83,6 +110,7 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
   activeId: null,
   members: {},
   challenges: {},
+  posts: {},
 
   async load(): Promise<void> {
     if (remote === null || !signedIn()) {
@@ -122,14 +150,16 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
     const mine = generation;
     set({ activeId: groupId });
     try {
-      const [members, challenges] = await Promise.all([
+      const [members, challenges, posts] = await Promise.all([
         remote.groupMembers(groupId),
         remote.groupChallenges(groupId),
+        remote.groupPosts(groupId),
       ]);
       if (generation !== mine) return;
       set({
         members: { ...get().members, [groupId]: members },
         challenges: { ...get().challenges, [groupId]: challenges },
+        posts: { ...get().posts, [groupId]: posts },
         error: null,
       });
     } catch (error) {
@@ -231,6 +261,121 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
     }
   },
 
+  async createPost(
+    groupId: string,
+    body: string,
+    life: PrayerLife,
+    customDays?: number,
+  ): Promise<boolean> {
+    if (remote === null || !signedIn()) {
+      set({ error: 'comm.errSignedOut' });
+      return false;
+    }
+    const text = body.trim();
+    if (text === '') {
+      set({ error: 'comm.errEmptyBody' });
+      return false;
+    }
+
+    set({ busy: true, error: null });
+    try {
+      const expires = computeExpiry({ life, createdOn: todayISO(), customDays });
+      await remote.createPost(groupId, text, expires);
+      // 올린 글이 목록 어디에 들어갈지는 서버가 정한다 — 다시 읽는다
+      const posts = await remote.groupPosts(groupId);
+      set({ posts: { ...get().posts, [groupId]: posts } });
+      return true;
+    } catch (error) {
+      set({ error: failed(error) });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  async pray(groupId: string, postId: string, on: boolean): Promise<boolean> {
+    if (remote === null || !signedIn()) {
+      set({ error: 'comm.errSignedOut' });
+      return false;
+    }
+
+    const before = get().posts[groupId] ?? [];
+    // 누른 티는 바로 난다. 서버를 기다리면 눌렀는지 모르겠어서 또 누르게 된다
+    set({
+      posts: {
+        ...get().posts,
+        [groupId]: patchPost(before, postId, (post) => ({
+          ...post,
+          iPrayed: on,
+          // 이미 센 상태면 더 올리지 않는다 — 두 번 눌러도 하나다
+          prayCount: post.iPrayed === on ? post.prayCount : post.prayCount + (on ? 1 : -1),
+        })),
+      },
+    });
+
+    try {
+      const count = await remote.pray(postId, on);
+      // 서버가 다시 센 수로 맞춘다. 그새 남이 눌렀으면 그것까지 반영된다
+      set({
+        posts: {
+          ...get().posts,
+          [groupId]: patchPost(get().posts[groupId] ?? [], postId, (post) => ({
+            ...post,
+            prayCount: count,
+          })),
+        },
+      });
+      return true;
+    } catch (error) {
+      // 되돌린다 — 누른 것처럼 보이는데 안 눌린 상태로 두지 않는다
+      set({ posts: { ...get().posts, [groupId]: [...before] }, error: failed(error) });
+      return false;
+    }
+  },
+
+  async answerPost(groupId: string, postId: string, answered: boolean): Promise<boolean> {
+    if (remote === null || !signedIn()) {
+      set({ error: 'comm.errSignedOut' });
+      return false;
+    }
+    const before = get().posts[groupId] ?? [];
+    try {
+      await remote.answerPost(postId, answered);
+      set({
+        posts: {
+          ...get().posts,
+          [groupId]: patchPost(before, postId, (post) => ({
+            ...post,
+            answeredOn: answered ? todayISO() : null,
+          })),
+        },
+      });
+      return true;
+    } catch (error) {
+      set({ error: failed(error) });
+      return false;
+    }
+  },
+
+  async deletePost(groupId: string, postId: string): Promise<boolean> {
+    if (remote === null || !signedIn()) {
+      set({ error: 'comm.errSignedOut' });
+      return false;
+    }
+    set({ busy: true, error: null });
+    try {
+      await remote.deletePost(postId);
+      const rest = (get().posts[groupId] ?? []).filter((post) => post.id !== postId);
+      set({ posts: { ...get().posts, [groupId]: rest } });
+      return true;
+    } catch (error) {
+      set({ error: failed(error) });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
   clearError(): void {
     set({ error: null });
   },
@@ -246,6 +391,7 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
       activeId: null,
       members: {},
       challenges: {},
+      posts: {},
     });
   },
 }));

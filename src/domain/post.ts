@@ -1,7 +1,10 @@
-// 기도제목의 만료·아카이브·중보 규칙 - 순수 함수 (Domain). FR-33.
+// 기도제목의 만료·아카이브·응답 규칙 - 순수 함수 (Domain). FR-33.
 //
 // 기도제목은 오래 쌓이면 목록이 못 쓰게 된다. 그래서 글마다 기간을 정하고, 지나면
 // 목록에서 내린다(지우지는 않는다 - 아카이브다).
+//
+// 중보한 사람 수는 여기서 세지 않는다. 표의 기본키가 한 사람 한 번을 막고 서버가 세어
+// 돌려준다(0012) - 같은 집계를 양쪽에 두면 어느 쪽이 맞는지 알 수 없게 된다.
 //
 // 날짜는 'YYYY-MM-DD' 문자열이고 하루의 경계는 UTC다(day.ts와 같은 기준).
 
@@ -83,24 +86,17 @@ export function postStatus(times: PostTimes, today: string): PostStatus {
   return 'open';
 }
 
-export interface Reaction {
-  readonly userId: string;
-  readonly kind: string;
-}
-
-/** 중보 리액션의 종류 이름 (서버와 같은 값) */
-export const PRAY = 'pray';
-
-/** 중보한 사람 수. 한 사람이 여러 번 눌러도 하나다. */
-export function prayerCount(reactions: readonly Reaction[]): number {
-  const people = new Set<string>();
-  for (const reaction of reactions) {
-    if (reaction.kind === PRAY) people.add(reaction.userId);
-  }
-  return people.size;
-}
-
-/** 내가 이 글에 중보를 눌렀는지. */
-export function hasPrayed(reactions: readonly Reaction[], userId: string): boolean {
-  return reactions.some((r) => r.kind === PRAY && r.userId === userId);
+/** 목록 한 줄. 서버가 중보 수와 내가 눌렀는지까지 세어 돌려준다. */
+export interface PostSummary {
+  readonly id: string;
+  readonly authorId: string;
+  /** 글쓴이가 그룹을 나갔으면 null — 글은 남는다 */
+  readonly authorNickname: string | null;
+  readonly body: string;
+  readonly expiresOn: string | null;
+  readonly answeredOn: string | null;
+  /** ISO 시각 */
+  readonly createdAt: string;
+  readonly prayCount: number;
+  readonly iPrayed: boolean;
 }
