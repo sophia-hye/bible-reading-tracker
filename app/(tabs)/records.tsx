@@ -82,7 +82,7 @@ export default function RecordsScreen() {
             accessibilityRole="button"
             accessibilityLabel={t(item.label)}
           >
-            <Ionicons name={item.icon} size={13} color={c.muted} />
+            <Ionicons name={item.icon} size={13} color={c.muted} style={styles.chipIcon} />
             <Text style={styles.chipText}>{t(item.label)}</Text>
           </Pressable>
         ))}
@@ -117,19 +117,26 @@ const makeStyles = (c: Colors) =>
     segmentText: { fontSize: 13, fontWeight: '600', color: c.muted },
     segmentTextOn: { color: c.text },
     chips: { paddingHorizontal: 20, paddingBottom: 10, gap: 6 },
-    // 알약 모양은 그대로 두고 높이만 낮춘다.
-    // chipText의 lineHeight를 못 박는 것이 핵심이다 - 안 박으면 글자 상자가 글꼴 기본
-    // 줄높이(12px에 17px쯤)를 쓰기 때문에, 여백을 0으로 줄여도 칩이 그만큼 두껍다.
+    // 높이를 못 박는다.
+    //
+    // 여백과 글자 lineHeight만 줄여서는 안 내려갔다. Ionicons도 글자 상자여서 제 글꼴
+    // 줄높이를 들고 오는데, alignItems: 'center'인 줄의 높이는 **가장 높은 자식**을
+    // 따르기 때문이다. 아이콘 상자가 글자보다 높으면 글자 쪽을 아무리 조여도 소용이 없다.
+    // 그래서 세로 여백 대신 height로 정하고, 아이콘에도 lineHeight를 걸어 둔다
+    // (app/(tabs)/index.tsx·community.tsx의 알약들도 같은 식으로 높이를 박아 둔다).
     chip: {
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'center',
       gap: 4,
-      paddingVertical: 2,
+      height: 24,
       paddingHorizontal: 11,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,
     },
+    // 아이콘 상자도 조인다 - 이걸 빼면 height를 박아도 칩 속이 아래로 쏠린다
+    chipIcon: { lineHeight: 15 },
     chipText: { fontSize: 12, lineHeight: 15, fontWeight: '600', color: c.muted },
   });
