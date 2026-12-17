@@ -118,15 +118,15 @@ const makeStyles = (c: Colors) =>
     segmentTextOn: { color: c.text },
     chips: { paddingHorizontal: 20, paddingBottom: 10, gap: 6 },
     // 글자와 아이콘의 lineHeight를 15로 못 박아 두었기에(아래) 여백이 곧 높이다:
-    // 15 + 5 + 5 = 25. 박기 전에는 여백을 줄여도 높이가 꿈쩍하지 않았다 - Ionicons도
+    // 15 + 2 + 2 = 19. 박기 전에는 여백을 줄여도 높이가 꿈쩍하지 않았다 - Ionicons도
     // 글자 상자여서 제 글꼴 줄높이를 들고 오는데, alignItems: 'center'인 줄의 높이는
     // **가장 높은 자식**을 따르기 때문이다. 그래서 둘 다 조여야 여백이 말을 듣는다.
     chip: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      paddingVertical: 5,
-      paddingHorizontal: 12,
+      paddingVertical: 2,
+      paddingHorizontal: 11,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: c.border,
