@@ -4,12 +4,11 @@
 // 비교가 문자열 비교로 끝나고, 시간대·서머타임 계산이 끼어들 자리가 없다.
 // 하루의 경계는 UTC다(읽음 기록의 read_at이 UTC ISO라 같은 기준을 쓴다).
 
-/** `YYYY-MM-DD`에 n일을 더한다. 음수면 뺀다. */
-export function addDays(iso: string, n: number): string {
-  const date = new Date(`${iso}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + n);
-  return date.toISOString().slice(0, 10);
-}
+// 날짜를 더하는 일은 day.ts 한 곳에 있다. 이 파일 안에서도 쓰고, 쓰던 이름 그대로 다시
+// 내보낸다 - 바깥에서 week의 addDays를 들여오던 자리가 그대로 돈다.
+import { addDays } from './day';
+
+export { addDays };
 
 /**
  * 그 날이 속한 주의 7일 — **월요일부터 일요일까지**.
