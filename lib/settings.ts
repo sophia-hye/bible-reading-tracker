@@ -44,6 +44,11 @@ export interface AppSettings {
   reminderDays: number[]; // 0(월)..6(일)
   missionTarget: number | null; // null = 자동(사다리 추천)
   verseCacheVersion: number; // 본문 캐시 무효화용
+  /**
+   * 이 기기가 설정을 마지막으로 고친 시각(ISO). 빈 값이면 아직 한 번도 고치지 않았다.
+   * 서버와 견주어 늦게 고친 쪽을 택하는 데만 쓴다 (lib/settingsSync.ts).
+   */
+  updatedAt: string;
 }
 
 /**
@@ -82,6 +87,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reminderDays: [0, 1, 2, 3, 4, 5, 6],
   missionTarget: null,
   verseCacheVersion: 0,
+  updatedAt: '',
 };
 
 /** 설정에 저장된 목표를 도메인 모델로 */
@@ -140,6 +146,7 @@ function sanitizeSettings(settings: AppSettings): AppSettings {
     checkUnit: settings.checkUnit === 'chapter' ? 'chapter' : 'verse',
     order: isReadingOrder(settings.order) ? settings.order : DEFAULT_SETTINGS.order,
     customOrder: bookOrderList(settings.customOrder),
+    updatedAt: typeof settings.updatedAt === 'string' ? settings.updatedAt : '',
   };
 }
 
@@ -174,12 +181,22 @@ export async function loadSettings(userId: string = GUEST_USER): Promise<AppSett
   }
 }
 
+/**
+ * 설정을 고치면 고친 시각을 함께 찍는다 — 기기 둘이 같은 계정을 볼 때 늦게 고친 쪽을
+ * 가리는 유일한 근거다 (lib/settingsSync.ts). 동기화가 서버 값을 내려 적을 때는 서버
+ * 시각을 patch로 넘기므로 그 값이 이긴다 — 여기서 지금 시각을 찍으면 받은 설정이
+ * 곧바로 "이 기기가 방금 고친 것"이 되어 다음 동기화에서 서버로 되돌아간다.
+ */
 export async function saveSettings(
   userId: string,
   patch: Partial<AppSettings>,
 ): Promise<AppSettings> {
   const current = await loadSettings(userId);
-  const next: AppSettings = { ...current, ...patch };
+  const next: AppSettings = {
+    ...current,
+    ...patch,
+    updatedAt: patch.updatedAt ?? new Date().toISOString(),
+  };
   await AsyncStorage.setItem(settingsKey(userId), JSON.stringify(next));
   return next;
 }

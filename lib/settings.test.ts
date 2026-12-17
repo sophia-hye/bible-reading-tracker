@@ -217,3 +217,39 @@ describe('계정마다 따로 두는 설정', () => {
     await expect(adoptSettings(GUEST_USER, current)).resolves.toEqual(current);
   });
 });
+
+describe('고친 시각 (동기화가 늦은 쪽을 가리는 근거)', () => {
+  it('기본값은 빈 값 — 아직 한 번도 고치지 않았다는 뜻', () => {
+    expect(DEFAULT_SETTINGS.updatedAt).toBe('');
+  });
+
+  it('저장하면 시각이 찍힌다', async () => {
+    const before = new Date().toISOString();
+    const saved = await saveSettings('u1', { goalDays: 90 });
+    expect(saved.updatedAt >= before).toBe(true);
+  });
+
+  it('시각을 함께 넘기면 그 값이 이긴다 — 서버에서 받은 설정을 적을 때', async () => {
+    const at = '2026-12-17T00:00:00.000Z';
+    const saved = await saveSettings('u1', { goalDays: 90, updatedAt: at });
+    expect(saved.updatedAt).toBe(at);
+  });
+
+  it('다시 읽어도 시각이 남는다', async () => {
+    const at = '2026-12-17T00:00:00.000Z';
+    await saveSettings('u1', { goalDays: 90, updatedAt: at });
+    expect((await loadSettings('u1')).updatedAt).toBe(at);
+  });
+
+  it('저장된 시각이 문자열이 아니면 빈 값으로 — 깨진 값이 비교를 망치면 안 된다', () => {
+    expect(migrateSettings({ updatedAt: 12345 }).updatedAt).toBe('');
+  });
+
+  it('계정으로 옮겨도 시각이 따라간다 — 온보딩에서 정한 것이 방금 일이어야 한다', async () => {
+    const at = '2026-12-17T00:00:00.000Z';
+    const current = { ...DEFAULT_SETTINGS, goalDays: 60, updatedAt: at };
+    const adopted = await adoptSettings('u1', current);
+    expect(adopted.updatedAt).toBe(at);
+    expect((await loadSettings('u1')).updatedAt).toBe(at);
+  });
+});

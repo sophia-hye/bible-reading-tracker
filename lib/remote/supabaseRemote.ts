@@ -21,11 +21,18 @@ import {
   RemoteDeviceApi,
   RemotePremiumApi,
   RemotePullPage,
+  RemoteSettingsApi,
+  RemoteUserSettings,
 } from '../../src/services/remote';
 import { getSupabase } from '../supabase';
 
 interface ServerRow {
   updated_at: string;
+}
+
+interface UserSettingsRow extends ServerRow {
+  user_id: string;
+  settings: Record<string, unknown> | null;
 }
 
 interface ReadingLogRow extends ServerRow {
@@ -62,7 +69,7 @@ interface VerseHighlightRow extends NoteKeyRow {
  * upsert에 넘길 수 있는 행. 제네릭으로 두면 supabase-js의 upsert 타입이 열 이름을
  * 좁히지 못해 통째로 거부한다 — 그래서 실제로 쓰는 표들의 합집합으로 못박는다.
  */
-type PushRow = ReadingLogRow | ChapterNoteRow | VerseHighlightRow;
+type PushRow = ReadingLogRow | ChapterNoteRow | VerseHighlightRow | UserSettingsRow;
 
 function toReadingLogRow(r: RemoteReadingLog): ReadingLogRow {
   return {
@@ -252,7 +259,8 @@ export function createSupabaseRemote(): RemoteApi &
   RemoteAccountApi &
   RemoteDeviceApi &
   RemotePremiumApi &
-  RemoteCommunityApi {
+  RemoteCommunityApi &
+  RemoteSettingsApi {
   return {
     /**
      * 내 요약을 올린다(FR-69). 본인 행만 쓸 수 있으므로(RLS) 대상을 따로 넘기지
@@ -436,6 +444,38 @@ export function createSupabaseRemote(): RemoteApi &
           updatedAt: row.updated_at,
         }),
         'pullChapterNotes',
+      );
+    },
+
+    /**
+     * 이 계정의 설정 한 행. 없으면 null — 아직 어느 기기도 올린 적이 없다는 뜻이다.
+     * maybeSingle은 행이 없을 때 오류 대신 null을 준다 (single은 던진다).
+     */
+    async pullUserSettings(userId: string): Promise<RemoteUserSettings | null> {
+      const { data, error } = await client()
+        .from('brt_user_settings')
+        .select('*')
+        .eq('user_id', userId)
+        .maybeSingle<UserSettingsRow>();
+      if (error) throw new Error(`pullUserSettings failed: ${error.message}`);
+      if (!data) return null;
+      return {
+        userId: data.user_id,
+        // 서버가 jsonb에 무엇을 담아 두었든 객체가 아니면 빈 설정으로 본다
+        settings:
+          typeof data.settings === 'object' && data.settings !== null && !Array.isArray(data.settings)
+            ? data.settings
+            : {},
+        updatedAt: data.updated_at,
+      };
+    },
+
+    async pushUserSettings(row: RemoteUserSettings): Promise<void> {
+      await pushRows(
+        'brt_user_settings',
+        'user_id',
+        [{ user_id: row.userId, settings: row.settings, updated_at: row.updatedAt }],
+        'pushUserSettings',
       );
     },
 

@@ -48,6 +48,8 @@ import { isBundledTranslation, toTranslation } from '../bibleText';
 import { syncRemindersFromSettings, type ReminderSyncResult } from '../notifications';
 import { deviceId, deviceKind } from '../device';
 import { createSupabaseRemote } from '../remote/supabaseRemote';
+import { mergeSettings, syncedPart } from '../settingsSync';
+import type { RemoteSettingsApi } from '../../src/services/remote';
 import { usePremiumStore } from './premiumStore';
 import {
   AppSettings,
@@ -111,7 +113,15 @@ interface ReadingStore {
   clearBadge: () => void;
   clearDeviceKicked: () => void;
   clearNewPass: () => void;
-  updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  /**
+   * 설정 저장. `askPermission`을 false로 주면 알림 권한 팝업을 띄우지 않는다 —
+   * 동기화가 다른 기기의 설정을 내려 적을 때 쓴다. 사람이 그 화면에서 알림을 켠 것이
+   * 아니라 서버에서 온 값이라, 그 순간 권한을 묻는 팝업이 뜨면 영문을 알 수 없다.
+   */
+  updateSettings: (
+    patch: Partial<AppSettings>,
+    options?: { askPermission?: boolean },
+  ) => Promise<void>;
   /**
    * 통독 목표(범위·기간) 저장. 읽기 순서를 함께 넘기면 한 번의 쓰기로 묶는다 —
    * 목표만 저장되고 순서가 빠지면 "저장 실패"를 알리면서 절반은 저장된 상태가 된다.
@@ -391,6 +401,31 @@ function afterChapterWrite(
   if (remote && userId !== GUEST) void get().sync();
 }
 
+/**
+ * 설정 한 덩어리를 서버와 맞춘다 (FR-12).
+ *
+ * 읽음 기록·메모·하이라이트 뒤에 선다. 서버에 설정 표가 아직 없는 설치에서는 여기서
+ * 던지는데, 그때 진도는 이미 올라가 있어야 한다. 받은 설정은 updateSettings로 적는다 —
+ * 역본이 바뀌면 점·진도를 그 역본 것으로 다시 읽고 리마인더도 OS 스케줄에 반영해야 하는데,
+ * 그 일이 전부 거기 한 벌 있다. 권한 팝업만 막는다(askPermission: false).
+ */
+async function syncSettings(
+  get: () => ReadingStore,
+  userId: string,
+  api: RemoteSettingsApi,
+): Promise<void> {
+  const { patch, push } = mergeSettings(get().settings, await api.pullUserSettings(userId));
+  if (patch !== null) await get().updateSettings(patch, { askPermission: false });
+  if (!push) return;
+  // 올리는 값은 적용 뒤의 설정이다 — patch를 적었다면 그쪽이 최신이다
+  const settings = get().settings;
+  await api.pushUserSettings({
+    userId,
+    settings: { ...syncedPart(settings) },
+    updatedAt: settings.updatedAt,
+  });
+}
+
 export const useReadingStore = create<ReadingStore>((set, get) => ({
   ready: false,
   userId: GUEST,
@@ -451,20 +486,34 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
         ? await loadSettings(GUEST)
         : await adoptSettings(userId, await loadSettings(GUEST));
     // 본문 정리 로직이 바뀌면 기존(잘못된) 캐시 1회 무효화
+    /*
+      아래 세 번의 저장은 **사람이 고친 것이 아니라** 이 기기의 상태를 손보는 일이다.
+      그래서 고친 시각(updatedAt)을 그대로 둔다. 여기서 지금 시각을 찍으면 막 깐 새 폰이
+      "방금 설정을 고친 기기"가 되어, 계정에 쌓아 둔 목표를 제 기본값으로 덮어 버린다
+      (특히 goalStartedOn은 새 설치마다 반드시 한 번 찍힌다). 사람의 선택은 온보딩·목표·
+      알림 화면이 updateSettings로 적고, 그쪽은 시각을 찍는다.
+    */
+    const keepStamp = () => ({ updatedAt: settings.updatedAt });
     if ((settings.verseCacheVersion ?? 0) < VERSE_CACHE_VERSION) {
       clearVerseCache(getDriver());
-      settings = await saveSettings(userId, { verseCacheVersion: VERSE_CACHE_VERSION });
+      settings = await saveSettings(userId, {
+        verseCacheVersion: VERSE_CACHE_VERSION,
+        ...keepStamp(),
+      });
     }
     // 0.9.x의 'KJV' 등 번들에 없는 역본 설정을 저장소에서도 한 번 정리한다
     if (!isBundledTranslation(settings.translation)) {
-      settings = await saveSettings(userId, { translation: toTranslation(settings.translation) });
+      settings = await saveSettings(userId, {
+        translation: toTranslation(settings.translation),
+        ...keepStamp(),
+      });
     }
     const version = toTranslation(settings.translation);
     // 역본 차원이 없던 때의 기록을 지금 보고 있는 역본 것으로 확정한다 (1회, 설계 §3.4)
     claimLegacyVersion(getDriver(), version);
     // 목표 시작일을 한 번 못박는다 — 비어 있으면 기한이 날마다 밀려 진도 기준이 흐려진다
     if (!settings.goalStartedOn) {
-      settings = await saveSettings(userId, { goalStartedOn: todayISO() });
+      settings = await saveSettings(userId, { goalStartedOn: todayISO(), ...keepStamp() });
     }
     set({ ready: true, settings, email, phone, deviceKicked, ...loadFor(userId, version) });
     // 저장된 리마인더 설정을 OS 스케줄에 재반영 (권한 팝업은 띄우지 않음)
@@ -475,7 +524,7 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     get().reconcileChapters();
   },
 
-  updateSettings: async (patch) => {
+  updateSettings: async (patch, options = {}) => {
     const settings = await saveSettings(get().userId, patch);
     set({ settings });
     // 역본을 바꾸면 읽음 기록이 통째로 달라진다 — 점·진도·추천을 그 역본 것으로 다시 읽는다
@@ -490,7 +539,8 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     }
     if (REMINDER_KEYS.some((key) => key in patch)) {
       // 사용자가 알림을 켜는 변경일 때만 권한 팝업을 띄운다 (온보딩·알림 화면 공통 경로)
-      await get().syncReminders({ requestPermission: patch.reminderOn === true });
+      const ask = options.askPermission !== false && patch.reminderOn === true;
+      await get().syncReminders({ requestPermission: ask });
     }
   },
 
@@ -602,6 +652,7 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     set({ syncing: true });
     try {
       await runSync(getDriver(), remote, userId, now());
+      await syncSettings(get, userId, remote);
     } catch {
       // 오프라인/네트워크 오류는 무시 (로컬 우선)
     }

@@ -46,6 +46,26 @@ export interface RemoteApi {
  * 커서의 키다 (아는 역본 목록이 넓어지면 키가 바뀌어 처음부터 다시 받는다, syncService).
  */
 /**
+ * 한 계정의 설정. `settings`는 날것이다 — 이 앱이 모르는 열쇠가 섞여 있을 수 있고,
+ * 거르는 일은 받는 쪽이 한다 (lib/settingsSync.ts의 SYNCED_FIELDS).
+ */
+export interface RemoteUserSettings {
+  userId: string;
+  settings: Record<string, unknown>;
+  updatedAt: string;
+}
+
+/**
+ * 설정 창구. RemoteApi와 **따로 둔다** — 설정은 계정마다 한 행이라 커서도 묶음 전송도
+ * 없고, 동기화를 시험하는 가짜 서버가 쓰지 않는 두 함수를 모두 구현해야 할 이유가 없다.
+ */
+export interface RemoteSettingsApi {
+  /** 이 계정의 설정. 아직 올린 적이 없으면 null */
+  pullUserSettings(userId: string): Promise<RemoteUserSettings | null>;
+  pushUserSettings(row: RemoteUserSettings): Promise<void>;
+}
+
+/**
  * 계정 삭제 창구. RemoteApi와 **따로 둔다** — 동기화는 앱이 도는 동안 몇 번이고 부르지만
  * 이것은 한 번 부르면 계정이 사라진다. 한 인터페이스에 묶으면 동기화를 시험하는 가짜 서버
  * 모두가 "계정 삭제"를 구현해야 하고, 그 가짜 구현이 실수로 불릴 자리가 생긴다.
