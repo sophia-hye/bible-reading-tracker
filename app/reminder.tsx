@@ -20,12 +20,15 @@ import { useLocale, useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
 import { formatTime, formatWhen, weekdayLabels } from '../src/domain/clockText';
 import { nextOccurrence } from '../src/domain/reminder';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 const SUPPORTED = Platform.OS === 'ios' || Platform.OS === 'android';
 /** 화면에 머무는 동안 '다음 알림' 표시가 낡지 않도록 갱신 */
 const NOW_REFRESH_MS = 60_000;
 
 export default function ReminderScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
@@ -108,7 +111,7 @@ export default function ReminderScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="chevron-back" size={26} color="#222" />
+          <Ionicons name="chevron-back" size={26} color={c.textSoft} />
         </Pressable>
         <Text style={styles.title}>{t('reminder.title')}</Text>
         <View style={{ width: 26 }} />
@@ -117,14 +120,15 @@ export default function ReminderScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.option}>
           <Text style={styles.optTitle}>{t('reminder.daily')}</Text>
-          <Switch value={on} onValueChange={toggleOn} trackColor={{ true: '#111' }} />
+          <Switch value={on} onValueChange={toggleOn} trackColor={{ true: c.text }} />
         </View>
 
         {blocked && (
           <Pressable style={styles.banner} onPress={openOsSettings}>
-            <Ionicons name="notifications-off-outline" size={16} color="#B91C1C" />
+            <Ionicons name="notifications-off-outline" size={16} color={c.accent} />
             <Text style={styles.bannerText}>
-              {t('reminder.blocked')} <Text style={styles.bannerLink}>{t('reminder.openSettings')}</Text>
+              {t('reminder.blocked')}{' '}
+              <Text style={styles.bannerLink}>{t('reminder.openSettings')}</Text>
             </Text>
           </Pressable>
         )}
@@ -148,7 +152,7 @@ export default function ReminderScreen() {
               is24Hour={false}
               display={Platform.OS === 'ios' ? 'spinner' : 'default'}
               themeVariant="light"
-              textColor="#222222"
+              textColor={c.textSoft}
               onChange={(_e, d) => {
                 setShow(Platform.OS === 'ios');
                 if (d) {
@@ -179,15 +183,13 @@ export default function ReminderScreen() {
         </View>
 
         {noDays && <Text style={styles.warn}>{t('reminder.noDays')}</Text>}
-        {leftover && (
-          <Text style={styles.warn}>{t('reminder.leftover')}</Text>
-        )}
+        {leftover && <Text style={styles.warn}>{t('reminder.leftover')}</Text>}
 
         {!SUPPORTED ? (
           <Text style={styles.note}>{t('reminder.unsupported')}</Text>
         ) : next && scheduled > 0 ? (
           <View style={styles.nextBox}>
-            <Ionicons name="time-outline" size={16} color="#8A8780" />
+            <Ionicons name="time-outline" size={16} color={c.muted} />
             <Text style={styles.nextText}>
               {t('reminder.next')}
               <Text style={styles.nextStrong}>{formatWhen(next, locale)}</Text>
@@ -203,29 +205,88 @@ export default function ReminderScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4 },
-  title: { fontSize: 20, fontWeight: '700', color: '#111' },
-  content: { padding: 20, paddingBottom: 40 },
-  option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFF', borderRadius: 14, borderWidth: 1, borderColor: '#EFEDE7', padding: 16, marginBottom: 10 },
-  disabled: { opacity: 0.5 },
-  optTitle: { fontSize: 16, fontWeight: '600', color: '#111' },
-  optSub: { fontSize: 13, color: '#8A8780', marginBottom: 2 },
-  edit: { fontSize: 13, color: '#B91C1C', fontWeight: '600' },
-  pickerWrap: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#EFEDE7', marginBottom: 10 },
-  banner: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: '#FEF2F2', borderRadius: 12, borderWidth: 1, borderColor: '#FCDADA', padding: 12, marginBottom: 10 },
-  bannerText: { flex: 1, fontSize: 13, color: '#7F1D1D', lineHeight: 19 },
-  bannerLink: { fontWeight: '700', color: '#B91C1C' },
-  kicker: { fontSize: 12, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase', marginTop: 18, marginBottom: 10 },
-  daysRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  day: { width: 40, height: 40, borderRadius: 20, borderWidth: 1.5, borderColor: '#D8D5CE', alignItems: 'center', justifyContent: 'center' },
-  dayOn: { backgroundColor: '#111', borderColor: '#111' },
-  dayText: { fontSize: 13, color: '#8A8780' },
-  dayTextOn: { color: '#FFF', fontWeight: '600' },
-  warn: { fontSize: 13, color: '#B91C1C', marginTop: 14 },
-  nextBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFF', borderRadius: 12, borderWidth: 1, borderColor: '#EFEDE7', padding: 14, marginTop: 20 },
-  nextText: { flex: 1, fontSize: 13, color: '#8A8780' },
-  nextStrong: { color: '#111', fontWeight: '600' },
-  note: { fontSize: 12, color: '#A8A59E', marginTop: 20, lineHeight: 18 },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingTop: 4,
+    },
+    title: { fontSize: 20, fontWeight: '700', color: c.text },
+    content: { padding: 20, paddingBottom: 40 },
+    option: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: 16,
+      marginBottom: 10,
+    },
+    disabled: { opacity: 0.5 },
+    optTitle: { fontSize: 16, fontWeight: '600', color: c.text },
+    optSub: { fontSize: 13, color: c.muted, marginBottom: 2 },
+    edit: { fontSize: 13, color: c.accent, fontWeight: '600' },
+    pickerWrap: {
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      marginBottom: 10,
+    },
+    banner: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 8,
+      backgroundColor: c.accentBg,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.accentBg,
+      padding: 12,
+      marginBottom: 10,
+    },
+    bannerText: { flex: 1, fontSize: 13, color: c.accentDeep, lineHeight: 19 },
+    bannerLink: { fontWeight: '700', color: c.accent },
+    kicker: {
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 1,
+      color: c.muted,
+      textTransform: 'uppercase',
+      marginTop: 18,
+      marginBottom: 10,
+    },
+    daysRow: { flexDirection: 'row', justifyContent: 'space-between' },
+    day: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      borderWidth: 1.5,
+      borderColor: c.borderStrong,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    dayOn: { backgroundColor: c.text, borderColor: c.text },
+    dayText: { fontSize: 13, color: c.muted },
+    dayTextOn: { color: c.onAccent, fontWeight: '600' },
+    warn: { fontSize: 13, color: c.accent, marginTop: 14 },
+    nextBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: 14,
+      marginTop: 20,
+    },
+    nextText: { flex: 1, fontSize: 13, color: c.muted },
+    nextStrong: { color: c.text, fontWeight: '600' },
+    note: { fontSize: 12, color: c.faint, marginTop: 20, lineHeight: 18 },
+  });

@@ -1,7 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { usingTestAds } from '../lib/ads/adUnits';
 import { useT } from '../lib/i18n';
@@ -9,6 +17,7 @@ import { manageSubscriptionsUrl, privacyUrl, termsUrl } from '../lib/legalLinks'
 import { usePremiumStore } from '../lib/store/premiumStore';
 import { PREMIUM_PRODUCTS, type PremiumPlan } from '../src/domain/entitlement';
 import { purchaseSection } from '../src/domain/premiumView';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 /** 가격표에 보여 줄 차례와 설명 — 가격 문자열 자체는 스토어가 준 것만 쓴다 */
 const PLAN_ROWS: readonly {
@@ -66,11 +75,14 @@ const REASON_KEYS: Record<string, string> = {
 };
 
 export default function PremiumScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const params = useLocalSearchParams<{ reason?: string }>();
   const reasonKey = params.reason !== undefined ? REASON_KEYS[params.reason] : undefined;
-  const { entitlement, products, busy, error, loadProducts, buy, restore, clearError } = usePremiumStore();
+  const { entitlement, products, busy, error, loadProducts, buy, restore, clearError } =
+    usePremiumStore();
 
   useEffect(() => {
     void loadProducts();
@@ -99,7 +111,7 @@ export default function PremiumScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
-          <Ionicons name="close" size={26} color="#222" />
+          <Ionicons name="close" size={26} color={c.textSoft} />
         </Pressable>
       </View>
 
@@ -111,7 +123,7 @@ export default function PremiumScreen() {
         <View style={styles.features}>
           {FEATURE_KEYS.map((key) => (
             <View key={key} style={styles.feature}>
-              <Ionicons name="checkmark-circle" size={20} color="#B91C1C" />
+              <Ionicons name="checkmark-circle" size={20} color={c.accent} />
               <Text style={styles.featureText}>{t(key)}</Text>
             </View>
           ))}
@@ -129,10 +141,14 @@ export default function PremiumScreen() {
               {entitlement.plan === null
                 ? entitlement.expiresAt === null
                   ? t('premium.activeGrant')
-                  : t('premium.activeGrantUntil', { date: entitlement.expiresAt.slice(0, 10) })
+                  : t('premium.activeGrantUntil', {
+                      date: entitlement.expiresAt.slice(0, 10),
+                    })
                 : entitlement.expiresAt === null
                   ? t('premium.activeLifetime')
-                  : t('premium.activeUntil', { date: entitlement.expiresAt.slice(0, 10) })}
+                  : t('premium.activeUntil', {
+                      date: entitlement.expiresAt.slice(0, 10),
+                    })}
             </Text>
           </View>
         ) : section === 'unavailable' ? (
@@ -170,7 +186,7 @@ export default function PremiumScreen() {
           </View>
         )}
 
-        {busy && <ActivityIndicator style={styles.spinner} color="#B91C1C" />}
+        {busy && <ActivityIndicator style={styles.spinner} color={c.accent} />}
 
         {error !== null && (
           <Pressable onPress={clearError} style={styles.errorBox} accessibilityRole="button">
@@ -219,60 +235,85 @@ export default function PremiumScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  header: { paddingHorizontal: 16, paddingVertical: 10, alignItems: 'flex-end' },
-  content: { paddingHorizontal: 20, paddingBottom: 48 },
-  title: { fontSize: 26, fontWeight: '700', color: '#111' },
-  reason: { fontSize: 14, color: '#B91C1C', marginTop: 10, lineHeight: 21 },
-  sub: { fontSize: 14, color: '#555', marginTop: 8, lineHeight: 21 },
-  features: { marginTop: 24, gap: 10 },
-  feature: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  featureText: { fontSize: 15, color: '#222' },
-  footnote: { fontSize: 12, color: '#777', marginTop: 12, lineHeight: 18 },
-  plan: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E7E4DC',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    marginTop: 12,
-  },
-  planText: { flex: 1 },
-  planTitle: { fontSize: 16, fontWeight: '600', color: '#111' },
-  planPeriod: { fontSize: 13, color: '#555', marginTop: 2 },
-  planNote: { fontSize: 12, color: '#777', marginTop: 2 },
-  planPrice: { fontSize: 16, fontWeight: '700', color: '#B91C1C' },
-  activeBox: {
-    marginTop: 24,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E7E4DC',
-    padding: 16,
-  },
-  activeTitle: { fontSize: 16, fontWeight: '700', color: '#111' },
-  activeSub: { fontSize: 13, color: '#555', marginTop: 4 },
-  spinner: { marginTop: 16 },
-  errorBox: { marginTop: 16, backgroundColor: '#FDECEC', borderRadius: 10, padding: 12 },
-  errorText: { fontSize: 13, color: '#B91C1C' },
-  noticeBox: {
-    marginTop: 24,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E7E4DC',
-    padding: 16,
-  },
-  noticeTitle: { fontSize: 16, fontWeight: '700', color: '#111' },
-  noticeSub: { fontSize: 13, color: '#555', marginTop: 4, lineHeight: 20 },
-  restoreHint: { fontSize: 12, color: '#777', marginTop: 28, lineHeight: 18, textAlign: 'center' },
-  restore: { marginTop: 4, alignItems: 'center', paddingVertical: 10 },
-  restoreText: { fontSize: 14, color: '#B91C1C', textDecorationLine: 'underline' },
-  links: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 16 },
-  link: { fontSize: 13, color: '#B91C1C', textDecorationLine: 'underline' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: {
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      alignItems: 'flex-end',
+    },
+    content: { paddingHorizontal: 20, paddingBottom: 48 },
+    title: { fontSize: 26, fontWeight: '700', color: c.text },
+    reason: { fontSize: 14, color: c.accent, marginTop: 10, lineHeight: 21 },
+    sub: { fontSize: 14, color: c.textBody, marginTop: 8, lineHeight: 21 },
+    features: { marginTop: 24, gap: 10 },
+    feature: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    featureText: { fontSize: 15, color: c.textSoft },
+    footnote: { fontSize: 12, color: c.muted, marginTop: 12, lineHeight: 18 },
+    plan: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      marginTop: 12,
+    },
+    planText: { flex: 1 },
+    planTitle: { fontSize: 16, fontWeight: '600', color: c.text },
+    planPeriod: { fontSize: 13, color: c.textBody, marginTop: 2 },
+    planNote: { fontSize: 12, color: c.muted, marginTop: 2 },
+    planPrice: { fontSize: 16, fontWeight: '700', color: c.accent },
+    activeBox: {
+      marginTop: 24,
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: 16,
+    },
+    activeTitle: { fontSize: 16, fontWeight: '700', color: c.text },
+    activeSub: { fontSize: 13, color: c.textBody, marginTop: 4 },
+    spinner: { marginTop: 16 },
+    errorBox: {
+      marginTop: 16,
+      backgroundColor: c.accentBg,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorText: { fontSize: 13, color: c.accent },
+    noticeBox: {
+      marginTop: 24,
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: 16,
+    },
+    noticeTitle: { fontSize: 16, fontWeight: '700', color: c.text },
+    noticeSub: {
+      fontSize: 13,
+      color: c.textBody,
+      marginTop: 4,
+      lineHeight: 20,
+    },
+    restoreHint: {
+      fontSize: 12,
+      color: c.muted,
+      marginTop: 28,
+      lineHeight: 18,
+      textAlign: 'center',
+    },
+    restore: { marginTop: 4, alignItems: 'center', paddingVertical: 10 },
+    restoreText: {
+      fontSize: 14,
+      color: c.accent,
+      textDecorationLine: 'underline',
+    },
+    links: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 16 },
+    link: { fontSize: 13, color: c.accent, textDecorationLine: 'underline' },
+  });

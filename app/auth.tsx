@@ -26,8 +26,11 @@ import { useReadingStore } from '../lib/store/readingStore';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { emailBlockReason, MIN_PASSWORD, phoneBlockReason } from '../src/domain/authInput';
 import { formatPhone, normalizeOtp, OTP_LENGTH } from '../src/domain/phone';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 export default function AuthScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const { intent } = useLocalSearchParams<{ intent?: string }>();
@@ -98,8 +101,13 @@ export default function AuthScreen() {
 
   const Header = (
     <View style={styles.header}>
-      <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('auth.close')}>
-        <Ionicons name="close" size={26} color="#222" />
+      <Pressable
+        onPress={() => router.back()}
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityLabel={t('auth.close')}
+      >
+        <Ionicons name="close" size={26} color={c.textSoft} />
       </Pressable>
     </View>
   );
@@ -123,10 +131,17 @@ export default function AuthScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       {Header}
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.flex}
+      >
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>{allowSignUp ? t('auth.startTitle') : t('auth.loginTitle')}</Text>
-          <Text style={styles.sub}>{way === 'phone' ? t('auth.phoneSub') : t('auth.emailSub')}</Text>
+          <Text style={styles.title}>
+            {allowSignUp ? t('auth.startTitle') : t('auth.loginTitle')}
+          </Text>
+          <Text style={styles.sub}>
+            {way === 'phone' ? t('auth.phoneSub') : t('auth.emailSub')}
+          </Text>
 
           {way === 'phone' ? (
             sentTo === null ? (
@@ -139,7 +154,7 @@ export default function AuthScreen() {
                   textContentType="telephoneNumber"
                   value={phone}
                   onChangeText={setPhone}
-                  placeholderTextColor="#A8A59E"
+                  placeholderTextColor={c.faint}
                 />
                 {hint ? <Text style={styles.hint}>{hint}</Text> : null}
                 <Submit
@@ -151,7 +166,9 @@ export default function AuthScreen() {
               </>
             ) : (
               <>
-                <Text style={styles.sentTo}>{t('auth.codeSentTo', { phone: formatPhone(sentTo) })}</Text>
+                <Text style={styles.sentTo}>
+                  {t('auth.codeSentTo', { phone: formatPhone(sentTo) })}
+                </Text>
                 <TextInput
                   style={styles.input}
                   placeholder={t('auth.codePlaceholder', { n: OTP_LENGTH })}
@@ -161,7 +178,7 @@ export default function AuthScreen() {
                   maxLength={OTP_LENGTH + 2}
                   value={code}
                   onChangeText={setCode}
-                  placeholderTextColor="#A8A59E"
+                  placeholderTextColor={c.faint}
                 />
                 <Submit
                   busy={busy}
@@ -195,7 +212,7 @@ export default function AuthScreen() {
                 keyboardType="email-address"
                 value={email}
                 onChangeText={setEmail}
-                placeholderTextColor="#A8A59E"
+                placeholderTextColor={c.faint}
               />
               <TextInput
                 style={styles.input}
@@ -203,7 +220,7 @@ export default function AuthScreen() {
                 secureTextEntry
                 value={password}
                 onChangeText={setPassword}
-                placeholderTextColor="#A8A59E"
+                placeholderTextColor={c.faint}
               />
               {hint ? <Text style={styles.hint}>{hint}</Text> : null}
               <Submit
@@ -212,8 +229,13 @@ export default function AuthScreen() {
                 label={emailMode === 'in' ? t('auth.signIn') : t('auth.signUp')}
                 onPress={submitEmail}
               />
-              <Pressable onPress={() => setEmailMode(emailMode === 'in' ? 'up' : 'in')} style={styles.center}>
-                <Text style={styles.link}>{emailMode === 'in' ? t('auth.toSignUp') : t('auth.toSignIn')}</Text>
+              <Pressable
+                onPress={() => setEmailMode(emailMode === 'in' ? 'up' : 'in')}
+                style={styles.center}
+              >
+                <Text style={styles.link}>
+                  {emailMode === 'in' ? t('auth.toSignUp') : t('auth.toSignIn')}
+                </Text>
               </Pressable>
             </>
           )}
@@ -227,7 +249,9 @@ export default function AuthScreen() {
             }}
             style={styles.switchWay}
           >
-            <Text style={styles.switchWayText}>{way === 'phone' ? t('auth.useEmail') : t('auth.usePhone')}</Text>
+            <Text style={styles.switchWayText}>
+              {way === 'phone' ? t('auth.useEmail') : t('auth.usePhone')}
+            </Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -246,41 +270,68 @@ function Submit({
   label: string;
   onPress: () => void;
 }) {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const off = busy || disabled;
   return (
     <Pressable style={[styles.btn, off && styles.btnOff]} onPress={onPress} disabled={off}>
-      {busy ? <ActivityIndicator color="#FFF" /> : <Text style={styles.btnText}>{label}</Text>}
+      {busy ? (
+        <ActivityIndicator color={c.onAccent} />
+      ) : (
+        <Text style={styles.btnText}>{label}</Text>
+      )}
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  flex: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingTop: 4 },
-  body: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 32 },
-  title: { fontSize: 28, fontWeight: '700', color: '#111' },
-  sub: { fontSize: 14, color: '#8A8780', marginTop: 6, marginBottom: 24, lineHeight: 20 },
-  sentTo: { fontSize: 14, color: '#444', marginBottom: 12 },
-  input: {
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#E5E3DE',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    fontSize: 16,
-    color: '#111',
-    marginBottom: 12,
-  },
-  error: { color: '#B91C1C', fontSize: 13, marginTop: 12 },
-  hint: { color: '#8A8780', fontSize: 13, marginTop: 2, marginBottom: 6 },
-  btn: { backgroundColor: '#111', borderRadius: 12, paddingVertical: 16, alignItems: 'center', marginTop: 8 },
-  btnOff: { opacity: 0.4 },
-  btnText: { color: '#FFF', fontSize: 16, fontWeight: '600' },
-  subActions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 18 },
-  center: { alignItems: 'center', marginTop: 18 },
-  link: { color: '#B91C1C', fontSize: 14, fontWeight: '600' },
-  switchWay: { alignItems: 'center', marginTop: 28 },
-  switchWayText: { color: '#8A8780', fontSize: 14, textDecorationLine: 'underline' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    flex: { flex: 1 },
+    header: { paddingHorizontal: 16, paddingTop: 4 },
+    body: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 32 },
+    title: { fontSize: 28, fontWeight: '700', color: c.text },
+    sub: {
+      fontSize: 14,
+      color: c.muted,
+      marginTop: 6,
+      marginBottom: 24,
+      lineHeight: 20,
+    },
+    sentTo: { fontSize: 14, color: c.textBody, marginBottom: 12 },
+    input: {
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 14,
+      fontSize: 16,
+      color: c.text,
+      marginBottom: 12,
+    },
+    error: { color: c.accent, fontSize: 13, marginTop: 12 },
+    hint: { color: c.muted, fontSize: 13, marginTop: 2, marginBottom: 6 },
+    btn: {
+      backgroundColor: c.text,
+      borderRadius: 12,
+      paddingVertical: 16,
+      alignItems: 'center',
+      marginTop: 8,
+    },
+    btnOff: { opacity: 0.4 },
+    btnText: { color: c.onAccent, fontSize: 16, fontWeight: '600' },
+    subActions: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginTop: 18,
+    },
+    center: { alignItems: 'center', marginTop: 18 },
+    link: { color: c.accent, fontSize: 14, fontWeight: '600' },
+    switchWay: { alignItems: 'center', marginTop: 28 },
+    switchWayText: {
+      color: c.muted,
+      fontSize: 14,
+      textDecorationLine: 'underline',
+    },
+  });

@@ -13,8 +13,11 @@ import { BIBLE_BOOKS, getVerseStepsString } from '../../../src/data/bibleData';
 import { countVerseReads, getReadVerses, setVerseRead } from '../../../src/db/readingRepo';
 import { isChapterComplete } from '../../../src/domain/chapterCompletion';
 import { verseSizeSteps } from '../../../src/domain/dotSize';
+import { useStyles, useColors, type Colors } from '../../../lib/theme';
 
 export default function VerseGridScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const params = useLocalSearchParams<{ order: string; chapter: string }>();
   const bookOrder = Number(params.order);
@@ -42,7 +45,17 @@ export default function VerseGridScreen() {
 
   useEffect(() => {
     if (!valid) return;
-    setReadVerses(new Set(getReadVerses(getDriver(), { userId, version, cycle, bookOrder, chapter })));
+    setReadVerses(
+      new Set(
+        getReadVerses(getDriver(), {
+          userId,
+          version,
+          cycle,
+          bookOrder,
+          chapter,
+        }),
+      ),
+    );
   }, [valid, userId, version, bookOrder, chapter, cycle]);
 
   if (!book || !valid) {
@@ -60,13 +73,13 @@ export default function VerseGridScreen() {
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.gateHeader}>
           <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
-            <Ionicons name="chevron-back" size={26} color="#222" />
+            <Ionicons name="chevron-back" size={26} color={c.textSoft} />
           </Pressable>
         </View>
         {premiumReady ? (
           <PremiumGate reason="verseUnit" onDismiss={() => router.back()} />
         ) : (
-          <ActivityIndicator style={styles.gateWait} color="#B91C1C" />
+          <ActivityIndicator style={styles.gateWait} color={c.accent} />
         )}
       </SafeAreaView>
     );
@@ -85,7 +98,12 @@ export default function VerseGridScreen() {
   // 탭과 드래그가 같은 경로를 쓴다 — 드래그는 지나간 절에 같은 값을 적는다
   const setVerse = (verse: number, read: boolean) => {
     const driver = getDriver();
-    setVerseRead(driver, { ...ref, verse, read, now: new Date().toISOString() });
+    setVerseRead(driver, {
+      ...ref,
+      verse,
+      read,
+      now: new Date().toISOString(),
+    });
     setReadVerses((prev) => {
       const next = new Set(prev);
       if (read) next.add(verse);
@@ -109,14 +127,16 @@ export default function VerseGridScreen() {
     for (let v = 1; v <= upper; v++) {
       setVerseRead(driver, { ...ref, verse: v, read: target, now });
     }
-    setReadVerses(target ? new Set(Array.from({ length: verseCount }, (_v, i) => i + 1)) : new Set());
+    setReadVerses(
+      target ? new Set(Array.from({ length: verseCount }, (_v, i) => i + 1)) : new Set(),
+    );
     syncChapter(target);
   };
 
   const dots: ChapterDot[] = Array.from({ length: verseCount }, (_v, i) => ({
     chapter: i + 1, // 절 번호
     sizeStep: steps[i] ?? 0,
-    fill: readVerses.has(i + 1) ? '#111111' : null,
+    fill: readVerses.has(i + 1) ? c.text : null,
   }));
 
   return (
@@ -126,22 +146,31 @@ export default function VerseGridScreen() {
       <Stack.Screen options={{ gestureEnabled: false }} />
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="chevron-back" size={26} color="#222" />
+          <Ionicons name="chevron-back" size={26} color={c.textSoft} />
         </Pressable>
         <Text style={styles.title}>
           {bookName(book, locale)} {ch(chapter)}
         </Text>
         <Pressable onPress={() => router.push(`/reader/${bookOrder}/${chapter}`)} hitSlop={10}>
-          <Ionicons name="book-outline" size={22} color="#B91C1C" />
+          <Ionicons name="book-outline" size={22} color={c.accent} />
         </Pressable>
       </View>
-      <Text style={styles.count}>{t('verse.tracker', { read: Math.min(readVerses.size, verseCount), total: verseCount })}</Text>
+      <Text style={styles.count}>
+        {t('verse.tracker', {
+          read: Math.min(readVerses.size, verseCount),
+          total: verseCount,
+        })}
+      </Text>
 
       <Pressable
         style={[styles.chapterBtn, chapterRead && styles.chapterBtnOn]}
         onPress={markAllVerses}
       >
-        <Ionicons name={chapterRead ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={chapterRead ? '#FFF' : '#B91C1C'} />
+        <Ionicons
+          name={chapterRead ? 'checkmark-circle' : 'ellipse-outline'}
+          size={18}
+          color={chapterRead ? c.surface : c.accent}
+        />
         <Text style={[styles.chapterBtnText, chapterRead && styles.chapterBtnTextOn]}>
           {chapterRead ? t('verse.chapterDone') : t('verse.markChapter')}
         </Text>
@@ -156,9 +185,11 @@ export default function VerseGridScreen() {
         <Ionicons
           name={rangeMode ? 'git-commit' : 'git-commit-outline'}
           size={16}
-          color={rangeMode ? '#FFF' : '#8A8780'}
+          color={rangeMode ? c.surface : c.muted}
         />
-        <Text style={[styles.rangeBtnText, rangeMode && styles.rangeBtnTextOn]}>{t('verse.rangeMode')}</Text>
+        <Text style={[styles.rangeBtnText, rangeMode && styles.rangeBtnTextOn]}>
+          {t('verse.rangeMode')}
+        </Text>
       </Pressable>
 
       <ScrollView contentContainerStyle={styles.content}>
@@ -167,51 +198,94 @@ export default function VerseGridScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
-        <Pressable style={styles.nav} disabled={chapter <= 1} onPress={() => setChapter((c) => Math.max(1, c - 1))}>
-          <Text style={[styles.navText, chapter <= 1 && styles.navDisabled]}>‹ {ch(chapter - 1)}</Text>
+        <Pressable
+          style={styles.nav}
+          disabled={chapter <= 1}
+          onPress={() => setChapter((c) => Math.max(1, c - 1))}
+        >
+          <Text style={[styles.navText, chapter <= 1 && styles.navDisabled]}>
+            ‹ {ch(chapter - 1)}
+          </Text>
         </Pressable>
         <Text style={styles.navCenter}>
           {ch(chapter)} / {book.chapterCount}
         </Text>
-        <Pressable style={styles.nav} disabled={chapter >= book.chapterCount} onPress={() => setChapter((c) => Math.min(book.chapterCount, c + 1))}>
-          <Text style={[styles.navText, chapter >= book.chapterCount && styles.navDisabled]}>{ch(chapter + 1)} ›</Text>
+        <Pressable
+          style={styles.nav}
+          disabled={chapter >= book.chapterCount}
+          onPress={() => setChapter((c) => Math.min(book.chapterCount, c + 1))}
+        >
+          <Text style={[styles.navText, chapter >= book.chapterCount && styles.navDisabled]}>
+            {ch(chapter + 1)} ›
+          </Text>
         </Pressable>
       </View>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  gateHeader: { paddingHorizontal: 16, paddingVertical: 10 },
-  gateWait: { marginTop: 48 },
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4 },
-  title: { fontSize: 20, fontWeight: '700', color: '#111' },
-  count: { textAlign: 'center', fontSize: 13, color: '#8A8780', marginTop: 2, marginBottom: 10 },
-  chapterBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginHorizontal: 20, paddingVertical: 12, borderRadius: 12, borderWidth: 1.5, borderColor: '#B91C1C' },
-  chapterBtnOn: { backgroundColor: '#B91C1C' },
-  chapterBtnText: { fontSize: 14, fontWeight: '600', color: '#B91C1C' },
-  rangeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'center',
-    gap: 6,
-    marginTop: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    backgroundColor: '#EEECE6',
-  },
-  rangeBtnOn: { backgroundColor: '#111' },
-  rangeBtnText: { fontSize: 13, fontWeight: '600', color: '#8A8780' },
-  rangeBtnTextOn: { color: '#FFF' },
-  chapterBtnTextOn: { color: '#FFF' },
-  content: { padding: 20 },
-  hint: { fontSize: 12, color: '#A8A59E', marginTop: 12 },
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingVertical: 14, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
-  nav: { minWidth: 60 },
-  navText: { fontSize: 14, color: '#222', fontWeight: '600' },
-  navDisabled: { color: '#CBC9C4' },
-  navCenter: { fontSize: 13, color: '#8A8780' },
-  missing: { padding: 24, fontSize: 16, color: '#8A8780' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    gateHeader: { paddingHorizontal: 16, paddingVertical: 10 },
+    gateWait: { marginTop: 48 },
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingTop: 4,
+    },
+    title: { fontSize: 20, fontWeight: '700', color: c.text },
+    count: {
+      textAlign: 'center',
+      fontSize: 13,
+      color: c.muted,
+      marginTop: 2,
+      marginBottom: 10,
+    },
+    chapterBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      marginHorizontal: 20,
+      paddingVertical: 12,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      borderColor: c.accent,
+    },
+    chapterBtnOn: { backgroundColor: c.accent },
+    chapterBtnText: { fontSize: 14, fontWeight: '600', color: c.accent },
+    rangeBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'center',
+      gap: 6,
+      marginTop: 10,
+      paddingVertical: 8,
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      backgroundColor: c.surfaceAlt,
+    },
+    rangeBtnOn: { backgroundColor: c.text },
+    rangeBtnText: { fontSize: 13, fontWeight: '600', color: c.muted },
+    rangeBtnTextOn: { color: c.onAccent },
+    chapterBtnTextOn: { color: c.onAccent },
+    content: { padding: 20 },
+    hint: { fontSize: 12, color: c.faint, marginTop: 12 },
+    footer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 24,
+      paddingVertical: 14,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    nav: { minWidth: 60 },
+    navText: { fontSize: 14, color: c.textSoft, fontWeight: '600' },
+    navDisabled: { color: c.borderStrong },
+    navCenter: { fontSize: 13, color: c.muted },
+    missing: { padding: 24, fontSize: 16, color: c.muted },
+  });

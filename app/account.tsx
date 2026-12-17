@@ -9,7 +9,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../lib/i18n';
 import { manageSubscriptionsUrl } from '../lib/legalLinks';
@@ -19,8 +28,11 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { deletionAvailability } from '../src/domain/account';
 import { formatPhone } from '../src/domain/phone';
 import { PAID_VERSIONS } from '../src/domain/versionCatalog';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 export default function AccountScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
 
@@ -43,7 +55,10 @@ export default function AccountScreen() {
   const clearError = usePremiumStore((s) => s.clearError);
 
   const signedIn = userId !== GUEST;
-  const canDelete = deletionAvailability({ signedIn, remoteConfigured: isSupabaseConfigured });
+  const canDelete = deletionAvailability({
+    signedIn,
+    remoteConfigured: isSupabaseConfigured,
+  });
 
   // 탈퇴는 premiumStore의 busy와 다른 일이다 — 결제 중에 탈퇴 버튼이 같이 멈추면 안 된다
   const [deleting, setDeleting] = useState(false);
@@ -107,7 +122,11 @@ export default function AccountScreen() {
         onPress: () => {
           Alert.alert(t('account.deleteConfirmTitle'), t('account.deleteConfirmBody'), [
             { text: t('account.cancel'), style: 'cancel' },
-            { text: t('account.deleteConfirm'), style: 'destructive', onPress: () => void runDelete() },
+            {
+              text: t('account.deleteConfirm'),
+              style: 'destructive',
+              onPress: () => void runDelete(),
+            },
           ]);
         },
       },
@@ -123,8 +142,13 @@ export default function AccountScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('auth.close')}>
-          <Ionicons name="close" size={26} color="#222" />
+        <Pressable
+          onPress={() => router.back()}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={t('auth.close')}
+        >
+          <Ionicons name="close" size={26} color={c.textSoft} />
         </Pressable>
       </View>
 
@@ -137,7 +161,7 @@ export default function AccountScreen() {
             <Ionicons
               name={signedIn ? 'person-circle' : 'person-circle-outline'}
               size={44}
-              color={signedIn ? '#B91C1C' : '#C4C0B8'}
+              color={signedIn ? c.accent : c.dim}
             />
             <View style={styles.idText}>
               <Text style={styles.idName}>{identity}</Text>
@@ -147,11 +171,18 @@ export default function AccountScreen() {
           {signedIn ? (
             <>
               <Pressable style={styles.row} onPress={() => void sync()} disabled={syncing}>
-                <Ionicons name="sync-outline" size={20} color="#8A8780" style={styles.rowIcon} />
-                <Text style={styles.rowLabel}>{syncing ? t('account.syncing') : t('account.syncNow')}</Text>
+                <Ionicons name="sync-outline" size={20} color={c.muted} style={styles.rowIcon} />
+                <Text style={styles.rowLabel}>
+                  {syncing ? t('account.syncing') : t('account.syncNow')}
+                </Text>
               </Pressable>
               <Pressable style={styles.row} onPress={onSignOut} disabled={deleting}>
-                <Ionicons name="log-out-outline" size={20} color="#B91C1C" style={styles.rowIcon} />
+                <Ionicons
+                  name="log-out-outline"
+                  size={20}
+                  color={c.accent}
+                  style={styles.rowIcon}
+                />
                 <Text style={[styles.rowLabel, styles.danger]}>{t('account.signOut')}</Text>
               </Pressable>
               {/* 탈퇴는 로그아웃보다 아래, 안내 문구와 함께 둔다 — 둘을 나란히 놓으면 잘못 누른다 */}
@@ -162,18 +193,20 @@ export default function AccountScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('account.delete')}
               >
-                <Ionicons name="trash-outline" size={20} color="#8A8780" style={styles.rowIcon} />
-                <Text style={styles.rowLabel}>{deleting ? t('account.deleting') : t('account.delete')}</Text>
-                {deleting && <ActivityIndicator size="small" color="#8A8780" />}
+                <Ionicons name="trash-outline" size={20} color={c.muted} style={styles.rowIcon} />
+                <Text style={styles.rowLabel}>
+                  {deleting ? t('account.deleting') : t('account.delete')}
+                </Text>
+                {deleting && <ActivityIndicator size="small" color={c.muted} />}
               </Pressable>
               <Text style={styles.note}>{t('account.deleteSubNote')}</Text>
               {deleteError !== null && <Text style={styles.deleteError}>{deleteError}</Text>}
             </>
           ) : isSupabaseConfigured ? (
             <Pressable style={styles.row} onPress={() => router.push('/auth')}>
-              <Ionicons name="log-in-outline" size={20} color="#B91C1C" style={styles.rowIcon} />
+              <Ionicons name="log-in-outline" size={20} color={c.accent} style={styles.rowIcon} />
               <Text style={[styles.rowLabel, styles.danger]}>{t('account.signIn')}</Text>
-              <Ionicons name="chevron-forward" size={16} color="#C4C0B8" />
+              <Ionicons name="chevron-forward" size={16} color={c.dim} />
             </Pressable>
           ) : (
             <Text style={styles.note}>{t('account.cloudOff')}</Text>
@@ -184,31 +217,33 @@ export default function AccountScreen() {
         <Text style={styles.sectionTitle}>{t('account.subscription')}</Text>
         <View style={styles.card}>
           <Pressable style={styles.rowFirst} onPress={() => router.push('/premium')}>
-            <Ionicons name="star-outline" size={20} color="#8A8780" style={styles.rowIcon} />
+            <Ionicons name="star-outline" size={20} color={c.muted} style={styles.rowIcon} />
             <Text style={styles.rowLabel}>
               {entitlement.premium ? t('premium.active') : t('account.subFree')}
             </Text>
             <Text style={styles.rowValue}>{entitlement.premium ? '' : t('account.subSee')}</Text>
-            <Ionicons name="chevron-forward" size={16} color="#C4C0B8" style={styles.rowChevron} />
+            <Ionicons name="chevron-forward" size={16} color={c.dim} style={styles.rowChevron} />
           </Pressable>
           {entitlement.premium && (
             <>
               <Text style={styles.note}>
                 {entitlement.expiresAt === null
                   ? t('premium.activeLifetime')
-                  : t('premium.activeUntil', { date: entitlement.expiresAt.slice(0, 10) })}
+                  : t('premium.activeUntil', {
+                      date: entitlement.expiresAt.slice(0, 10),
+                    })}
               </Text>
               {/* 해지 경로는 스토어에만 있다 — 앱 안에서 링크를 제공한다 */}
               <Pressable style={styles.row} onPress={openManage}>
-                <Ionicons name="open-outline" size={20} color="#8A8780" style={styles.rowIcon} />
+                <Ionicons name="open-outline" size={20} color={c.muted} style={styles.rowIcon} />
                 <Text style={styles.rowLabel}>{t('premium.manage')}</Text>
               </Pressable>
             </>
           )}
           <Pressable style={styles.row} onPress={() => void restore()} disabled={busy}>
-            <Ionicons name="refresh-outline" size={20} color="#8A8780" style={styles.rowIcon} />
+            <Ionicons name="refresh-outline" size={20} color={c.muted} style={styles.rowIcon} />
             <Text style={styles.rowLabel}>{t('account.restore')}</Text>
-            {busy && <ActivityIndicator size="small" color="#8A8780" />}
+            {busy && <ActivityIndicator size="small" color={c.muted} />}
           </Pressable>
         </View>
 
@@ -228,9 +263,11 @@ export default function AccountScreen() {
                 accessibilityRole="button"
               >
                 <Ionicons
-                  name={owned ? 'checkmark-circle' : sellable ? 'cart-outline' : 'lock-closed-outline'}
+                  name={
+                    owned ? 'checkmark-circle' : sellable ? 'cart-outline' : 'lock-closed-outline'
+                  }
                   size={20}
-                  color={owned ? '#B91C1C' : '#8A8780'}
+                  color={owned ? c.accent : c.muted}
                   style={styles.rowIcon}
                 />
                 <View style={styles.versionText}>
@@ -256,42 +293,78 @@ export default function AccountScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  header: { paddingHorizontal: 16, paddingTop: 4 },
-  content: { padding: 20, paddingBottom: 40 },
-  title: { fontSize: 30, fontWeight: '700', color: '#111', marginBottom: 16 },
-  card: {
-    backgroundColor: '#FFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#EFEDE7',
-    overflow: 'hidden',
-    marginBottom: 16,
-  },
-  idRow: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
-  idText: { flex: 1 },
-  idName: { fontSize: 18, fontWeight: '700', color: '#111' },
-  idSub: { fontSize: 13, color: '#8A8780', marginTop: 4, lineHeight: 18 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#F2F0EB',
-  },
-  rowFirst: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 16 },
-  rowIcon: { width: 28 },
-  rowLabel: { flex: 1, fontSize: 15, color: '#333' },
-  rowValue: { fontSize: 14, color: '#8A8780' },
-  rowChevron: { marginLeft: 6 },
-  danger: { color: '#B91C1C' },
-  versionText: { flex: 1 },
-  versionAttribution: { fontSize: 12, color: '#B3B0A9', marginTop: 3, lineHeight: 17 },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: '#8A8780', marginBottom: 8, marginLeft: 4 },
-  note: { paddingHorizontal: 14, paddingBottom: 14, fontSize: 13, color: '#8A8780', lineHeight: 19 },
-  hint: { fontSize: 12, color: '#A8A59E', lineHeight: 18, marginTop: -8, marginBottom: 16, marginLeft: 4 },
-  error: { color: '#B91C1C', fontSize: 13, marginTop: 4 },
-  deleteError: { color: '#B91C1C', fontSize: 13, paddingHorizontal: 14, paddingBottom: 14, lineHeight: 19 },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: { paddingHorizontal: 16, paddingTop: 4 },
+    content: { padding: 20, paddingBottom: 40 },
+    title: { fontSize: 30, fontWeight: '700', color: c.text, marginBottom: 16 },
+    card: {
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      overflow: 'hidden',
+      marginBottom: 16,
+    },
+    idRow: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
+    idText: { flex: 1 },
+    idName: { fontSize: 18, fontWeight: '700', color: c.text },
+    idSub: { fontSize: 13, color: c.muted, marginTop: 4, lineHeight: 18 },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 14,
+      paddingVertical: 16,
+      borderTopWidth: 1,
+      borderTopColor: c.bg,
+    },
+    rowFirst: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 14,
+      paddingVertical: 16,
+    },
+    rowIcon: { width: 28 },
+    rowLabel: { flex: 1, fontSize: 15, color: c.textBody },
+    rowValue: { fontSize: 14, color: c.muted },
+    rowChevron: { marginLeft: 6 },
+    danger: { color: c.accent },
+    versionText: { flex: 1 },
+    versionAttribution: {
+      fontSize: 12,
+      color: c.faint,
+      marginTop: 3,
+      lineHeight: 17,
+    },
+    sectionTitle: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: c.muted,
+      marginBottom: 8,
+      marginLeft: 4,
+    },
+    note: {
+      paddingHorizontal: 14,
+      paddingBottom: 14,
+      fontSize: 13,
+      color: c.muted,
+      lineHeight: 19,
+    },
+    hint: {
+      fontSize: 12,
+      color: c.faint,
+      lineHeight: 18,
+      marginTop: -8,
+      marginBottom: 16,
+      marginLeft: 4,
+    },
+    error: { color: c.accent, fontSize: 13, marginTop: 4 },
+    deleteError: {
+      color: c.accent,
+      fontSize: 13,
+      paddingHorizontal: 14,
+      paddingBottom: 14,
+      lineHeight: 19,
+    },
+  });

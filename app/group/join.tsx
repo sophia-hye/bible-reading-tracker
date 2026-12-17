@@ -15,8 +15,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../../lib/i18n';
 import { useCommunityStore } from '../../lib/store/communityStore';
 import { INVITE_LENGTH, isInviteCode, normalizeInviteCode } from '../../src/domain/inviteCode';
+import { useStyles, useColors, type Colors } from '../../lib/theme';
 
 export default function JoinGroupScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const params = useLocalSearchParams<{ code?: string }>();
@@ -40,7 +43,7 @@ export default function JoinGroupScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="chevron-back" size={26} color="#222" />
+          <Ionicons name="chevron-back" size={26} color={c.textSoft} />
         </Pressable>
         <Text style={styles.title}>{t('comm.joinTitle')}</Text>
         <View style={{ width: 26 }} />
@@ -51,7 +54,7 @@ export default function JoinGroupScreen() {
         <TextInput
           style={[styles.input, styles.code]}
           placeholder={t('comm.codePlaceholder')}
-          placeholderTextColor="#A8A59E"
+          placeholderTextColor={c.faint}
           value={code}
           onChangeText={(text) => setCode(normalizeInviteCode(text))}
           autoCapitalize="characters"
@@ -64,7 +67,7 @@ export default function JoinGroupScreen() {
         <TextInput
           style={styles.input}
           placeholder={t('comm.nicknamePlaceholder')}
-          placeholderTextColor="#A8A59E"
+          placeholderTextColor={c.faint}
           value={nickname}
           onChangeText={setNickname}
           maxLength={20}
@@ -82,7 +85,7 @@ export default function JoinGroupScreen() {
           disabled={!ready || busy}
         >
           {busy ? (
-            <ActivityIndicator color="#FFF" />
+            <ActivityIndicator color={c.onAccent} />
           ) : (
             <Text style={styles.primaryText}>{t('comm.joinButton')}</Text>
           )}
@@ -92,38 +95,50 @@ export default function JoinGroupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F7' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  title: { fontSize: 17, fontWeight: '700', color: '#222' },
-  content: { padding: 20, paddingBottom: 48 },
-  label: { fontSize: 13, fontWeight: '700', color: '#55524C', marginTop: 18, marginBottom: 8 },
-  input: {
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#E5E3DE',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    fontSize: 16,
-    color: '#111',
-  },
-  code: { fontSize: 22, letterSpacing: 4, textAlign: 'center', fontWeight: '700' },
-  warn: { color: '#B45309', fontSize: 13, marginTop: 8 },
-  error: { color: '#B91C1C', fontSize: 13, marginTop: 16, lineHeight: 20 },
-  primary: {
-    marginTop: 28,
-    backgroundColor: '#222',
-    borderRadius: 14,
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  primaryOff: { opacity: 0.4 },
-  primaryText: { color: '#FFF', fontSize: 16, fontWeight: '700' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+    },
+    title: { fontSize: 17, fontWeight: '700', color: c.textSoft },
+    content: { padding: 20, paddingBottom: 48 },
+    label: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: c.textBody,
+      marginTop: 18,
+      marginBottom: 8,
+    },
+    input: {
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 14,
+      fontSize: 16,
+      color: c.text,
+    },
+    code: {
+      fontSize: 22,
+      letterSpacing: 4,
+      textAlign: 'center',
+      fontWeight: '700',
+    },
+    warn: { color: c.warn, fontSize: 13, marginTop: 8 },
+    error: { color: c.accent, fontSize: 13, marginTop: 16, lineHeight: 20 },
+    primary: {
+      marginTop: 28,
+      backgroundColor: c.textSoft,
+      borderRadius: 14,
+      paddingVertical: 16,
+      alignItems: 'center',
+    },
+    primaryOff: { opacity: 0.4 },
+    primaryText: { color: c.onAccent, fontSize: 16, fontWeight: '700' },
+  });

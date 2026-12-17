@@ -1,25 +1,23 @@
-import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React, { useMemo } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { NativeAdSlot } from "../components/NativeAdSlot";
-import { labelFor } from "../lib/bibleText";
-import { bookName, useLocale, useT } from "../lib/i18n";
-import { usePremiumStore } from "../lib/store/premiumStore";
-import { useReadingStore } from "../lib/store/readingStore";
-import { BIBLE_BOOKS } from "../src/data/bibleData";
-import { defaultMissionTarget, depthByChapter } from "../src/domain/cycle";
-import { cyclesByBook, nextCycleProgress } from "../src/domain/cycleDepth";
-import { allBookProgress, progressSummary } from "../src/domain/progress";
-import {
-  currentStreak,
-  longestStreak,
-  readDayCount,
-} from "../src/domain/streak";
-import { todayISO } from "../lib/today";
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { NativeAdSlot } from '../components/NativeAdSlot';
+import { labelFor } from '../lib/bibleText';
+import { bookName, useLocale, useT } from '../lib/i18n';
+import { usePremiumStore } from '../lib/store/premiumStore';
+import { useReadingStore } from '../lib/store/readingStore';
+import { BIBLE_BOOKS } from '../src/data/bibleData';
+import { defaultMissionTarget, depthByChapter } from '../src/domain/cycle';
+import { cyclesByBook, nextCycleProgress } from '../src/domain/cycleDepth';
+import { allBookProgress, progressSummary } from '../src/domain/progress';
+import { currentStreak, longestStreak, readDayCount } from '../src/domain/streak';
+import { todayISO } from '../lib/today';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 function StatRow({ label, value }: { label: string; value: string | number }) {
+  const styles = useStyles(makeStyles);
   return (
     <View style={styles.row}>
       <Text style={styles.label}>{label}</Text>
@@ -29,21 +27,18 @@ function StatRow({ label, value }: { label: string; value: string | number }) {
 }
 
 export default function StatsScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
-  const { entries, cycle, completed, readDates, settings, version } =
-    useReadingStore();
-  const canBookCycles = usePremiumStore((s) => s.can("bookCycles"));
+  const { entries, cycle, completed, readDates, settings, version } = useReadingStore();
+  const canBookCycles = usePremiumStore((s) => s.can('bookCycles'));
   const summary = progressSummary(entries, cycle);
-  const streakNow = useMemo(
-    () => currentStreak(readDates, todayISO()),
-    [readDates],
-  );
+  const streakNow = useMemo(() => currentStreak(readDates, todayISO()), [readDates]);
   const streakBest = useMemo(() => longestStreak(readDates), [readDates]);
   const dayCount = useMemo(() => readDayCount(readDates), [readDates]);
-  const missionTarget =
-    settings.missionTarget ?? defaultMissionTarget(completed + 1);
+  const missionTarget = settings.missionTarget ?? defaultMissionTarget(completed + 1);
 
   // 회독은 장별 깊이에서 센다 — 범위를 바꿔도 같은 자료로 셀 수 있다(FR-58)
   const depth = useMemo(() => depthByChapter(entries), [entries]);
@@ -70,36 +65,25 @@ export default function StatsScreen() {
   }, [entries, cycle]);
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top"]}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="chevron-back" size={26} color="#222" />
+          <Ionicons name="chevron-back" size={26} color={c.textSoft} />
         </Pressable>
-        <Text style={styles.title}>{t("stats.title")}</Text>
+        <Text style={styles.title}>{t('stats.title')}</Text>
         <View style={{ width: 26 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.sub}>
-          {t("stats.basis", { version: labelFor(version), n: cycle })}
-        </Text>
+        <Text style={styles.sub}>{t('stats.basis', { version: labelFor(version), n: cycle })}</Text>
 
         <View style={styles.group}>
-          <Text style={styles.groupTitle}>{t("stats.progress")}</Text>
-          <StatRow
-            label={t("stats.overall")}
-            value={`${Math.round(summary.percent * 100)}%`}
-          />
-          <StatRow
-            label={t("stats.readChapters")}
-            value={`${summary.read} / ${summary.total}`}
-          />
-          <StatRow label={t("home.ot")} value={`${summary.otRead}`} />
-          <StatRow label={t("home.nt")} value={`${summary.ntRead}`} />
-          <StatRow
-            label={t("stats.completedBooks")}
-            value={`${completedBooks} / 66`}
-          />
+          <Text style={styles.groupTitle}>{t('stats.progress')}</Text>
+          <StatRow label={t('stats.overall')} value={`${Math.round(summary.percent * 100)}%`} />
+          <StatRow label={t('stats.readChapters')} value={`${summary.read} / ${summary.total}`} />
+          <StatRow label={t('home.ot')} value={`${summary.otRead}`} />
+          <StatRow label={t('home.nt')} value={`${summary.ntRead}`} />
+          <StatRow label={t('stats.completedBooks')} value={`${completedBooks} / 66`} />
         </View>
 
         {/*
@@ -107,73 +91,60 @@ export default function StatsScreen() {
           '기준' 줄(stats.basis)에 매이지 않는 묶음으로 따로 둔다.
         */}
         <View style={styles.group}>
-          <Text style={styles.groupTitle}>{t("stats.streakGroup")}</Text>
-          <StatRow
-            label={t("stats.currentStreak")}
-            value={t("stats.days", { n: streakNow })}
-          />
-          <StatRow
-            label={t("stats.longestStreak")}
-            value={t("stats.days", { n: streakBest })}
-          />
-          <StatRow
-            label={t("stats.readDays")}
-            value={t("stats.days", { n: dayCount })}
-          />
+          <Text style={styles.groupTitle}>{t('stats.streakGroup')}</Text>
+          <StatRow label={t('stats.currentStreak')} value={t('stats.days', { n: streakNow })} />
+          <StatRow label={t('stats.longestStreak')} value={t('stats.days', { n: streakBest })} />
+          <StatRow label={t('stats.readDays')} value={t('stats.days', { n: dayCount })} />
         </View>
 
         <View style={styles.group}>
-          <Text style={styles.groupTitle}>{t("stats.cycleGroup")}</Text>
+          <Text style={styles.groupTitle}>{t('stats.cycleGroup')}</Text>
           {/* 기본 셈법은 성경 전체다 — 1,189장 중 가장 적게 읽은 장이 회독 수를 정한다 */}
           <StatRow
-            label={t("stats.wholeCycles")}
-            value={t("stats.wholeCyclesValue", { n: completed })}
+            label={t('stats.wholeCycles')}
+            value={t('stats.wholeCyclesValue', { n: completed })}
           />
           <StatRow
-            label={t("stats.towardNext", { n: toward.target })}
+            label={t('stats.towardNext', { n: toward.target })}
             value={`${toward.read} / ${toward.total}`}
           />
-          <StatRow label={t("stats.currentCycle")} value={`${cycle}`} />
+          <StatRow label={t('stats.currentCycle')} value={`${cycle}`} />
           <StatRow
-            label={t("stats.nextMission")}
-            value={
-              missionTarget != null ? `${missionTarget}` : t("home.setGoal")
-            }
+            label={t('stats.nextMission')}
+            value={missionTarget != null ? `${missionTarget}` : t('home.setGoal')}
           />
         </View>
 
         {/* 권별 회독 — 프리미엄(FR-58). 전체 회독은 위에 무료로 남는다 */}
         <View style={styles.group}>
-          <Text style={styles.groupTitle}>{t("stats.bookCycles")}</Text>
+          <Text style={styles.groupTitle}>{t('stats.bookCycles')}</Text>
           {!canBookCycles ? (
             <Pressable
               style={styles.lockedRow}
               onPress={() =>
                 router.push({
-                  pathname: "/premium",
-                  params: { reason: "bookCycles" },
+                  pathname: '/premium',
+                  params: { reason: 'bookCycles' },
                 })
               }
               accessibilityRole="button"
             >
-              <Text style={styles.lockedText}>
-                {t("stats.bookCyclesLocked")}
-              </Text>
-              <Ionicons name="lock-closed-outline" size={16} color="#B91C1C" />
+              <Text style={styles.lockedText}>{t('stats.bookCyclesLocked')}</Text>
+              <Ionicons name="lock-closed-outline" size={16} color={c.accent} />
             </Pressable>
           ) : byBook.length === 0 ? (
-            <Text style={styles.emptyText}>{t("stats.bookCyclesNone")}</Text>
+            <Text style={styles.emptyText}>{t('stats.bookCyclesNone')}</Text>
           ) : (
             <>
               <StatRow
-                label={t("stats.bookCyclesCount", { n: byBook.length })}
-                value={t("stats.wholeCyclesValue", { n: completed })}
+                label={t('stats.bookCyclesCount', { n: byBook.length })}
+                value={t('stats.wholeCyclesValue', { n: completed })}
               />
               {byBook.map(({ book, cycles }) => (
                 <StatRow
                   key={book.order}
                   label={bookName(book, locale)}
-                  value={t("stats.bookCycleValue", { n: cycles })}
+                  value={t('stats.bookCycleValue', { n: cycles })}
                 />
               ))}
             </>
@@ -187,61 +158,62 @@ export default function StatsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#FAF9F6" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 4,
-  },
-  title: { fontSize: 20, fontWeight: "700", color: "#111" },
-  content: { padding: 20, paddingBottom: 40 },
-  sub: { fontSize: 14, color: "#8A8780", marginTop: 2, marginBottom: 16 },
-  group: {
-    backgroundColor: "#FFF",
-    borderRadius: 14,
-    padding: 6,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: "#EFEDE7",
-  },
-  groupTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#8A8780",
-    letterSpacing: 1,
-    textTransform: "uppercase",
-    padding: 12,
-    paddingBottom: 6,
-  },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#F2F0EB",
-  },
-  label: { fontSize: 15, color: "#444" },
-  value: { fontSize: 15, fontWeight: "600", color: "#111" },
-  lockedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 14,
-    borderTopWidth: 1,
-    borderTopColor: "#F2F0EB",
-  },
-  lockedText: { fontSize: 15, color: "#B91C1C", flex: 1 },
-  emptyText: {
-    fontSize: 14,
-    color: "#8A8780",
-    lineHeight: 21,
-    padding: 12,
-    paddingTop: 6,
-  },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingTop: 4,
+    },
+    title: { fontSize: 20, fontWeight: '700', color: c.text },
+    content: { padding: 20, paddingBottom: 40 },
+    sub: { fontSize: 14, color: c.muted, marginTop: 2, marginBottom: 16 },
+    group: {
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      padding: 6,
+      marginBottom: 16,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    groupTitle: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: c.muted,
+      letterSpacing: 1,
+      textTransform: 'uppercase',
+      padding: 12,
+      paddingBottom: 6,
+    },
+    row: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+      borderTopWidth: 1,
+      borderTopColor: c.bg,
+    },
+    label: { fontSize: 15, color: c.textBody },
+    value: { fontSize: 15, fontWeight: '600', color: c.text },
+    lockedRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 14,
+      borderTopWidth: 1,
+      borderTopColor: c.bg,
+    },
+    lockedText: { fontSize: 15, color: c.accent, flex: 1 },
+    emptyText: {
+      fontSize: 14,
+      color: c.muted,
+      lineHeight: 21,
+      padding: 12,
+      paddingTop: 6,
+    },
+  });

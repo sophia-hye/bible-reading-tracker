@@ -8,8 +8,11 @@ import { useLocale, useT } from '../lib/i18n';
 import { useShowsAds } from '../lib/store/premiumStore';
 import { useReadingStore } from '../lib/store/readingStore';
 import { BADGES, badgeText } from '../src/domain/achievements';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 export default function BadgeModal() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
@@ -36,7 +39,7 @@ export default function BadgeModal() {
     <View style={styles.backdrop}>
       <View style={styles.card}>
         <View style={styles.star}>
-          <Ionicons name="star" size={34} color="#FFF" />
+          <Ionicons name="star" size={34} color={c.onDark} />
         </View>
         <Text style={styles.kicker}>{t('badge.kicker')}</Text>
         <Text style={styles.title}>{def ? badgeText(def.name, locale) : t('badge.fallback')}</Text>
@@ -52,14 +55,48 @@ export default function BadgeModal() {
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(20,20,20,0.92)', alignItems: 'center', justifyContent: 'center', padding: 28 },
-  card: { backgroundColor: '#FAF9F6', borderRadius: 22, padding: 28, alignItems: 'center', alignSelf: 'stretch' },
-  star: { width: 72, height: 72, borderRadius: 36, backgroundColor: '#1A1A1A', alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
-  kicker: { fontSize: 11, letterSpacing: 1.5, color: '#B91C1C', fontWeight: '700', textTransform: 'uppercase' },
-  title: { fontSize: 26, fontWeight: '700', color: '#111', marginTop: 8 },
-  desc: { fontSize: 14, color: '#8A8780', marginTop: 8, textAlign: 'center' },
-  primary: { backgroundColor: '#B91C1C', borderRadius: 26, paddingVertical: 15, alignItems: 'center', alignSelf: 'stretch', marginTop: 22 },
-  primaryText: { color: '#FFF', fontSize: 15, fontWeight: '700' },
-  ghost: { color: '#8A8780', fontSize: 14, marginTop: 14 },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(20,20,20,0.92)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 28,
+    },
+    card: {
+      backgroundColor: c.bg,
+      borderRadius: 22,
+      padding: 28,
+      alignItems: 'center',
+      alignSelf: 'stretch',
+    },
+    star: {
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      backgroundColor: c.darkCard,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 18,
+    },
+    kicker: {
+      fontSize: 11,
+      letterSpacing: 1.5,
+      color: c.accent,
+      fontWeight: '700',
+      textTransform: 'uppercase',
+    },
+    title: { fontSize: 26, fontWeight: '700', color: c.text, marginTop: 8 },
+    desc: { fontSize: 14, color: c.muted, marginTop: 8, textAlign: 'center' },
+    primary: {
+      backgroundColor: c.accent,
+      borderRadius: 26,
+      paddingVertical: 15,
+      alignItems: 'center',
+      alignSelf: 'stretch',
+      marginTop: 22,
+    },
+    primaryText: { color: c.onAccent, fontSize: 15, fontWeight: '700' },
+    ghost: { color: c.muted, fontSize: 14, marginTop: 14 },
+  });

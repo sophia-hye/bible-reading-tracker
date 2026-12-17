@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { legacyPlanToGoal, type GoalScopeKind, type ReadingGoal } from '../src/domain/goal';
 import { isReadingOrder, type ReadingOrder } from '../src/domain/readingOrder';
 import { localeFromTag, type UiLocale } from '../src/domain/uiLocale';
+import type { ThemeChoice } from '../src/domain/theme';
 import { TOTAL_BOOKS } from '../src/types/bible';
 import { GUEST_USER } from '../src/domain/userId';
 
@@ -29,6 +30,11 @@ export type CheckUnit = 'verse' | 'chapter';
 export interface AppSettings {
   onboardingDone: boolean;
   locale: Locale;
+  /**
+   * 밝게/어둡게. 기기마다 따로 둔다 - 동기화하지 않는다(SYNCED_FIELDS에 없다).
+   * 낮에 쓰는 폰과 밤에 쓰는 태블릿이 같을 까닭이 없고, locale과 같은 결이다.
+   */
+  theme: ThemeChoice;
   translation: string; // 번들 역본 — 'KRV' | 'WEB' (0.9.x의 'KJV'는 WEB으로 보정)
   order: ReadingOrder; // 통독을 어떤 차례로 — src/domain/readingOrder.ts 참조
   customOrder: number[]; // order === 'custom' — 사용자가 짠 책 order 차례
@@ -72,6 +78,7 @@ export function settingsKey(userId: string): string {
 export const DEFAULT_SETTINGS: AppSettings = {
   onboardingDone: false,
   locale: 'ko',
+  theme: 'system',
   translation: 'KRV',
   order: 'canonical',
   customOrder: [],
@@ -135,10 +142,13 @@ function sanitizeSettings(settings: AppSettings): AppSettings {
   const books = bookOrderList(settings.goalBooks);
   return {
     ...settings,
-    goalKind: GOAL_KINDS.includes(settings.goalKind) ? settings.goalKind : DEFAULT_SETTINGS.goalKind,
+    goalKind: GOAL_KINDS.includes(settings.goalKind)
+      ? settings.goalKind
+      : DEFAULT_SETTINGS.goalKind,
     goalPreset: typeof settings.goalPreset === 'string' ? settings.goalPreset : null,
     goalBooks: books,
-    goalDays: Number.isFinite(rawDays) && rawDays > 0 ? Math.floor(rawDays) : DEFAULT_SETTINGS.goalDays,
+    goalDays:
+      Number.isFinite(rawDays) && rawDays > 0 ? Math.floor(rawDays) : DEFAULT_SETTINGS.goalDays,
     goalStartedOn:
       typeof settings.goalStartedOn === 'string' && ISO_DATE.test(settings.goalStartedOn)
         ? settings.goalStartedOn
@@ -156,10 +166,21 @@ function sanitizeSettings(settings: AppSettings): AppSettings {
  */
 export function migrateSettings(raw: Record<string, unknown>): AppSettings {
   const { planId, customStartOrder, customEndOrder, customDays, ...rest } = raw;
-  const merged = sanitizeSettings({ ...DEFAULT_SETTINGS, ...rest } as AppSettings);
+  const merged = sanitizeSettings({
+    ...DEFAULT_SETTINGS,
+    ...rest,
+  } as AppSettings);
   if (typeof raw.goalKind === 'string') return merged;
-  const goal = legacyPlanToGoal({ planId, customStartOrder, customEndOrder, customDays });
-  return { ...merged, ...goalToSettings({ ...goal, startedOn: merged.goalStartedOn }) };
+  const goal = legacyPlanToGoal({
+    planId,
+    customStartOrder,
+    customEndOrder,
+    customDays,
+  });
+  return {
+    ...merged,
+    ...goalToSettings({ ...goal, startedOn: merged.goalStartedOn }),
+  };
 }
 
 /**

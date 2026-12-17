@@ -10,7 +10,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { HIGHLIGHT_FILL, type VerseRange } from './HighlightPicker';
+import { highlightFill, type VerseRange } from './HighlightPicker';
 import { attributionFor, loadChapterText } from '../lib/bibleText';
 import { getDriver } from '../lib/db/database';
 import { useT } from '../lib/i18n';
@@ -22,6 +22,7 @@ import type { HighlightColor } from '../src/domain/note';
 import { verseAtY, versesBetween, type VerseBand } from '../src/domain/verseSelect';
 import type { BibleVersion } from '../src/types/bible';
 import type { VerseLine } from '../src/types/bundledBible';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 /**
  * 읽기 화면의 한 장.
@@ -96,6 +97,8 @@ export function ChapterPage({
   jumpToVerse = null,
   jumpToken = 0,
 }: ChapterPageProps) {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const t = useT();
   const [verses, setVerses] = useState<VerseLine[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -126,7 +129,10 @@ export function ChapterPage({
     }
     pendingJump.current = null;
     // 윗여백을 조금 남긴다 - 찾아간 절이 화면 맨 위에 붙으면 앞 흐름이 보이지 않는다
-    scroller.current?.scrollTo({ y: Math.max(0, band.top - 16), animated: true });
+    scroller.current?.scrollTo({
+      y: Math.max(0, band.top - 16),
+      animated: true,
+    });
   }, []);
 
   useEffect(() => {
@@ -177,7 +183,12 @@ export function ChapterPage({
     const driver = getDriver();
     const ref = { userId, version, cycle, bookOrder, chapter };
     const willRead = !readVerses.has(verse);
-    setVerseRead(driver, { ...ref, verse, read: willRead, now: new Date().toISOString() });
+    setVerseRead(driver, {
+      ...ref,
+      verse,
+      read: willRead,
+      now: new Date().toISOString(),
+    });
     setReadVerses((prev) => {
       const next = new Set(prev);
       if (willRead) next.add(verse);
@@ -327,11 +338,18 @@ export function ChapterPage({
                 style={[styles.verseRow, picking && styles.verseRowPicking]}
                 onLayout={(event) => {
                   const { y, height } = event.nativeEvent.layout;
-                  bands.current.set(v.verse, { verse: v.verse, top: y, bottom: y + height });
+                  bands.current.set(v.verse, {
+                    verse: v.verse,
+                    top: y,
+                    bottom: y + height,
+                  });
                   // 기다리던 절이 방금 자리를 알려 주었다
                   if (pendingJump.current === v.verse) {
                     pendingJump.current = null;
-                    scroller.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+                    scroller.current?.scrollTo({
+                      y: Math.max(0, y - 16),
+                      animated: true,
+                    });
                   }
                 }}
               >
@@ -359,7 +377,9 @@ export function ChapterPage({
                     style={[
                       styles.verseText,
                       { fontSize, lineHeight: fontSize * 1.55 },
-                      color !== undefined && { backgroundColor: HIGHLIGHT_FILL[color] },
+                      color !== undefined && {
+                        backgroundColor: highlightFill(c)[color],
+                      },
                     ]}
                   >
                     {v.text}
@@ -367,7 +387,7 @@ export function ChapterPage({
                   {/* 적어 둔 절은 표시가 남는다 - 다시 찾을 수 있어야 적어 둔 보람이 있다 */}
                   {notes[v.verse] !== undefined ? (
                     <View style={styles.noteMark}>
-                      <Ionicons name="document-text" size={11} color="#B91C1C" />
+                      <Ionicons name="document-text" size={11} color={c.accent} />
                       <Text style={styles.noteMarkText} numberOfLines={1}>
                         {notes[v.verse]}
                       </Text>
@@ -390,35 +410,64 @@ export function ChapterPage({
       {/* 읽은 절 수는 하단 바가 센다. 여기서는 접근성에만 남긴다 */}
       <Text
         style={styles.srOnly}
-        accessibilityLabel={t('reader.versesRead', { read: readCount, total: shownCount })}
+        accessibilityLabel={t('reader.versesRead', {
+          read: readCount,
+          total: shownCount,
+        })}
       />
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  content: { padding: 20, paddingBottom: 30 },
-  verseRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 18 },
-  verseRowPicking: { backgroundColor: '#F1EFEA', borderRadius: 8 },
-  circle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-    marginTop: 2,
-  },
-  circleOn: { backgroundColor: '#111' },
-  circleOff: { borderWidth: 1.5, borderColor: '#CBC9C4' },
-  circleNum: { fontSize: 12, fontWeight: '700', color: '#A8A59E' },
-  circleNumOn: { color: '#FFF' },
-  verseTextBox: { flex: 1 },
-  verseText: { color: '#222' },
-  error: { marginTop: 40, textAlign: 'center', color: '#8A8780', fontSize: 14, lineHeight: 21 },
-  noteMark: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
-  noteMarkText: { flex: 1, fontSize: 12, color: '#8A8780' },
-  nudge: { fontSize: 13, color: '#B91C1C', textAlign: 'center', marginTop: 18 },
-  attribution: { marginTop: 10, fontSize: 11, color: '#B3B0A9', textAlign: 'center' },
-  srOnly: { height: 0 },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    content: { padding: 20, paddingBottom: 30 },
+    verseRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      marginBottom: 18,
+    },
+    verseRowPicking: { backgroundColor: c.surfaceAlt, borderRadius: 8 },
+    circle: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 14,
+      marginTop: 2,
+    },
+    circleOn: { backgroundColor: c.text },
+    circleOff: { borderWidth: 1.5, borderColor: c.borderStrong },
+    circleNum: { fontSize: 12, fontWeight: '700', color: c.faint },
+    circleNumOn: { color: c.onAccent },
+    verseTextBox: { flex: 1 },
+    verseText: { color: c.textSoft },
+    error: {
+      marginTop: 40,
+      textAlign: 'center',
+      color: c.muted,
+      fontSize: 14,
+      lineHeight: 21,
+    },
+    noteMark: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      marginTop: 6,
+    },
+    noteMarkText: { flex: 1, fontSize: 12, color: c.muted },
+    nudge: {
+      fontSize: 13,
+      color: c.accent,
+      textAlign: 'center',
+      marginTop: 18,
+    },
+    attribution: {
+      marginTop: 10,
+      fontSize: 11,
+      color: c.faint,
+      textAlign: 'center',
+    },
+    srOnly: { height: 0 },
+  });

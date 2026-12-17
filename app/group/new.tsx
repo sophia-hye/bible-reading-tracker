@@ -19,10 +19,13 @@ import { usePremiumStore } from '../../lib/store/premiumStore';
 import { BIBLE_BOOKS } from '../../src/data/bibleData';
 import { formatInviteCode } from '../../src/domain/inviteCode';
 import { GROUP_GOAL_KINDS, goalChaptersFor } from '../../src/domain/group';
+import { useStyles, useColors, type Colors } from '../../lib/theme';
 
 const DAY_CHOICES: readonly (number | null)[] = [null, 30, 90, 180, 365];
 
 export default function NewGroupScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
@@ -40,7 +43,11 @@ export default function NewGroupScreen() {
   // 프리미엄이 아니면 막는 대신 무엇이 무료로 남는지 보여 주는 화면으로 보낸다.
   // 그리는 중에 옮기면 React가 경고하므로 효과에서 옮긴다 — 부르는 쪽도 먼저 막는다
   useEffect(() => {
-    if (!canCreate) router.replace({ pathname: '/premium', params: { reason: 'groupCreate' } });
+    if (!canCreate)
+      router.replace({
+        pathname: '/premium',
+        params: { reason: 'groupCreate' },
+      });
   }, [canCreate, router]);
 
   const submit = async () => {
@@ -66,7 +73,7 @@ export default function NewGroupScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="chevron-back" size={26} color="#222" />
+          <Ionicons name="chevron-back" size={26} color={c.textSoft} />
         </Pressable>
         <Text style={styles.title}>{t('comm.newTitle')}</Text>
         <View style={{ width: 26 }} />
@@ -77,7 +84,7 @@ export default function NewGroupScreen() {
         <TextInput
           style={styles.input}
           placeholder={t('comm.namePlaceholder')}
-          placeholderTextColor="#A8A59E"
+          placeholderTextColor={c.faint}
           value={name}
           onChangeText={setName}
           maxLength={40}
@@ -87,7 +94,7 @@ export default function NewGroupScreen() {
         <TextInput
           style={styles.input}
           placeholder={t('comm.nicknamePlaceholder')}
-          placeholderTextColor="#A8A59E"
+          placeholderTextColor={c.faint}
           value={nickname}
           onChangeText={setNickname}
           maxLength={20}
@@ -140,7 +147,7 @@ export default function NewGroupScreen() {
           disabled={!ready || busy}
         >
           {busy ? (
-            <ActivityIndicator color="#FFF" />
+            <ActivityIndicator color={c.onAccent} />
           ) : (
             <Text style={styles.primaryText}>{t('comm.createButton')}</Text>
           )}
@@ -152,50 +159,57 @@ export default function NewGroupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F7' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  title: { fontSize: 17, fontWeight: '700', color: '#222' },
-  content: { padding: 20, paddingBottom: 48 },
-  label: { fontSize: 13, fontWeight: '700', color: '#55524C', marginTop: 18, marginBottom: 8 },
-  input: {
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#E5E3DE',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    fontSize: 16,
-    color: '#111',
-  },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#E5E3DE',
-  },
-  chipOn: { backgroundColor: '#222', borderColor: '#222' },
-  chipText: { fontSize: 14, color: '#55524C' },
-  chipTextOn: { color: '#FFF', fontWeight: '700' },
-  meta: { fontSize: 13, color: '#8A8780', marginTop: 8 },
-  error: { color: '#B91C1C', fontSize: 13, marginTop: 16, lineHeight: 20 },
-  hint: { fontSize: 12, color: '#8A8780', marginTop: 16, lineHeight: 18 },
-  primary: {
-    marginTop: 28,
-    backgroundColor: '#222',
-    borderRadius: 14,
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  primaryOff: { opacity: 0.4 },
-  primaryText: { color: '#FFF', fontSize: 16, fontWeight: '700' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+    },
+    title: { fontSize: 17, fontWeight: '700', color: c.textSoft },
+    content: { padding: 20, paddingBottom: 48 },
+    label: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: c.textBody,
+      marginTop: 18,
+      marginBottom: 8,
+    },
+    input: {
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 14,
+      fontSize: 16,
+      color: c.text,
+    },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: {
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: 999,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    chipOn: { backgroundColor: c.textSoft, borderColor: c.textSoft },
+    chipText: { fontSize: 14, color: c.textBody },
+    chipTextOn: { color: c.onAccent, fontWeight: '700' },
+    meta: { fontSize: 13, color: c.muted, marginTop: 8 },
+    error: { color: c.accent, fontSize: 13, marginTop: 16, lineHeight: 20 },
+    hint: { fontSize: 12, color: c.muted, marginTop: 16, lineHeight: 18 },
+    primary: {
+      marginTop: 28,
+      backgroundColor: c.textSoft,
+      borderRadius: 14,
+      paddingVertical: 16,
+      alignItems: 'center',
+    },
+    primaryOff: { opacity: 0.4 },
+    primaryText: { color: c.onAccent, fontSize: 16, fontWeight: '700' },
+  });

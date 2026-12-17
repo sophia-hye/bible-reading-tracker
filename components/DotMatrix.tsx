@@ -1,7 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { dotFromDelta, dotsBetween, dotsInRange, fitCols, shouldStartDrag } from '../src/domain/dotGrid';
+import {
+  dotFromDelta,
+  dotsBetween,
+  dotsInRange,
+  fitCols,
+  shouldStartDrag,
+} from '../src/domain/dotGrid';
 import type { SizeStep } from '../src/types/bible';
+import { useColors, useStyles, type Colors } from '../lib/theme';
 
 export interface ChapterDot {
   chapter: number;
@@ -79,6 +86,8 @@ export const DotMatrix = React.memo(function DotMatrix({
   onPendingChange,
   cols,
 }: Props) {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   // 열 수는 화면 폭에서 정한다 — 10열 고정(320pt)이면 좁은 화면에서 양쪽 끝 열이
   // 시스템 뒤로가기 띠에 들어가 그 열에서 시작한 드래그가 화면을 뒤로 넘긴다
   const { width } = useWindowDimensions();
@@ -88,7 +97,7 @@ export const DotMatrix = React.memo(function DotMatrix({
   const controlled = onPendingChange !== undefined;
   // 모드가 꺼져 있으면 잡아 둔 점은 보이지도, 쓰이지도 않는다 —
   // 밖에서 치우는 것이 늦어도 눌린 자리에 엉뚱한 강조가 남지 않는다
-  const held = controlled ? pendingProp ?? null : ownPending;
+  const held = controlled ? (pendingProp ?? null) : ownPending;
   const pending = rangeMode ? held : null;
   const setPending = controlled ? onPendingChange : setOwnPending;
   // 드래그 중에만 쓰는 값들 — 다시 렌더할 필요가 없어 ref에 둔다
@@ -107,7 +116,9 @@ export const DotMatrix = React.memo(function DotMatrix({
   // 밖에서 쥐는 경우는 그쪽이 치운다(여기서 건드리면 부모와 핑퐁이 된다).
   useEffect(() => {
     if (controlled) return;
-    setOwnPending((current) => (current !== null && (!rangeMode || current > dots.length) ? null : current));
+    setOwnPending((current) =>
+      current !== null && (!rangeMode || current > dots.length) ? null : current,
+    );
   }, [controlled, rangeMode, dots.length]);
 
   const responder = useMemo(() => {
@@ -121,7 +132,11 @@ export const DotMatrix = React.memo(function DotMatrix({
       set(dot.chapter, intent.current);
     };
 
-    const layout = () => ({ cols: latest.current.cols, cell: CELL, count: latest.current.dots.length });
+    const layout = () => ({
+      cols: latest.current.cols,
+      cell: CELL,
+      count: latest.current.dots.length,
+    });
 
     const reset = () => {
       startPosition.current = null;
@@ -234,7 +249,10 @@ export const DotMatrix = React.memo(function DotMatrix({
             style={[styles.cell, pending === index + 1 && styles.cellPending]}
             hitSlop={4}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: d.fill !== null, selected: pending === index + 1 }}
+            accessibilityState={{
+              checked: d.fill !== null,
+              selected: pending === index + 1,
+            }}
             accessibilityLabel={String(d.chapter)}
           >
             <View
@@ -244,7 +262,7 @@ export const DotMatrix = React.memo(function DotMatrix({
                 borderRadius: diameter(d.sizeStep) / 2,
                 borderWidth: 1.5,
                 backgroundColor: d.fill ?? 'transparent',
-                borderColor: d.fill ?? '#CBC9C4',
+                borderColor: d.fill ?? c.borderStrong,
               }}
             />
           </Pressable>
@@ -254,11 +272,22 @@ export const DotMatrix = React.memo(function DotMatrix({
   );
 });
 
-const styles = StyleSheet.create({
-  book: { marginBottom: 18, alignSelf: 'center' },
-  title: { fontSize: 15, fontWeight: '600', color: '#222', marginBottom: 6 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: CELL, height: CELL, alignItems: 'center', justifyContent: 'center' },
-  // 범위의 시작으로 잡아 둔 칸 — 다음에 누른 점까지가 적용 범위다
-  cellPending: { backgroundColor: '#EEECE6', borderRadius: 8 },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    book: { marginBottom: 18, alignSelf: 'center' },
+    title: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.textSoft,
+      marginBottom: 6,
+    },
+    grid: { flexDirection: 'row', flexWrap: 'wrap' },
+    cell: {
+      width: CELL,
+      height: CELL,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    // 범위의 시작으로 잡아 둔 칸 — 다음에 누른 점까지가 적용 범위다
+    cellPending: { backgroundColor: c.surfaceAlt, borderRadius: 8 },
+  });

@@ -11,10 +11,13 @@ import { BIBLE_BOOKS } from '../src/data/bibleData';
 import { chapterSizeStep, computeChapterSizeThresholds } from '../src/domain/dotSize';
 import { allBookProgress, progressSummary } from '../src/domain/progress';
 import { LAST_OT_ORDER, TOTAL_CHAPTERS } from '../src/types/bible';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 const THRESHOLDS = computeChapterSizeThresholds(BIBLE_BOOKS);
 
 export default function OverviewScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
@@ -30,7 +33,7 @@ export default function OverviewScreen() {
     const dots: ChapterDot[] = book.verses.map((vc, i) => ({
       chapter: i + 1,
       sizeStep: chapterSizeStep(vc, THRESHOLDS),
-      fill: isRead(book.order, i + 1) ? '#111111' : null,
+      fill: isRead(book.order, i + 1) ? c.text : null,
     }));
     const bp = byBook.get(book.order);
     const name = bookName(book, locale);
@@ -65,7 +68,7 @@ export default function OverviewScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="chevron-back" size={26} color="#222" />
+          <Ionicons name="chevron-back" size={26} color={c.textSoft} />
         </Pressable>
         <Text style={styles.title}>{t('overview.title')}</Text>
         <View style={{ width: 26 }} />
@@ -92,19 +95,44 @@ export default function OverviewScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4 },
-  title: { fontSize: 20, fontWeight: '700', color: '#111' },
-  progressWrap: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 10 },
-  progressText: { fontSize: 13, color: '#8A8780', marginBottom: 6 },
-  bar: { height: 4, borderRadius: 2, backgroundColor: '#E5E3DE', overflow: 'hidden' },
-  barFill: { height: 4, borderRadius: 2, backgroundColor: '#B91C1C' },
-  content: { padding: 20, paddingBottom: 48 },
-  section: { fontSize: 13, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase', marginTop: 16, marginBottom: 12 },
-  book: { marginBottom: 14, alignSelf: 'center' },
-  bookHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 2 },
-  bookName: { fontSize: 14, fontWeight: '600', color: '#222' },
-  bookStat: { fontSize: 12, color: '#8A8780' },
-  bookStatDone: { color: '#B91C1C', fontWeight: '600' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingTop: 4,
+    },
+    title: { fontSize: 20, fontWeight: '700', color: c.text },
+    progressWrap: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 10 },
+    progressText: { fontSize: 13, color: c.muted, marginBottom: 6 },
+    bar: {
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: c.border,
+      overflow: 'hidden',
+    },
+    barFill: { height: 4, borderRadius: 2, backgroundColor: c.accent },
+    content: { padding: 20, paddingBottom: 48 },
+    section: {
+      fontSize: 13,
+      fontWeight: '700',
+      letterSpacing: 1,
+      color: c.muted,
+      textTransform: 'uppercase',
+      marginTop: 16,
+      marginBottom: 12,
+    },
+    book: { marginBottom: 14, alignSelf: 'center' },
+    bookHead: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      justifyContent: 'space-between',
+      marginBottom: 2,
+    },
+    bookName: { fontSize: 14, fontWeight: '600', color: c.textSoft },
+    bookStat: { fontSize: 12, color: c.muted },
+    bookStatDone: { color: c.accent, fontWeight: '600' },
+  });

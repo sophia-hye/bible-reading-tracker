@@ -1,30 +1,20 @@
-import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { HIGHLIGHT_FILL } from "../components/HighlightPicker";
-import { PremiumGate } from "../components/PremiumGate";
-import { loadChapterText, type Translation } from "../lib/bibleText";
-import { getDriver } from "../lib/db/database";
-import { bookName, useLocale, useT } from "../lib/i18n";
-import { usePremiumStore } from "../lib/store/premiumStore";
-import { useReadingStore } from "../lib/store/readingStore";
-import { BIBLE_BOOKS } from "../src/data/bibleData";
-import {
-  listChapterNotes,
-  listVerseHighlights,
-  WHOLE_CHAPTER,
-} from "../src/db/noteRepo";
-import { mergeMarks, type Mark } from "../src/domain/marks";
-import { noteExcerpt } from "../src/domain/note";
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { highlightFill } from '../components/HighlightPicker';
+import { PremiumGate } from '../components/PremiumGate';
+import { loadChapterText, type Translation } from '../lib/bibleText';
+import { getDriver } from '../lib/db/database';
+import { bookName, useLocale, useT } from '../lib/i18n';
+import { usePremiumStore } from '../lib/store/premiumStore';
+import { useReadingStore } from '../lib/store/readingStore';
+import { BIBLE_BOOKS } from '../src/data/bibleData';
+import { listChapterNotes, listVerseHighlights, WHOLE_CHAPTER } from '../src/db/noteRepo';
+import { mergeMarks, type Mark } from '../src/domain/marks';
+import { noteExcerpt } from '../src/domain/note';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 /** 목록에 보여 줄 미리보기 길이 — 한 줄에 들어가는 만큼 */
 const EXCERPT = 80;
@@ -38,13 +28,15 @@ const EXCERPT = 80;
  * 날짜가 아니라 성경 차례로 늘어놓는 까닭은 src/domain/marks.ts에 적어 두었다.
  */
 export default function NotesScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
   const userId = useReadingStore((s) => s.userId);
   const version = useReadingStore((s) => s.version);
   const premiumReady = usePremiumStore((s) => s.ready);
-  const canNotes = usePremiumStore((s) => s.can("notes"));
+  const canNotes = usePremiumStore((s) => s.can('notes'));
 
   const { marks, noteCount, highlightCount } = useMemo(() => {
     const driver = getDriver();
@@ -57,22 +49,17 @@ export default function NotesScreen() {
     };
   }, [userId]);
 
-  const byOrder = useMemo(
-    () => new Map(BIBLE_BOOKS.map((b) => [b.order, b])),
-    [],
-  );
+  const byOrder = useMemo(() => new Map(BIBLE_BOOKS.map((b) => [b.order, b])), []);
 
   const open = useCallback(
     (mark: Mark) => {
       router.push({
-        pathname: "/reader/[order]/[chapter]",
+        pathname: '/reader/[order]/[chapter]',
         params: {
           order: String(mark.bookOrder),
           chapter: String(mark.chapter),
           // 장 전체 메모는 가리키는 절이 없다
-          ...(mark.verse === WHOLE_CHAPTER
-            ? {}
-            : { verse: String(mark.verse) }),
+          ...(mark.verse === WHOLE_CHAPTER ? {} : { verse: String(mark.verse) }),
         },
       });
     },
@@ -82,83 +69,65 @@ export default function NotesScreen() {
   const whereLabel = useCallback(
     (mark: Mark) => {
       const book = byOrder.get(mark.bookOrder);
-      const name =
-        book === undefined ? `${mark.bookOrder}` : bookName(book, locale);
-      const ch = locale === "en" ? `${mark.chapter}` : `${mark.chapter}장`;
+      const name = book === undefined ? `${mark.bookOrder}` : bookName(book, locale);
+      const ch = locale === 'en' ? `${mark.chapter}` : `${mark.chapter}장`;
       if (mark.verse === WHOLE_CHAPTER) return `${name} ${ch}`;
-      return locale === "en"
-        ? `${name} ${ch}:${mark.verse}`
-        : `${name} ${ch} ${mark.verse}절`;
+      return locale === 'en' ? `${name} ${ch}:${mark.verse}` : `${name} ${ch} ${mark.verse}절`;
     },
     [byOrder, locale],
   );
 
   const header = (
     <View style={styles.header}>
-      <Pressable
-        onPress={() => router.back()}
-        hitSlop={10}
-        accessibilityRole="button"
-      >
-        <Ionicons name="chevron-back" size={26} color="#222" />
+      <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
+        <Ionicons name="chevron-back" size={26} color={c.textSoft} />
       </Pressable>
-      <Text style={styles.headTitle}>{t("notes.title")}</Text>
+      <Text style={styles.headTitle}>{t('notes.title')}</Text>
       <View style={{ width: 26 }} />
     </View>
   );
 
   if (!premiumReady || !canNotes) {
     return (
-      <SafeAreaView style={styles.safe} edges={["top"]}>
+      <SafeAreaView style={styles.safe} edges={['top']}>
         {header}
         {premiumReady ? (
           <PremiumGate reason="notes" onDismiss={() => router.back()} />
         ) : (
-          <ActivityIndicator style={styles.wait} color="#B91C1C" />
+          <ActivityIndicator style={styles.wait} color={c.accent} />
         )}
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top"]}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       {header}
       {marks.length === 0 ? (
-        <Text style={styles.empty}>{t("notes.empty")}</Text>
+        <Text style={styles.empty}>{t('notes.empty')}</Text>
       ) : (
         <FlatList
           data={marks}
-          keyExtractor={(m) =>
-            `${m.kind}-${m.bookOrder}-${m.chapter}-${m.verse}`
-          }
+          keyExtractor={(m) => `${m.kind}-${m.bookOrder}-${m.chapter}-${m.verse}`}
           contentContainerStyle={styles.content}
           ListHeaderComponent={
             <Text style={styles.count}>
-              {t("notes.count", { n: noteCount })} ·{" "}
-              {t("notes.highlightCount", { n: highlightCount })}
+              {t('notes.count', { n: noteCount })} ·{' '}
+              {t('notes.highlightCount', { n: highlightCount })}
             </Text>
           }
           renderItem={({ item }) => (
-            <Pressable
-              style={styles.card}
-              onPress={() => open(item)}
-              accessibilityRole="button"
-            >
+            <Pressable style={styles.card} onPress={() => open(item)} accessibilityRole="button">
               <View style={styles.cardHead}>
-                {item.kind === "highlight" && (
+                {item.kind === 'highlight' && (
                   <View
-                    style={[
-                      styles.swatch,
-                      { backgroundColor: HIGHLIGHT_FILL[item.color] },
-                    ]}
+                    style={[styles.swatch, { backgroundColor: highlightFill(c)[item.color] }]}
                   />
                 )}
                 <Text style={styles.where}>{whereLabel(item)}</Text>
               </View>
-              {item.kind === "note" ? (
-                <Text style={styles.body}>
-                  {noteExcerpt(item.body, EXCERPT)}
-                </Text>
+              {item.kind === 'note' ? (
+                <Text style={styles.body}>{noteExcerpt(item.body, EXCERPT)}</Text>
               ) : (
                 <HighlightedVerse
                   version={version}
@@ -196,12 +165,11 @@ function HighlightedVerse({
   readonly chapter: number;
   readonly verse: number;
 }) {
+  const styles = useStyles(makeStyles);
   const [text] = useState<string | null>(() => {
     try {
       return (
-        loadChapterText(version, bookOrder, chapter).find(
-          (v) => v.verse === verse,
-        )?.text ?? null
+        loadChapterText(version, bookOrder, chapter).find((v) => v.verse === verse)?.text ?? null
       );
     } catch (error) {
       console.warn(
@@ -220,37 +188,38 @@ function HighlightedVerse({
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#FAF9F6" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  headTitle: { fontSize: 17, fontWeight: "700", color: "#111" },
-  wait: { marginTop: 40 },
-  content: { paddingHorizontal: 20, paddingBottom: 40 },
-  empty: {
-    marginTop: 40,
-    textAlign: "center",
-    fontSize: 14,
-    color: "#8A8780",
-    lineHeight: 21,
-    paddingHorizontal: 20,
-  },
-  count: { fontSize: 12, color: "#A8A59E", marginBottom: 10 },
-  card: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E7E4DC",
-    padding: 14,
-    marginBottom: 10,
-  },
-  cardHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  swatch: { width: 12, height: 12, borderRadius: 3 },
-  where: { fontSize: 13, fontWeight: "700", color: "#B91C1C" },
-  body: { fontSize: 14, color: "#333", marginTop: 6, lineHeight: 21 },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+    },
+    headTitle: { fontSize: 17, fontWeight: '700', color: c.text },
+    wait: { marginTop: 40 },
+    content: { paddingHorizontal: 20, paddingBottom: 40 },
+    empty: {
+      marginTop: 40,
+      textAlign: 'center',
+      fontSize: 14,
+      color: c.muted,
+      lineHeight: 21,
+      paddingHorizontal: 20,
+    },
+    count: { fontSize: 12, color: c.faint, marginBottom: 10 },
+    card: {
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: 14,
+      marginBottom: 10,
+    },
+    cardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    swatch: { width: 12, height: 12, borderRadius: 3 },
+    where: { fontSize: 13, fontWeight: '700', color: c.accent },
+    body: { fontSize: 14, color: c.textBody, marginTop: 6, lineHeight: 21 },
+  });

@@ -8,9 +8,18 @@ import { useLocale, useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
 import { formatDay } from '../src/domain/clockText';
 import { TOTAL_CHAPTERS } from '../src/types/bible';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 // Start 화면에서 떨어진 글자가 "산처럼 쌓인" 모습 (Figma 06 Completed)
-interface Glyph { ch: string; x: number; y: number; size: number; rot: number; op: number; red: boolean }
+interface Glyph {
+  ch: string;
+  x: number;
+  y: number;
+  size: number;
+  rot: number;
+  op: number;
+  red: boolean;
+}
 
 function mulberry32(seed: number): () => number {
   let a = seed;
@@ -47,6 +56,8 @@ function buildMountain(): Glyph[] {
 const MOUNTAIN = buildMountain();
 
 export default function CompletedScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const showsAds = useShowsAds();
   const leaving = useRef(false);
@@ -81,7 +92,7 @@ export default function CompletedScreen() {
               top: `${g.y}%`,
               fontSize: g.size,
               opacity: g.op,
-              color: g.red ? '#B91C1C' : '#1A1A1A',
+              color: g.red ? c.accent : c.text,
               transform: [{ rotate: `${g.rot}deg` }],
             }}
           >
@@ -117,18 +128,48 @@ export default function CompletedScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  top: { alignItems: 'center', paddingTop: 24 },
-  kicker: { fontSize: 12, letterSpacing: 1.5, color: '#9A968E', textTransform: 'uppercase' },
-  title: { fontSize: 36, fontWeight: '700', color: '#111', marginTop: 10 },
-  artBox: { flex: 1, alignSelf: 'stretch', marginHorizontal: 20, marginVertical: 8, position: 'relative' },
-  bottom: { alignItems: 'center', paddingHorizontal: 28 },
-  quote: { fontSize: 18, fontStyle: 'italic', color: '#333', textAlign: 'center', lineHeight: 29 },
-  ref: { fontSize: 12, letterSpacing: 1, color: '#B91C1C', marginTop: 12 },
-  meta: { fontSize: 13, color: '#8A8780', marginTop: 22, textAlign: 'center' },
-  footer: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 16, gap: 12, alignItems: 'center' },
-  primary: { backgroundColor: '#B91C1C', borderRadius: 28, paddingVertical: 16, alignItems: 'center', alignSelf: 'stretch' },
-  primaryText: { color: '#FFF', fontSize: 16, fontWeight: '700' },
-  ghost: { color: '#8A8780', fontSize: 14, marginTop: 4 },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    top: { alignItems: 'center', paddingTop: 24 },
+    kicker: {
+      fontSize: 12,
+      letterSpacing: 1.5,
+      color: c.muted,
+      textTransform: 'uppercase',
+    },
+    title: { fontSize: 36, fontWeight: '700', color: c.text, marginTop: 10 },
+    artBox: {
+      flex: 1,
+      alignSelf: 'stretch',
+      marginHorizontal: 20,
+      marginVertical: 8,
+      position: 'relative',
+    },
+    bottom: { alignItems: 'center', paddingHorizontal: 28 },
+    quote: {
+      fontSize: 18,
+      fontStyle: 'italic',
+      color: c.textBody,
+      textAlign: 'center',
+      lineHeight: 29,
+    },
+    ref: { fontSize: 12, letterSpacing: 1, color: c.accent, marginTop: 12 },
+    meta: { fontSize: 13, color: c.muted, marginTop: 22, textAlign: 'center' },
+    footer: {
+      paddingHorizontal: 24,
+      paddingTop: 20,
+      paddingBottom: 16,
+      gap: 12,
+      alignItems: 'center',
+    },
+    primary: {
+      backgroundColor: c.accent,
+      borderRadius: 28,
+      paddingVertical: 16,
+      alignItems: 'center',
+      alignSelf: 'stretch',
+    },
+    primaryText: { color: c.onAccent, fontSize: 16, fontWeight: '700' },
+    ghost: { color: c.muted, fontSize: 14, marginTop: 4 },
+  });

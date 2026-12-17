@@ -8,6 +8,7 @@ import { BIBLE_BOOKS } from '../src/data/bibleData';
 import { chapterSizeStep, computeChapterSizeThresholds } from '../src/domain/dotSize';
 import type { BibleBook } from '../src/types/bible';
 import { ChapterDot, DotMatrix, useDotGridWidth } from './DotMatrix';
+import { useColors, useStyles, type Colors } from '../lib/theme';
 
 const THRESHOLDS = computeChapterSizeThresholds(BIBLE_BOOKS);
 
@@ -51,6 +52,8 @@ export const BookDotRow = React.memo(function BookDotRow({
   locked = false,
   onLocked,
 }: Props) {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   // 책 이름과 점의 왼쪽 선을 맞춘다 — 격자는 제스처 띠를 피해 가운데로 놓인다
   const gridWidth = useDotGridWidth();
@@ -63,7 +66,7 @@ export const BookDotRow = React.memo(function BookDotRow({
         chapter: i + 1,
         sizeStep: chapterSizeStep(verseCount, THRESHOLDS),
         // 잠긴 책의 읽은 점은 흐리게 — 지운 것이 아니라 지금 목표가 아닐 뿐이다
-        fill: readMask[i] === '1' ? (locked ? '#C9C6BF' : '#111111') : null,
+        fill: readMask[i] === '1' ? (locked ? c.borderStrong : c.text) : null,
       })),
     [book, readMask, locked],
   );
@@ -127,8 +130,14 @@ export const BookDotRow = React.memo(function BookDotRow({
   );
 });
 
-const styles = StyleSheet.create({
-  book: { marginTop: 12, alignSelf: 'center' },
-  bookName: { fontSize: 15, fontWeight: '600', color: '#222', marginBottom: 2 },
-  bookNameLocked: { color: '#9A978F' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    book: { marginTop: 12, alignSelf: 'center' },
+    bookName: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.textSoft,
+      marginBottom: 2,
+    },
+    bookNameLocked: { color: c.muted },
+  });

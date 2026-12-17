@@ -13,6 +13,7 @@ import {
 } from '../src/domain/readingOrder';
 import type { BibleBook } from '../src/types/bible';
 import { BookOrderList } from './BookOrderList';
+import { useStyles, type Colors } from '../lib/theme';
 
 /** 순서 하나당 이름과 설명 — 목표 화면과 온보딩이 같은 문구를 쓰도록 한곳에 둔다 */
 const LABELS: Record<ReadingOrder, { label: string; desc: string }> = {
@@ -45,11 +46,13 @@ export function ReadingOrderPicker({
   onCustomOrderChange,
   locale,
 }: Props) {
+  const styles = useStyles(makeStyles);
   const t = useT();
 
   // 홈의 추천과 같은 함수로 세운다 — 보이는 차례와 실제 읽는 차례가 어긋나지 않게
   const arranged = useMemo(
-    () => (value === 'custom' ? readingSequence(BIBLE_BOOKS, scopeBooks, 'custom', customOrder) : []),
+    () =>
+      value === 'custom' ? readingSequence(BIBLE_BOOKS, scopeBooks, 'custom', customOrder) : [],
     [value, scopeBooks, customOrder],
   );
 
@@ -85,7 +88,9 @@ export function ReadingOrderPicker({
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
             >
-              <Text style={[styles.chipText, on && styles.chipTextOn]}>{t(LABELS[order].label)}</Text>
+              <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                {t(LABELS[order].label)}
+              </Text>
             </Pressable>
           );
         })}
@@ -96,7 +101,9 @@ export function ReadingOrderPicker({
           goalBooks가 전체 66권으로 되돌리므로, 고르지도 않은 권을 배열하게 된다 */}
       {value === 'custom' && arranged.length > 0 ? (
         <>
-          {customOrder.length === 0 ? <Text style={styles.hint}>{t('goal.orderCustomEmpty')}</Text> : null}
+          {customOrder.length === 0 ? (
+            <Text style={styles.hint}>{t('goal.orderCustomEmpty')}</Text>
+          ) : null}
           <BookOrderList books={arranged} onMove={move} onMoveToTop={moveToTop} locale={locale} />
           <Pressable
             onPress={() => onCustomOrderChange([])}
@@ -112,22 +119,27 @@ export function ReadingOrderPicker({
   );
 }
 
-const styles = StyleSheet.create({
-  // 네 개가 한 줄에 들어가면 글자가 잘린다 — 2x2로 접는다
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    flexGrow: 1,
-    flexBasis: '45%',
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: '#EEECE6',
-    alignItems: 'center',
-  },
-  chipOn: { backgroundColor: '#111' },
-  chipText: { fontSize: 13, fontWeight: '600', color: '#8A8780' },
-  chipTextOn: { color: '#FFF' },
-  desc: { fontSize: 13, color: '#8A8780', marginTop: 10, lineHeight: 19 },
-  hint: { fontSize: 12, color: '#A8A59E', marginTop: 8 },
-  reset: { alignSelf: 'flex-start', paddingVertical: 10 },
-  resetText: { fontSize: 13, color: '#8A8780', textDecorationLine: 'underline' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    // 네 개가 한 줄에 들어가면 글자가 잘린다 — 2x2로 접는다
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: {
+      flexGrow: 1,
+      flexBasis: '45%',
+      paddingVertical: 10,
+      borderRadius: 10,
+      backgroundColor: c.surfaceAlt,
+      alignItems: 'center',
+    },
+    chipOn: { backgroundColor: c.text },
+    chipText: { fontSize: 13, fontWeight: '600', color: c.muted },
+    chipTextOn: { color: c.onAccent },
+    desc: { fontSize: 13, color: c.muted, marginTop: 10, lineHeight: 19 },
+    hint: { fontSize: 12, color: c.faint, marginTop: 8 },
+    reset: { alignSelf: 'flex-start', paddingVertical: 10 },
+    resetText: {
+      fontSize: 13,
+      color: c.muted,
+      textDecorationLine: 'underline',
+    },
+  });

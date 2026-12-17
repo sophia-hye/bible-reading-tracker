@@ -10,18 +10,46 @@ import { useReadingStore } from '../lib/store/readingStore';
 import { progressSummary } from '../src/domain/progress';
 import { currentStreak } from '../src/domain/streak';
 import { TOTAL_CHAPTERS } from '../src/types/bible';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 function Ring({ percent }: { percent: number }) {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const size = 150;
   const sw = 12;
   const r = (size - sw) / 2;
-  const c = 2 * Math.PI * r;
-  const off = c * (1 - Math.min(Math.max(percent, 0), 1));
+  const circumference = 2 * Math.PI * r;
+  const off = circumference * (1 - Math.min(Math.max(percent, 0), 1));
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+    <View
+      style={{
+        width: size,
+        height: size,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
       <Svg width={size} height={size}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="#3A3A3A" strokeWidth={sw} fill="none" />
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="#B91C1C" strokeWidth={sw} fill="none" strokeDasharray={c} strokeDashoffset={off} strokeLinecap="round" transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={c.darkCardLine}
+          strokeWidth={sw}
+          fill="none"
+        />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={c.accent}
+          strokeWidth={sw}
+          fill="none"
+          strokeDasharray={circumference}
+          strokeDashoffset={off}
+          strokeLinecap="round"
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
       </Svg>
       <Text style={styles.ringPct}>{Math.round(percent * 100)}%</Text>
     </View>
@@ -29,6 +57,8 @@ function Ring({ percent }: { percent: number }) {
 }
 
 export default function ShareScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
@@ -54,7 +84,7 @@ export default function ShareScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>{t('share.title')}</Text>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="close" size={26} color="#222" />
+          <Ionicons name="close" size={26} color={c.textSoft} />
         </Pressable>
       </View>
 
@@ -74,7 +104,7 @@ export default function ShareScreen() {
         </View>
 
         <Pressable style={styles.primary} onPress={onShare}>
-          <Ionicons name="share-outline" size={18} color="#FFF" />
+          <Ionicons name="share-outline" size={18} color={c.onAccent} />
           <Text style={styles.primaryText}>{t('share.button')}</Text>
         </Pressable>
       </View>
@@ -82,18 +112,60 @@ export default function ShareScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 8 },
-  title: { fontSize: 20, fontWeight: '700', color: '#111' },
-  body: { flex: 1, padding: 20, justifyContent: 'center' },
-  card: { backgroundColor: '#1A1A1A', borderRadius: 22, padding: 28, alignItems: 'center' },
-  cardKicker: { fontSize: 11, letterSpacing: 1.5, color: '#9A968E', textTransform: 'uppercase', marginBottom: 18 },
-  ringPct: { position: 'absolute', fontSize: 30, fontWeight: '700', color: '#FFF' },
-  cardStat: { fontSize: 15, color: '#E8E5DE', marginTop: 18 },
-  cardSub: { fontSize: 13, color: '#9A968E', marginTop: 4 },
-  cardQuote: { fontSize: 16, fontStyle: 'italic', color: '#E8E5DE', marginTop: 22 },
-  cardBrand: { fontSize: 10, letterSpacing: 1.5, color: '#6B6862', marginTop: 22 },
-  primary: { flexDirection: 'row', gap: 8, backgroundColor: '#B91C1C', borderRadius: 28, paddingVertical: 16, alignItems: 'center', justifyContent: 'center', marginTop: 24 },
-  primaryText: { color: '#FFF', fontSize: 16, fontWeight: '700' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingTop: 8,
+    },
+    title: { fontSize: 20, fontWeight: '700', color: c.text },
+    body: { flex: 1, padding: 20, justifyContent: 'center' },
+    card: {
+      backgroundColor: c.darkCard,
+      borderRadius: 22,
+      padding: 28,
+      alignItems: 'center',
+    },
+    cardKicker: {
+      fontSize: 11,
+      letterSpacing: 1.5,
+      color: c.muted,
+      textTransform: 'uppercase',
+      marginBottom: 18,
+    },
+    ringPct: {
+      position: 'absolute',
+      fontSize: 30,
+      fontWeight: '700',
+      color: c.onDark,
+    },
+    cardStat: { fontSize: 15, color: c.onDark, marginTop: 18 },
+    cardSub: { fontSize: 13, color: c.muted, marginTop: 4 },
+    cardQuote: {
+      fontSize: 16,
+      fontStyle: 'italic',
+      color: c.onDark,
+      marginTop: 22,
+    },
+    cardBrand: {
+      fontSize: 10,
+      letterSpacing: 1.5,
+      color: c.muted,
+      marginTop: 22,
+    },
+    primary: {
+      flexDirection: 'row',
+      gap: 8,
+      backgroundColor: c.accent,
+      borderRadius: 28,
+      paddingVertical: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 24,
+    },
+    primaryText: { color: c.onAccent, fontSize: 16, fontWeight: '700' },
+  });

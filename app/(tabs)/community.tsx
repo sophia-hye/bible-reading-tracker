@@ -21,8 +21,10 @@ import { useReadingStore } from '../../lib/store/readingStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { formatInviteCode, inviteUrl } from '../../src/domain/inviteCode';
 import { groupMemberProgress, groupProgress } from '../../src/domain/groupProgress';
+import { useStyles, useColors, type Colors } from '../../lib/theme';
 
 function Avatar({ name }: { name: string }) {
+  const styles = useStyles(makeStyles);
   return (
     <View style={styles.avatar}>
       <Text style={styles.avatarText}>{name.slice(0, 1)}</Text>
@@ -31,6 +33,8 @@ function Avatar({ name }: { name: string }) {
 }
 
 export default function CommunityScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const userId = useReadingStore((s) => s.userId);
   const signedIn = userId !== 'local';
@@ -61,7 +65,7 @@ export default function CommunityScreen() {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.gate}>
-          <Ionicons name="people-outline" size={48} color="#C4C0B8" />
+          <Ionicons name="people-outline" size={48} color={c.dim} />
           <Text style={styles.gateTitle}>{t('comm.gateTitle')}</Text>
           <Text style={styles.gateSub}>
             {isSupabaseConfigured ? t('comm.gateSignedOut') : t('comm.gateNoServer')}
@@ -118,11 +122,11 @@ export default function CommunityScreen() {
           </Pressable>
         )}
 
-        {!ready && loading && <ActivityIndicator style={styles.spinner} color="#8A8780" />}
+        {!ready && loading && <ActivityIndicator style={styles.spinner} color={c.muted} />}
 
         {ready && groups.length === 0 && (
           <View style={styles.empty}>
-            <Ionicons name="people-circle-outline" size={44} color="#C4C0B8" />
+            <Ionicons name="people-circle-outline" size={44} color={c.dim} />
             <Text style={styles.emptyTitle}>{t('comm.empty')}</Text>
             <Text style={styles.emptyBody}>{t('comm.emptyBody')}</Text>
           </View>
@@ -150,12 +154,16 @@ export default function CommunityScreen() {
           <>
             <Text style={styles.groupName}>{active.name}</Text>
             <Text style={styles.code}>
-              {t('comm.inviteCode', { code: formatInviteCode(active.inviteCode) })}
+              {t('comm.inviteCode', {
+                code: formatInviteCode(active.inviteCode),
+              })}
             </Text>
 
             <View style={styles.card}>
               <Text style={styles.cardKicker}>
-                {t('comm.groupKicker', { goal: goalScopeName(active.goalKind, locale) })}
+                {t('comm.groupKicker', {
+                  goal: goalScopeName(active.goalKind, locale),
+                })}
               </Text>
               <View style={styles.cardRow}>
                 <Text style={styles.cardPct}>{pct}%</Text>
@@ -185,7 +193,10 @@ export default function CommunityScreen() {
                   </View>
                   <BookProgressBar percent={m.percent} />
                   <Text style={styles.memberMeta}>
-                    {t('comm.memberMeta', { n: m.chapters.toLocaleString(), streak: m.streak })}
+                    {t('comm.memberMeta', {
+                      n: m.chapters.toLocaleString(),
+                      streak: m.streak,
+                    })}
                   </Text>
                 </View>
               </View>
@@ -200,27 +211,35 @@ export default function CommunityScreen() {
 
         <View style={styles.actions}>
           <Pressable style={styles.action} onPress={startGroup}>
-            <Ionicons name="add-circle-outline" size={20} color="#8A8780" style={{ width: 28 }} />
+            <Ionicons name="add-circle-outline" size={20} color={c.muted} style={{ width: 28 }} />
             <Text style={styles.actionText}>{t('comm.create')}</Text>
-            <Ionicons name="chevron-forward" size={16} color="#C4C0B8" />
+            <Ionicons name="chevron-forward" size={16} color={c.dim} />
           </Pressable>
           <Pressable style={styles.action} onPress={() => router.push('/group/join')}>
-            <Ionicons name="key-outline" size={20} color="#8A8780" style={{ width: 28 }} />
+            <Ionicons name="key-outline" size={20} color={c.muted} style={{ width: 28 }} />
             <Text style={styles.actionText}>{t('comm.join')}</Text>
-            <Ionicons name="chevron-forward" size={16} color="#C4C0B8" />
+            <Ionicons name="chevron-forward" size={16} color={c.dim} />
           </Pressable>
         </View>
 
         <View style={styles.links}>
           {[
-            { icon: 'trophy-outline' as const, label: t('comm.leaderboard'), href: '/leaderboard' },
-            { icon: 'flame-outline' as const, label: t('comm.challenges'), href: '/challenges' },
+            {
+              icon: 'trophy-outline' as const,
+              label: t('comm.leaderboard'),
+              href: '/leaderboard',
+            },
+            {
+              icon: 'flame-outline' as const,
+              label: t('comm.challenges'),
+              href: '/challenges',
+            },
             { icon: 'leaf-outline' as const, label: t('comm.qt'), href: '/qt' },
           ].map((l) => (
             <Pressable key={l.href} style={styles.linkRow} onPress={() => router.push(l.href)}>
-              <Ionicons name={l.icon} size={20} color="#8A8780" style={{ width: 28 }} />
+              <Ionicons name={l.icon} size={20} color={c.muted} style={{ width: 28 }} />
               <Text style={styles.linkText}>{l.label}</Text>
-              <Ionicons name="chevron-forward" size={16} color="#C4C0B8" />
+              <Ionicons name="chevron-forward" size={16} color={c.dim} />
             </Pressable>
           ))}
         </View>
@@ -235,93 +254,170 @@ export default function CommunityScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F7' },
-  content: { padding: 20, paddingBottom: 48 },
-  h1: { fontSize: 22, fontWeight: '800', color: '#222', marginBottom: 14 },
-  gate: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  gateTitle: { fontSize: 18, fontWeight: '700', color: '#222', marginTop: 14 },
-  gateSub: { fontSize: 14, color: '#8A8780', marginTop: 8, textAlign: 'center', lineHeight: 21 },
-  primary: {
-    marginTop: 20,
-    backgroundColor: '#222',
-    borderRadius: 14,
-    paddingHorizontal: 28,
-    paddingVertical: 14,
-  },
-  primaryText: { color: '#FFF', fontSize: 15, fontWeight: '700' },
-  spinner: { marginTop: 24 },
-  errorBox: { backgroundColor: '#FDECEC', borderRadius: 12, padding: 14, marginBottom: 14 },
-  errorText: { color: '#B91C1C', fontSize: 13, lineHeight: 20 },
-  errorRetry: { color: '#B91C1C', fontSize: 13, fontWeight: '700', marginTop: 6 },
-  empty: { alignItems: 'center', paddingVertical: 28 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#222', marginTop: 12 },
-  emptyBody: {
-    fontSize: 14,
-    color: '#8A8780',
-    marginTop: 6,
-    textAlign: 'center',
-    lineHeight: 21,
-  },
-  switcher: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
-  switchChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#E5E3DE',
-  },
-  switchChipOn: { backgroundColor: '#222', borderColor: '#222' },
-  switchText: { fontSize: 13, color: '#55524C' },
-  switchTextOn: { color: '#FFF', fontWeight: '700' },
-  groupName: { fontSize: 17, fontWeight: '700', color: '#222' },
-  code: { fontSize: 13, color: '#8A8780', marginTop: 4, letterSpacing: 1 },
-  card: { backgroundColor: '#FFF', borderRadius: 16, padding: 18, marginTop: 14 },
-  cardKicker: { fontSize: 12, color: '#8A8780' },
-  cardRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: 6 },
-  cardPct: { fontSize: 30, fontWeight: '800', color: '#222' },
-  cardCount: { fontSize: 13, color: '#55524C', paddingBottom: 6 },
-  cardBar: {
-    height: 8,
-    backgroundColor: '#EFEDE8',
-    borderRadius: 4,
-    marginTop: 12,
-    overflow: 'hidden',
-  },
-  cardBarFill: { height: 8, backgroundColor: '#222', borderRadius: 4 },
-  section: { fontSize: 13, fontWeight: '700', color: '#55524C', marginTop: 24, marginBottom: 10 },
-  member: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#EFEDE8',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: { fontSize: 15, fontWeight: '700', color: '#55524C' },
-  memberBody: { flex: 1 },
-  memberTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  memberName: { fontSize: 14, color: '#222', fontWeight: '600' },
-  memberPct: { fontSize: 13, color: '#8A8780' },
-  memberMeta: { fontSize: 11, color: '#A8A59E', marginTop: 4 },
-  hint: { fontSize: 12, color: '#A8A59E', marginTop: 2, lineHeight: 18 },
-  invite: {
-    marginTop: 18,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#222',
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  inviteText: { fontSize: 15, fontWeight: '700', color: '#222' },
-  actions: { marginTop: 24, backgroundColor: '#FFF', borderRadius: 16, overflow: 'hidden' },
-  action: { flexDirection: 'row', alignItems: 'center', padding: 16 },
-  actionText: { flex: 1, fontSize: 15, color: '#222' },
-  links: { marginTop: 16, backgroundColor: '#FFF', borderRadius: 16, overflow: 'hidden' },
-  linkRow: { flexDirection: 'row', alignItems: 'center', padding: 16 },
-  linkText: { flex: 1, fontSize: 15, color: '#222' },
-  leave: { marginTop: 28, alignItems: 'center', paddingVertical: 12 },
-  leaveText: { fontSize: 14, color: '#B91C1C' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    content: { padding: 20, paddingBottom: 48 },
+    h1: {
+      fontSize: 22,
+      fontWeight: '800',
+      color: c.textSoft,
+      marginBottom: 14,
+    },
+    gate: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 32,
+    },
+    gateTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: c.textSoft,
+      marginTop: 14,
+    },
+    gateSub: {
+      fontSize: 14,
+      color: c.muted,
+      marginTop: 8,
+      textAlign: 'center',
+      lineHeight: 21,
+    },
+    primary: {
+      marginTop: 20,
+      backgroundColor: c.textSoft,
+      borderRadius: 14,
+      paddingHorizontal: 28,
+      paddingVertical: 14,
+    },
+    primaryText: { color: c.onAccent, fontSize: 15, fontWeight: '700' },
+    spinner: { marginTop: 24 },
+    errorBox: {
+      backgroundColor: c.accentBg,
+      borderRadius: 12,
+      padding: 14,
+      marginBottom: 14,
+    },
+    errorText: { color: c.accent, fontSize: 13, lineHeight: 20 },
+    errorRetry: {
+      color: c.accent,
+      fontSize: 13,
+      fontWeight: '700',
+      marginTop: 6,
+    },
+    empty: { alignItems: 'center', paddingVertical: 28 },
+    emptyTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: c.textSoft,
+      marginTop: 12,
+    },
+    emptyBody: {
+      fontSize: 14,
+      color: c.muted,
+      marginTop: 6,
+      textAlign: 'center',
+      lineHeight: 21,
+    },
+    switcher: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginBottom: 14,
+    },
+    switchChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 999,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    switchChipOn: { backgroundColor: c.textSoft, borderColor: c.textSoft },
+    switchText: { fontSize: 13, color: c.textBody },
+    switchTextOn: { color: c.onAccent, fontWeight: '700' },
+    groupName: { fontSize: 17, fontWeight: '700', color: c.textSoft },
+    code: { fontSize: 13, color: c.muted, marginTop: 4, letterSpacing: 1 },
+    card: {
+      backgroundColor: c.surface,
+      borderRadius: 16,
+      padding: 18,
+      marginTop: 14,
+    },
+    cardKicker: { fontSize: 12, color: c.muted },
+    cardRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      gap: 10,
+      marginTop: 6,
+    },
+    cardPct: { fontSize: 30, fontWeight: '800', color: c.textSoft },
+    cardCount: { fontSize: 13, color: c.textBody, paddingBottom: 6 },
+    cardBar: {
+      height: 8,
+      backgroundColor: c.surfaceAlt,
+      borderRadius: 4,
+      marginTop: 12,
+      overflow: 'hidden',
+    },
+    cardBarFill: { height: 8, backgroundColor: c.textSoft, borderRadius: 4 },
+    section: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: c.textBody,
+      marginTop: 24,
+      marginBottom: 10,
+    },
+    member: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      marginBottom: 14,
+    },
+    avatar: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: c.surfaceAlt,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarText: { fontSize: 15, fontWeight: '700', color: c.textBody },
+    memberBody: { flex: 1 },
+    memberTop: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 6,
+    },
+    memberName: { fontSize: 14, color: c.textSoft, fontWeight: '600' },
+    memberPct: { fontSize: 13, color: c.muted },
+    memberMeta: { fontSize: 11, color: c.faint, marginTop: 4 },
+    hint: { fontSize: 12, color: c.faint, marginTop: 2, lineHeight: 18 },
+    invite: {
+      marginTop: 18,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.textSoft,
+      paddingVertical: 14,
+      alignItems: 'center',
+    },
+    inviteText: { fontSize: 15, fontWeight: '700', color: c.textSoft },
+    actions: {
+      marginTop: 24,
+      backgroundColor: c.surface,
+      borderRadius: 16,
+      overflow: 'hidden',
+    },
+    action: { flexDirection: 'row', alignItems: 'center', padding: 16 },
+    actionText: { flex: 1, fontSize: 15, color: c.textSoft },
+    links: {
+      marginTop: 16,
+      backgroundColor: c.surface,
+      borderRadius: 16,
+      overflow: 'hidden',
+    },
+    linkRow: { flexDirection: 'row', alignItems: 'center', padding: 16 },
+    linkText: { flex: 1, fontSize: 15, color: c.textSoft },
+    leave: { marginTop: 28, alignItems: 'center', paddingVertical: 12 },
+    leaveText: { fontSize: 14, color: c.accent },
+  });

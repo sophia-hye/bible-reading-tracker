@@ -11,12 +11,15 @@ import { BIBLE_BOOKS } from '../src/data/bibleData';
 import { buildReadingStat } from '../src/domain/readingStat';
 import { challengeProgress } from '../src/domain/challengeProgress';
 import { CHALLENGE_PRESETS, goalChaptersFor } from '../src/domain/group';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
 export default function ChallengesScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
@@ -63,7 +66,7 @@ export default function ChallengesScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="chevron-back" size={26} color="#222" />
+          <Ionicons name="chevron-back" size={26} color={c.textSoft} />
         </Pressable>
         <Text style={styles.title}>{t('chal.title')}</Text>
         <View style={{ width: 26 }} />
@@ -77,11 +80,11 @@ export default function ChallengesScreen() {
           </Pressable>
         )}
 
-        {!ready && loading && <ActivityIndicator style={styles.spinner} color="#8A8780" />}
+        {!ready && loading && <ActivityIndicator style={styles.spinner} color={c.muted} />}
 
         {ready && groups.length === 0 && (
           <View style={styles.empty}>
-            <Ionicons name="flame-outline" size={44} color="#C4C0B8" />
+            <Ionicons name="flame-outline" size={44} color={c.dim} />
             <Text style={styles.emptyBody}>{t('chal.needGroup')}</Text>
             <Pressable style={styles.primary} onPress={() => router.push('/group/join')}>
               <Text style={styles.primaryText}>{t('comm.join')}</Text>
@@ -201,83 +204,115 @@ export default function ChallengesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F7' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  title: { fontSize: 17, fontWeight: '700', color: '#222' },
-  content: { padding: 20, paddingBottom: 48 },
-  errorBox: { backgroundColor: '#FDECEC', borderRadius: 12, padding: 14, marginBottom: 14 },
-  errorText: { color: '#B91C1C', fontSize: 13, lineHeight: 20 },
-  errorRetry: { color: '#B91C1C', fontSize: 13, fontWeight: '700', marginTop: 6 },
-  spinner: { marginTop: 24 },
-  empty: { alignItems: 'center', paddingVertical: 32 },
-  emptyCard: { backgroundColor: '#FFF', borderRadius: 16, padding: 18 },
-  emptyTitle: { fontSize: 15, fontWeight: '700', color: '#222' },
-  emptyBody: {
-    fontSize: 14,
-    color: '#8A8780',
-    marginTop: 8,
-    textAlign: 'center',
-    lineHeight: 21,
-  },
-  primary: {
-    marginTop: 18,
-    backgroundColor: '#222',
-    borderRadius: 14,
-    paddingHorizontal: 24,
-    paddingVertical: 13,
-  },
-  primaryText: { color: '#FFF', fontSize: 15, fontWeight: '700' },
-  switcher: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
-  switchChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#E5E3DE',
-  },
-  switchChipOn: { backgroundColor: '#222', borderColor: '#222' },
-  switchText: { fontSize: 13, color: '#55524C' },
-  switchTextOn: { color: '#FFF', fontWeight: '700' },
-  section: { fontSize: 13, fontWeight: '700', color: '#55524C', marginTop: 22, marginBottom: 10 },
-  card: { backgroundColor: '#FFF', borderRadius: 16, padding: 18, marginBottom: 10 },
-  cardKicker: { fontSize: 12, color: '#8A8780' },
-  cardTitle: { fontSize: 18, fontWeight: '800', color: '#222', marginTop: 4 },
-  bar: {
-    height: 8,
-    backgroundColor: '#EFEDE8',
-    borderRadius: 4,
-    marginTop: 12,
-    overflow: 'hidden',
-  },
-  barFill: { height: 8, backgroundColor: '#222', borderRadius: 4 },
-  cardMeta: { fontSize: 13, color: '#55524C', marginTop: 10 },
-  cardState: { fontSize: 12, color: '#8A8780', marginTop: 4 },
-  hint: { fontSize: 12, color: '#A8A59E', marginTop: 4, lineHeight: 18 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFF',
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 8,
-  },
-  rowTitle: { fontSize: 15, color: '#222', fontWeight: '600' },
-  rowSub: { fontSize: 12, color: '#8A8780', marginTop: 4 },
-  join: {
-    marginTop: 12,
-    backgroundColor: '#222',
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    alignSelf: 'flex-start',
-  },
-  joinText: { color: '#FFF', fontSize: 13, fontWeight: '700' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+    },
+    title: { fontSize: 17, fontWeight: '700', color: c.textSoft },
+    content: { padding: 20, paddingBottom: 48 },
+    errorBox: {
+      backgroundColor: c.accentBg,
+      borderRadius: 12,
+      padding: 14,
+      marginBottom: 14,
+    },
+    errorText: { color: c.accent, fontSize: 13, lineHeight: 20 },
+    errorRetry: {
+      color: c.accent,
+      fontSize: 13,
+      fontWeight: '700',
+      marginTop: 6,
+    },
+    spinner: { marginTop: 24 },
+    empty: { alignItems: 'center', paddingVertical: 32 },
+    emptyCard: { backgroundColor: c.surface, borderRadius: 16, padding: 18 },
+    emptyTitle: { fontSize: 15, fontWeight: '700', color: c.textSoft },
+    emptyBody: {
+      fontSize: 14,
+      color: c.muted,
+      marginTop: 8,
+      textAlign: 'center',
+      lineHeight: 21,
+    },
+    primary: {
+      marginTop: 18,
+      backgroundColor: c.textSoft,
+      borderRadius: 14,
+      paddingHorizontal: 24,
+      paddingVertical: 13,
+    },
+    primaryText: { color: c.onAccent, fontSize: 15, fontWeight: '700' },
+    switcher: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginBottom: 14,
+    },
+    switchChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 999,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    switchChipOn: { backgroundColor: c.textSoft, borderColor: c.textSoft },
+    switchText: { fontSize: 13, color: c.textBody },
+    switchTextOn: { color: c.onAccent, fontWeight: '700' },
+    section: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: c.textBody,
+      marginTop: 22,
+      marginBottom: 10,
+    },
+    card: {
+      backgroundColor: c.surface,
+      borderRadius: 16,
+      padding: 18,
+      marginBottom: 10,
+    },
+    cardKicker: { fontSize: 12, color: c.muted },
+    cardTitle: {
+      fontSize: 18,
+      fontWeight: '800',
+      color: c.textSoft,
+      marginTop: 4,
+    },
+    bar: {
+      height: 8,
+      backgroundColor: c.surfaceAlt,
+      borderRadius: 4,
+      marginTop: 12,
+      overflow: 'hidden',
+    },
+    barFill: { height: 8, backgroundColor: c.textSoft, borderRadius: 4 },
+    cardMeta: { fontSize: 13, color: c.textBody, marginTop: 10 },
+    cardState: { fontSize: 12, color: c.muted, marginTop: 4 },
+    hint: { fontSize: 12, color: c.faint, marginTop: 4, lineHeight: 18 },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      padding: 16,
+      marginBottom: 8,
+    },
+    rowTitle: { fontSize: 15, color: c.textSoft, fontWeight: '600' },
+    rowSub: { fontSize: 12, color: c.muted, marginTop: 4 },
+    join: {
+      marginTop: 12,
+      backgroundColor: c.textSoft,
+      borderRadius: 999,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      alignSelf: 'flex-start',
+    },
+    joinText: { color: c.onAccent, fontSize: 13, fontWeight: '700' },
+  });

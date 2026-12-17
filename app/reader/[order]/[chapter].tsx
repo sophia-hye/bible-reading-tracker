@@ -40,6 +40,7 @@ import { neighborBooks, readingSequence } from '../../../src/domain/readingOrder
 import { commonColor, versesBetween } from '../../../src/domain/verseSelect';
 import type { HighlightColor } from '../../../src/domain/note';
 import { PAID_VERSIONS } from '../../../src/domain/versionCatalog';
+import { useStyles, useColors, type Colors } from '../../../lib/theme';
 
 const FONT_SIZES = [16, 18, 21];
 
@@ -66,8 +67,14 @@ const ADVANCE_DELAY_MS = 260;
  * 메모·색·고르는 손짓은 장마다 따로 있어야 한다.
  */
 export default function ReaderScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
-  const params = useLocalSearchParams<{ order: string; chapter: string; verse?: string }>();
+  const params = useLocalSearchParams<{
+    order: string;
+    chapter: string;
+    verse?: string;
+  }>();
   const { width } = useWindowDimensions();
 
   const t = useT();
@@ -154,7 +161,12 @@ export default function ReaderScreen() {
   */
   const sequence = useMemo(() => {
     const goal = effectiveGoal(goalFromSettings(settings), canCustomGoal);
-    return readingSequence(BIBLE_BOOKS, goalBooks(goal, BIBLE_BOOKS), settings.order, settings.customOrder);
+    return readingSequence(
+      BIBLE_BOOKS,
+      goalBooks(goal, BIBLE_BOOKS),
+      settings.order,
+      settings.customOrder,
+    );
   }, [
     settings.goalKind,
     settings.goalPreset,
@@ -342,7 +354,12 @@ export default function ReaderScreen() {
   const saveNote = (body: string) => {
     if (noteAt === null) return;
     const ref = { userId, bookOrder, chapter };
-    setChapterNote(getDriver(), { ...ref, verse: noteAt, body, now: new Date().toISOString() });
+    setChapterNote(getDriver(), {
+      ...ref,
+      verse: noteAt,
+      body,
+      now: new Date().toISOString(),
+    });
     // 저장소가 정규화(공백 정리·길이 자르기)한 결과를 그대로 다시 읽는다 —
     // 화면이 들고 있는 초안과 DB가 어긋나면 다음에 열 때 글이 달라 보인다
     setNotes(getChapterNotes(getDriver(), ref));
@@ -400,13 +417,13 @@ export default function ReaderScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="chevron-back" size={26} color="#222" />
+          <Ionicons name="chevron-back" size={26} color={c.textSoft} />
         </Pressable>
         <Pressable style={styles.titleBtn} onPress={openPicker} hitSlop={8}>
           <Text style={styles.title}>
             {bookName(book, locale)} {ch(chapter)}
           </Text>
-          <Ionicons name="chevron-down" size={16} color="#8A8780" />
+          <Ionicons name="chevron-down" size={16} color={c.muted} />
         </Pressable>
         <View style={styles.headActions}>
           {/* 메모가 있으면 채운 아이콘 — 적어 둔 장을 다시 찾을 수 있게 */}
@@ -419,7 +436,7 @@ export default function ReaderScreen() {
             <Ionicons
               name={notes[WHOLE_CHAPTER] === undefined ? 'document-text-outline' : 'document-text'}
               size={22}
-              color={notes[WHOLE_CHAPTER] === undefined ? '#8A8780' : '#B91C1C'}
+              color={notes[WHOLE_CHAPTER] === undefined ? c.muted : c.accent}
             />
           </Pressable>
           <Pressable
@@ -428,7 +445,7 @@ export default function ReaderScreen() {
             accessibilityRole="button"
             accessibilityLabel={t('search.title')}
           >
-            <Ionicons name="search-outline" size={22} color="#8A8780" />
+            <Ionicons name="search-outline" size={22} color={c.muted} />
           </Pressable>
           {/* 제목은 책·장, 이 단추는 절 - 길게 읽다가 찾던 구절로 바로 가게 한다 */}
           <Pressable
@@ -437,7 +454,7 @@ export default function ReaderScreen() {
             accessibilityRole="button"
             accessibilityLabel={t('reader.verseSelect')}
           >
-            <Ionicons name="list-outline" size={22} color="#8A8780" />
+            <Ionicons name="list-outline" size={22} color={c.muted} />
           </Pressable>
           <Pressable onPress={() => setFontIdx((i) => (i + 1) % FONT_SIZES.length)} hitSlop={10}>
             <Text style={styles.aa}>Aa</Text>
@@ -456,7 +473,9 @@ export default function ReaderScreen() {
                 void updateSettings({ translation: item.id }).catch(() => undefined);
               }}
             >
-              <Text style={[styles.transText, version === item.id && styles.transOn]}>{item.label}</Text>
+              <Text style={[styles.transText, version === item.id && styles.transOn]}>
+                {item.label}
+              </Text>
             </Pressable>
           ))}
           {/*
@@ -475,7 +494,7 @@ export default function ReaderScreen() {
               <Ionicons
                 name={ownsVersion(item.id) ? 'checkmark-circle-outline' : 'lock-closed'}
                 size={11}
-                color="#C4C0B8"
+                color={c.dim}
               />
               <Text style={styles.transText}>{item.label}</Text>
             </Pressable>
@@ -496,7 +515,11 @@ export default function ReaderScreen() {
         showsHorizontalScrollIndicator={false}
         scrollEnabled={!selecting}
         initialScrollIndex={chapter - 1}
-        getItemLayout={(_data, index) => ({ length: width, offset: width * index, index })}
+        getItemLayout={(_data, index) => ({
+          length: width,
+          offset: width * index,
+          index,
+        })}
         keyExtractor={(n) => String(n)}
         windowSize={3}
         initialNumToRender={1}
@@ -512,36 +535,36 @@ export default function ReaderScreen() {
             <Pressable style={[styles.cross, { width }]} onPress={crossToNextBook}>
               <Text style={styles.crossKicker}>{t('reader.nextBook')}</Text>
               <Text style={styles.crossName}>{nextBook ? bookName(nextBook, locale) : ''}</Text>
-              <Ionicons name="arrow-forward" size={20} color="#B91C1C" />
+              <Ionicons name="arrow-forward" size={20} color={c.accent} />
             </Pressable>
           ) : (
-          <ChapterPage
-            width={width}
-            userId={userId}
-            version={version}
-            cycle={cycle}
-            bookOrder={bookOrder}
-            chapter={item}
-            verseCount={book.verses[item - 1] ?? 0}
-            fontSize={fontSize}
-            active={item === chapter}
-            hasNext={item < book.chapterCount || nextBook !== null}
-            nextLabel={
-              item < book.chapterCount ? ch(item + 1) : nextBook ? bookName(nextBook, locale) : ''
-            }
-            premiumReady={premiumReady}
-            canNotes={canNotes}
-            onNeedPremium={needPremium}
-            onOpenNote={openNote}
-            onPickRange={setColoring}
-            onSelectingChange={setSelecting}
-            onReadChanged={handleReadChanged}
-            onCounts={handleCounts}
-            onBumpNext={() => goToChapter(item + 1)}
-            refreshKey={refreshKey}
-            jumpToVerse={item === chapter ? jump?.verse ?? null : null}
-            jumpToken={jump?.token ?? 0}
-          />
+            <ChapterPage
+              width={width}
+              userId={userId}
+              version={version}
+              cycle={cycle}
+              bookOrder={bookOrder}
+              chapter={item}
+              verseCount={book.verses[item - 1] ?? 0}
+              fontSize={fontSize}
+              active={item === chapter}
+              hasNext={item < book.chapterCount || nextBook !== null}
+              nextLabel={
+                item < book.chapterCount ? ch(item + 1) : nextBook ? bookName(nextBook, locale) : ''
+              }
+              premiumReady={premiumReady}
+              canNotes={canNotes}
+              onNeedPremium={needPremium}
+              onOpenNote={openNote}
+              onPickRange={setColoring}
+              onSelectingChange={setSelecting}
+              onReadChanged={handleReadChanged}
+              onCounts={handleCounts}
+              onBumpNext={() => goToChapter(item + 1)}
+              refreshKey={refreshKey}
+              jumpToVerse={item === chapter ? (jump?.verse ?? null) : null}
+              jumpToken={jump?.token ?? 0}
+            />
           )
         }
       />
@@ -561,7 +584,7 @@ export default function ReaderScreen() {
             <Ionicons
               name={chapterDone ? 'checkmark-circle' : 'checkmark-circle-outline'}
               size={16}
-              color={chapterDone ? '#FFFFFF' : '#55524C'}
+              color={chapterDone ? c.surface : c.textBody}
             />
             <Text style={[styles.doneText, chapterDone && styles.doneTextOn]}>
               {t('reader.markChapter')}
@@ -579,7 +602,7 @@ export default function ReaderScreen() {
       <ChapterNoteSheet
         visible={noteAt !== null}
         title={noteTitle}
-        note={noteAt === null ? null : notes[noteAt] ?? null}
+        note={noteAt === null ? null : (notes[noteAt] ?? null)}
         onSave={saveNote}
         onClose={() => setNoteAt(null)}
       />
@@ -596,16 +619,18 @@ export default function ReaderScreen() {
           <View style={styles.pickerHead}>
             {pickerBook && pickerBook !== bookOrder ? (
               <Pressable onPress={() => setPickerBook(null)} hitSlop={10}>
-                <Ionicons name="chevron-back" size={24} color="#222" />
+                <Ionicons name="chevron-back" size={24} color={c.textSoft} />
               </Pressable>
             ) : (
               <View style={{ width: 24 }} />
             )}
             <Text style={styles.pickerTitle}>
-              {pickerBook && pickerBookObj ? `${bookName(pickerBookObj, locale)} · ${t('reader.chapterSelect')}` : t('reader.bookSelect')}
+              {pickerBook && pickerBookObj
+                ? `${bookName(pickerBookObj, locale)} · ${t('reader.chapterSelect')}`
+                : t('reader.bookSelect')}
             </Text>
             <Pressable onPress={() => setPickerOpen(false)} hitSlop={10}>
-              <Ionicons name="close" size={24} color="#222" />
+              <Ionicons name="close" size={24} color={c.textSoft} />
             </Pressable>
           </View>
 
@@ -617,18 +642,25 @@ export default function ReaderScreen() {
                 value={bookQuery}
                 onChangeText={setBookQuery}
                 placeholder={t('reader.bookFilter')}
-                placeholderTextColor="#A8A49C"
+                placeholderTextColor={c.faint}
                 autoCorrect={false}
                 autoCapitalize="none"
                 clearButtonMode="while-editing"
                 accessibilityLabel={t('reader.bookFilter')}
               />
-              <ScrollView contentContainerStyle={{ paddingVertical: 8 }} keyboardShouldPersistTaps="handled">
+              <ScrollView
+                contentContainerStyle={{ paddingVertical: 8 }}
+                keyboardShouldPersistTaps="handled"
+              >
                 {filtered.length === 0 ? (
                   <Text style={styles.empty}>{t('reader.noBook')}</Text>
                 ) : (
                   filtered.map((b) => (
-                    <Pressable key={b.order} style={styles.bookRow} onPress={() => setPickerBook(b.order)}>
+                    <Pressable
+                      key={b.order}
+                      style={styles.bookRow}
+                      onPress={() => setPickerBook(b.order)}
+                    >
                       <Text style={styles.bookName}>{bookName(b, locale)}</Text>
                       <Text style={styles.bookMeta}>{ch(b.chapterCount)}</Text>
                     </Pressable>
@@ -638,11 +670,13 @@ export default function ReaderScreen() {
             </>
           ) : (
             <ScrollView contentContainerStyle={styles.chGrid}>
-              {Array.from({ length: pickerBookObj?.chapterCount ?? 0 }, (_v, i) => i + 1).map((n) => (
-                <Pressable key={n} style={styles.chCell} onPress={() => pickChapter(n)}>
-                  <Text style={styles.chText}>{n}</Text>
-                </Pressable>
-              ))}
+              {Array.from({ length: pickerBookObj?.chapterCount ?? 0 }, (_v, i) => i + 1).map(
+                (n) => (
+                  <Pressable key={n} style={styles.chCell} onPress={() => pickChapter(n)}>
+                    <Text style={styles.chText}>{n}</Text>
+                  </Pressable>
+                ),
+              )}
             </ScrollView>
           )}
         </SafeAreaView>
@@ -661,7 +695,7 @@ export default function ReaderScreen() {
               {bookName(book, locale)} {ch(chapter)} · {t('reader.verseSelect')}
             </Text>
             <Pressable onPress={() => setVerseOpen(false)} hitSlop={10}>
-              <Ionicons name="close" size={24} color="#222" />
+              <Ionicons name="close" size={24} color={c.textSoft} />
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.chGrid}>
@@ -677,52 +711,121 @@ export default function ReaderScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4 },
-  titleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  title: { fontSize: 18, fontWeight: '700', color: '#111' },
-  headActions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  aa: { fontSize: 17, fontWeight: '700', color: '#8A8780' },
-  subRow: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#ECEAE4' },
-  subtitle: { fontSize: 12, color: '#A8A59E' },
-  transToggle: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, marginTop: 8 },
-  transPaid: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  transText: { fontSize: 13, color: '#A8A59E', fontWeight: '600' },
-  transOn: { color: '#B91C1C' },
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingVertical: 14, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
-  nav: { minWidth: 60 },
-  navText: { fontSize: 14, color: '#222', fontWeight: '600' },
-  navDisabled: { color: '#CBC9C4' },
-  count: { fontSize: 11, color: '#8A8780' },
-  countOn: { color: '#E8E4DC' },
-  // 읽는 내내 눈에 있어야 하지만 본문을 이기면 안 된다 - 평소엔 종이색 알약, 누르면 채운다
-  done: { alignItems: 'center', gap: 2, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: '#F1EFE9' },
-  doneOn: { backgroundColor: '#1F1D1A' },
-  doneTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  doneText: { fontSize: 13, color: '#55524C', fontWeight: '700' },
-  doneTextOn: { color: '#FFFFFF' },
-  filter: {
-    marginHorizontal: 16,
-    marginTop: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: '#F1EFEA',
-    fontSize: 15,
-    color: '#111',
-  },
-  empty: { textAlign: 'center', paddingVertical: 28, fontSize: 14, color: '#8A8780' },
-  cross: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 },
-  crossKicker: { fontSize: 12, letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase' },
-  crossName: { fontSize: 22, fontWeight: '700', color: '#111' },
-  missing: { padding: 24, fontSize: 16, color: '#8A8780' },
-  pickerHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#ECEAE4' },
-  pickerTitle: { fontSize: 17, fontWeight: '700', color: '#111' },
-  bookRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: '#F2F0EB' },
-  bookName: { fontSize: 16, color: '#222' },
-  bookMeta: { fontSize: 13, color: '#A8A59E' },
-  chGrid: { flexDirection: 'row', flexWrap: 'wrap', padding: 16, gap: 10 },
-  chCell: { width: 52, height: 52, borderRadius: 12, borderWidth: 1, borderColor: '#E5E3DE', backgroundColor: '#FFF', alignItems: 'center', justifyContent: 'center' },
-  chText: { fontSize: 16, fontWeight: '600', color: '#222' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingTop: 4,
+    },
+    titleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    title: { fontSize: 18, fontWeight: '700', color: c.text },
+    headActions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+    aa: { fontSize: 17, fontWeight: '700', color: c.muted },
+    subRow: {
+      paddingHorizontal: 20,
+      paddingTop: 6,
+      paddingBottom: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    subtitle: { fontSize: 12, color: c.faint },
+    transToggle: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: 14,
+      marginTop: 8,
+    },
+    transPaid: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    transText: { fontSize: 13, color: c.faint, fontWeight: '600' },
+    transOn: { color: c.accent },
+    footer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 24,
+      paddingVertical: 14,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    nav: { minWidth: 60 },
+    navText: { fontSize: 14, color: c.textSoft, fontWeight: '600' },
+    navDisabled: { color: c.borderStrong },
+    count: { fontSize: 11, color: c.muted },
+    countOn: { color: c.border },
+    // 읽는 내내 눈에 있어야 하지만 본문을 이기면 안 된다 - 평소엔 종이색 알약, 누르면 채운다
+    done: {
+      alignItems: 'center',
+      gap: 2,
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: 999,
+      backgroundColor: c.surfaceAlt,
+    },
+    doneOn: { backgroundColor: c.text },
+    doneTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    doneText: { fontSize: 13, color: c.textBody, fontWeight: '700' },
+    doneTextOn: { color: c.onAccent },
+    filter: {
+      marginHorizontal: 16,
+      marginTop: 4,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 10,
+      backgroundColor: c.surfaceAlt,
+      fontSize: 15,
+      color: c.text,
+    },
+    empty: {
+      textAlign: 'center',
+      paddingVertical: 28,
+      fontSize: 14,
+      color: c.muted,
+    },
+    cross: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 },
+    crossKicker: {
+      fontSize: 12,
+      letterSpacing: 1,
+      color: c.muted,
+      textTransform: 'uppercase',
+    },
+    crossName: { fontSize: 22, fontWeight: '700', color: c.text },
+    missing: { padding: 24, fontSize: 16, color: c.muted },
+    pickerHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    pickerTitle: { fontSize: 17, fontWeight: '700', color: c.text },
+    bookRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingVertical: 15,
+      borderBottomWidth: 1,
+      borderBottomColor: c.bg,
+    },
+    bookName: { fontSize: 16, color: c.textSoft },
+    bookMeta: { fontSize: 13, color: c.faint },
+    chGrid: { flexDirection: 'row', flexWrap: 'wrap', padding: 16, gap: 10 },
+    chCell: {
+      width: 52,
+      height: 52,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    chText: { fontSize: 16, fontWeight: '600', color: c.textSoft },
+  });
