@@ -20,6 +20,7 @@ import { HighlightPicker, type VerseRange } from '../../../components/HighlightP
 import { TRANSLATIONS } from '../../../lib/bibleText';
 import { getDriver } from '../../../lib/db/database';
 import { bookName, useLocale, useT } from '../../../lib/i18n';
+import { goalFromSettings } from '../../../lib/settings';
 import { usePremiumStore } from '../../../lib/store/premiumStore';
 import { useReadingStore } from '../../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../../src/data/bibleData';
@@ -32,6 +33,8 @@ import {
 } from '../../../src/db/noteRepo';
 import { countVerseReads } from '../../../src/db/readingRepo';
 import { isChapterComplete } from '../../../src/domain/chapterCompletion';
+import { effectiveGoal, goalBooks } from '../../../src/domain/goal';
+import { neighborBooks, readingSequence } from '../../../src/domain/readingOrder';
 import { commonColor, versesBetween } from '../../../src/domain/verseSelect';
 import type { HighlightColor } from '../../../src/domain/note';
 import { PAID_VERSIONS } from '../../../src/domain/versionCatalog';
@@ -69,7 +72,8 @@ export default function ReaderScreen() {
   const locale = useLocale();
   const ch = (n: number) => (locale === 'en' ? `${n}` : `${n}장`);
   // 역본은 스토어 한 곳에서만 고른다 — 읽음 기록이 역본별이므로 본문과 점이 어긋나면 안 된다
-  const { userId, version, cycle, isRead, toggle, setChapterUnit, updateSettings } = useReadingStore();
+  const { userId, version, cycle, isRead, toggle, setChapterUnit, updateSettings, settings } =
+    useReadingStore();
   const [bookOrder, setBookOrder] = useState(Number(params.order) || 1);
   const [chapter, setChapter] = useState(Number(params.chapter) || 1);
   const [fontIdx, setFontIdx] = useState(1);
@@ -78,6 +82,8 @@ export default function ReaderScreen() {
   const premiumReady = usePremiumStore((s) => s.ready);
   const canNotes = usePremiumStore((s) => s.can('notes'));
   const ownsVersion = usePremiumStore((s) => s.ownsVersion);
+  // 맞춤 범위는 프리미엄이라, 권한이 없으면 홈과 같이 성경 완독으로 되돌려 본다 (FR-24·49)
+  const canCustomGoal = usePremiumStore((s) => s.can('customGoal'));
 
   /** 지금 장의 메모들. 열쇠는 절 번호, 0은 장 전체 메모 (FR-65) */
   const [notes, setNotes] = useState<Record<number, string>>({});
@@ -127,15 +133,77 @@ export default function ReaderScreen() {
     [book?.chapterCount],
   );
 
+  /*
+    권의 끝에서 어디로 갈지는 목표의 읽기 차례가 정한다 - 나훔과 하박국을 고른 사람에게
+    나훔 다음은 하박국이지, 정경의 스바냐가 아니다. 홈과 같은 방식으로 차례를 세운다.
+  */
+  const sequence = useMemo(() => {
+    const goal = effectiveGoal(goalFromSettings(settings), canCustomGoal);
+    return readingSequence(BIBLE_BOOKS, goalBooks(goal, BIBLE_BOOKS), settings.order, settings.customOrder);
+  }, [
+    settings.goalKind,
+    settings.goalPreset,
+    settings.goalBooks,
+    settings.goalDays,
+    settings.goalStartedOn,
+    settings.order,
+    settings.customOrder,
+    canCustomGoal,
+  ]);
+  const { prev: prevBook, next: nextBook } = useMemo(
+    () => neighborBooks(sequence, BIBLE_BOOKS, bookOrder),
+    [sequence, bookOrder],
+  );
+
   const goToChapter = useCallback(
     (next: number, animated = true) => {
       if (book === undefined) return;
-      const target = Math.min(Math.max(1, next), book.chapterCount);
-      setChapter(target);
-      pager.current?.scrollToIndex({ index: target - 1, animated });
+      /*
+        권의 끝을 넘어서면 다음 권으로 건너간다. 예전에는 여기서 장을 가둬 두었는데,
+        그러면 나훔을 다 읽은 사람이 홈으로 나갔다 다시 들어와야 하박국을 폈다 -
+        읽던 흐름이 거기서 끊긴다.
+
+        책이 바뀌면 페이저는 통째로 다시 걸리며(key) 그 장에서 열리므로, 자리를 미는 대신
+        책과 장을 함께 적어 주면 된다 (장 고르기 모달이 쓰는 길과 같다).
+      */
+      if (next > book.chapterCount) {
+        if (nextBook === null) return;
+        setBookOrder(nextBook.order);
+        setChapter(1);
+        return;
+      }
+      if (next < 1) {
+        if (prevBook === null) return;
+        setBookOrder(prevBook.order);
+        setChapter(prevBook.chapterCount);
+        return;
+      }
+      setChapter(next);
+      pager.current?.scrollToIndex({ index: next - 1, animated });
     },
-    [book],
+    [book, nextBook, prevBook],
   );
+
+  /** 지금 권의 마지막 장. 책을 못 찾았으면 null */
+  const bookEnd = book?.chapterCount ?? null;
+
+  /*
+    넘길 쪽들. 마지막 장 뒤에 "다음 권" 쪽을 하나 덧붙인다 - 끝 장에서 옆으로 밀면 아무
+    일도 일어나지 않아, 읽던 사람이 홈으로 나갔다 들어와야 했다. 앞쪽에는 덧붙이지 않는다:
+    장 번호가 곧 자리(index + 1)라는 셈이 어긋나면 넘김·되돌림이 모두 한 칸씩 밀린다.
+    뒤로 권을 건너가는 길은 아래 ‹ 단추가 맡는다.
+  */
+  const pages = useMemo(
+    () => (bookEnd !== null && nextBook !== null ? [...chapters, bookEnd + 1] : chapters),
+    [chapters, bookEnd, nextBook],
+  );
+
+  /** 읽기 차례의 다음 권 첫 장을 편다 */
+  const crossToNextBook = useCallback(() => {
+    if (nextBook === null) return;
+    setBookOrder(nextBook.order);
+    setChapter(1);
+  }, [nextBook]);
 
   /** 넘김이 멎은 자리가 곧 지금 장이다 */
   const onPageEnd = useCallback(
@@ -143,9 +211,18 @@ export default function ReaderScreen() {
       // 손으로 넘겼으면 예약된 자동 넘김은 거둔다 - 한 번 눌러 두 장이 지나가면 안 된다
       cancelAdvance();
       const index = Math.round(event.nativeEvent.contentOffset.x / width);
+      /*
+        마지막 장 뒤에 "다음 권" 쪽을 한 장 덧붙여 두었다(pages). 거기까지 밀었다는 것은
+        계속 읽겠다는 뜻이므로 다음 권을 편다. 장 번호로 적어 두면 안 된다 - 없는 장이라
+        한 박자 동안 "장을 찾을 수 없습니다"가 비친다.
+      */
+      if (bookEnd !== null && index + 1 > bookEnd) {
+        crossToNextBook();
+        return;
+      }
       setChapter(index + 1);
     },
-    [width, cancelAdvance],
+    [width, cancelAdvance, bookEnd, crossToNextBook],
   );
 
   const handleCounts = useCallback((target: number, read: number, shown: number) => {
@@ -205,7 +282,15 @@ export default function ReaderScreen() {
   const shownCount = counts.chapter === chapter && counts.shown > 0 ? counts.shown : verseCount;
   const readCount = counts.chapter === chapter ? counts.read : 0;
   const fontSize = FONT_SIZES[fontIdx]!;
-  const hasNext = chapter < book.chapterCount;
+  /*
+    끝 장에서는 다음 권의 이름을 내건다 - "다음 장"이 없다고 길이 끊긴 것은 아니다.
+    차례의 마지막 권이면 그때는 정말 없으므로 흐려 둔다.
+  */
+  const hasNext = chapter < book.chapterCount || nextBook !== null;
+  const hasPrev = chapter > 1 || prevBook !== null;
+  const nextLabel =
+    chapter < book.chapterCount ? ch(chapter + 1) : nextBook ? bookName(nextBook, locale) : '';
+  const prevLabel = chapter > 1 ? ch(chapter - 1) : prevBook ? bookName(prevBook, locale) : '';
 
   /**
    * 이 장을 통째로 읽음/해제한다.
@@ -227,10 +312,11 @@ export default function ReaderScreen() {
       그걸 또 손으로 찾게 하면 읽던 흐름이 거기서 끊긴다.
 
       해제할 때는 넘기지 않는다 - 잘못 눌러 되돌리는 길이고, 되돌리자마자 화면이 움직이면
-      무엇을 되돌렸는지 보이지 않는다. 책의 마지막 장에서도 넘기지 않는다(다음 책으로
-      건너뛰는 것은 이 화면이 정할 일이 아니다).
+      무엇을 되돌렸는지 보이지 않는다. 책의 마지막 장이면 읽기 차례의 다음 권 첫 장을 편다.
     */
-    if (!done || chapter >= book.chapterCount) return;
+    if (!done) return;
+    // 책의 마지막 장이어도 다음 권이 있으면 넘긴다 - 거기서 멈추면 홈으로 나갔다 와야 했다
+    if (chapter >= book.chapterCount && nextBook === null) return;
     cancelAdvance();
     advanceTimer.current = setTimeout(() => {
       advanceTimer.current = null;
@@ -364,7 +450,7 @@ export default function ReaderScreen() {
       <FlatList
         key={bookOrder}
         ref={pager}
-        data={chapters}
+        data={pages}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
@@ -380,7 +466,15 @@ export default function ReaderScreen() {
         onScrollToIndexFailed={({ index }) => {
           setTimeout(() => pager.current?.scrollToIndex({ index, animated: false }), 0);
         }}
-        renderItem={({ item }) => (
+        renderItem={({ item }) =>
+          item > book.chapterCount ? (
+            // 밀고 있는 동안 보이는 쪽. 멎으면 onPageEnd가 다음 권을 편다
+            <Pressable style={[styles.cross, { width }]} onPress={crossToNextBook}>
+              <Text style={styles.crossKicker}>{t('reader.nextBook')}</Text>
+              <Text style={styles.crossName}>{nextBook ? bookName(nextBook, locale) : ''}</Text>
+              <Ionicons name="arrow-forward" size={20} color="#B91C1C" />
+            </Pressable>
+          ) : (
           <ChapterPage
             width={width}
             userId={userId}
@@ -391,8 +485,10 @@ export default function ReaderScreen() {
             verseCount={book.verses[item - 1] ?? 0}
             fontSize={fontSize}
             active={item === chapter}
-            hasNext={item < book.chapterCount}
-            nextLabel={ch(item + 1)}
+            hasNext={item < book.chapterCount || nextBook !== null}
+            nextLabel={
+              item < book.chapterCount ? ch(item + 1) : nextBook ? bookName(nextBook, locale) : ''
+            }
             premiumReady={premiumReady}
             canNotes={canNotes}
             onNeedPremium={needPremium}
@@ -404,12 +500,13 @@ export default function ReaderScreen() {
             onBumpNext={() => goToChapter(item + 1)}
             refreshKey={refreshKey}
           />
-        )}
+          )
+        }
       />
 
       <View style={styles.footer}>
-        <Pressable style={styles.nav} disabled={chapter <= 1} onPress={() => goToChapter(chapter - 1)}>
-          <Text style={[styles.navText, chapter <= 1 && styles.navDisabled]}>‹ {ch(chapter - 1)}</Text>
+        <Pressable style={styles.nav} disabled={!hasPrev} onPress={() => goToChapter(chapter - 1)}>
+          <Text style={[styles.navText, !hasPrev && styles.navDisabled]}>‹ {prevLabel}</Text>
         </Pressable>
         <Pressable
           style={[styles.done, chapterDone && styles.doneOn]}
@@ -433,7 +530,7 @@ export default function ReaderScreen() {
           </Text>
         </Pressable>
         <Pressable style={styles.nav} disabled={!hasNext} onPress={() => goToChapter(chapter + 1)}>
-          <Text style={[styles.navText, !hasNext && styles.navDisabled]}>{ch(chapter + 1)} ›</Text>
+          <Text style={[styles.navText, !hasNext && styles.navDisabled]}>{nextLabel} ›</Text>
         </Pressable>
       </View>
 
@@ -519,6 +616,9 @@ const styles = StyleSheet.create({
   doneTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   doneText: { fontSize: 13, color: '#55524C', fontWeight: '700' },
   doneTextOn: { color: '#FFFFFF' },
+  cross: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  crossKicker: { fontSize: 12, letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase' },
+  crossName: { fontSize: 22, fontWeight: '700', color: '#111' },
   missing: { padding: 24, fontSize: 16, color: '#8A8780' },
   pickerHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#ECEAE4' },
   pickerTitle: { fontSize: 17, fontWeight: '700', color: '#111' },

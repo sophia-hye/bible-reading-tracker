@@ -167,6 +167,7 @@ const KO: Dict = {
   'reader.markChapter': '이 장 다 읽음',
   'reader.bookSelect': '책 선택',
   'reader.chapterSelect': '장 선택',
+  'reader.nextBook': '다음 권',
   'reader.notFound': '장을 찾을 수 없습니다.',
   'reader.loadFailed': '본문을 열지 못했습니다.',
   // 메모·하이라이트 (FR-22)
@@ -682,6 +683,7 @@ const EN: Dict = {
   'reader.markChapter': 'Mark chapter read',
   'reader.bookSelect': 'Select book',
   'reader.chapterSelect': 'Select chapter',
+  'reader.nextBook': 'Next book',
   'reader.notFound': 'Chapter not found.',
   'reader.loadFailed': 'Could not open this chapter.',
   // Notes and highlights (FR-22)

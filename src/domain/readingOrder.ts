@@ -84,6 +84,30 @@ export function readingSequence(
   return orderBooks(allBooks, order, custom).filter((book) => wanted.has(book.order));
 }
 
+/**
+ * 읽는 중인 권의 앞뒤 권.
+ *
+ * 읽기 화면은 권 하나의 장만 늘어놓는다. 마지막 장에서 어디로 갈지는 목표의 읽기 차례가
+ * 정한다 — 나훔과 하박국을 고른 사람에게 나훔 다음은 하박국이지, 정경의 스바냐가 아니다.
+ *
+ * 차례 밖의 권을 들춰 보는 중이면 정경 순서의 이웃을 준다. 목표에 없는 권이라고 해서
+ * 책에서 책으로 넘어가지 못할 까닭은 없다.
+ */
+export function neighborBooks(
+  sequence: readonly BibleBook[],
+  allBooks: readonly BibleBook[],
+  bookOrder: number,
+): { prev: BibleBook | null; next: BibleBook | null } {
+  const at = sequence.findIndex((book) => book.order === bookOrder);
+  const list = at === -1 ? byOrder(allBooks) : sequence;
+  const index = at === -1 ? list.findIndex((book) => book.order === bookOrder) : at;
+  if (index === -1) return { prev: null, next: null };
+  return {
+    prev: list[index - 1] ?? null,
+    next: list[index + 1] ?? null,
+  };
+}
+
 /** 두 권의 자리를 맞바꾼다 — 목록에 없는 권이 섞이면 그대로 둔다 */
 export function swapBookOrders(orders: readonly number[], a: number, b: number): number[] {
   const from = orders.indexOf(a);
