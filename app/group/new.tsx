@@ -30,6 +30,7 @@ export default function NewGroupScreen() {
   const t = useT();
   const locale = useLocale();
   const canCreate = usePremiumStore((s) => s.can('groupCreate'));
+  const premiumReady = usePremiumStore((s) => s.ready);
   const { busy, error, createGroup, clearError, groups } = useCommunityStore();
 
   const [name, setName] = useState('');
@@ -45,12 +46,13 @@ export default function NewGroupScreen() {
   // 프리미엄이 아니면 막는 대신 무엇이 무료로 남는지 보여 주는 화면으로 보낸다.
   // 그리는 중에 옮기면 React가 경고하므로 효과에서 옮긴다 — 부르는 쪽도 먼저 막는다
   useEffect(() => {
-    if (!canCreate)
+    // 판정이 끝나기 전에는 되돌리지 않는다 — 산 사람을 상품 화면으로 튕기게 된다
+    if (premiumReady && !canCreate)
       router.replace({
         pathname: '/premium',
         params: { reason: 'groupCreate' },
       });
-  }, [canCreate, router]);
+  }, [premiumReady, canCreate, router]);
 
   const submit = async () => {
     clearError();

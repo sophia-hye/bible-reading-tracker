@@ -39,6 +39,9 @@ export default function CommunityScreen() {
   const userId = useReadingStore((s) => s.userId);
   const signedIn = userId !== 'local';
   const canCreate = usePremiumStore((s) => s.can('groupCreate'));
+  // 판정이 끝나기 전에는 자물쇠를 걸지 않는다 — 산 사람에게 잠깐 잠긴 것처럼 보이면 안 된다
+  const premiumReady = usePremiumStore((s) => s.ready);
+  const createLocked = premiumReady && !canCreate;
   const t = useT();
   const locale = useLocale();
   const { ready, loading, error, groups, activeId, members, posts, load, selectGroup, leaveGroup } =
@@ -53,9 +56,16 @@ export default function CommunityScreen() {
   );
 
   const startGroup = () => {
-    // 만들기만 프리미엄이다. 부르는 쪽에서 먼저 막아 빈 화면을 지나지 않게 한다
-    if (!canCreate) {
-      router.push({ pathname: '/premium', params: { reason: 'groupCreate' } });
+    // 만들기만 프리미엄이다. 잠겼으면 왜 잠겼는지 먼저 말하고, 보러 갈지는 고르게 한다 —
+    // 누르자마자 상품 화면으로 보내면 무엇을 누른 것인지 모른 채 끌려간 기분이 된다
+    if (createLocked) {
+      Alert.alert(t('premium.lockedTitle'), t('premium.lockedGroupCreate'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('comm.lockedSee'),
+          onPress: () => router.push({ pathname: '/premium', params: { reason: 'groupCreate' } }),
+        },
+      ]);
       return;
     }
     router.push('/group/new');
@@ -234,10 +244,29 @@ export default function CommunityScreen() {
         )}
 
         <View style={styles.actions}>
-          <Pressable style={styles.action} onPress={startGroup}>
-            <Ionicons name="add-circle-outline" size={20} color={c.muted} style={{ width: 28 }} />
-            <Text style={styles.actionText}>{t('comm.create')}</Text>
-            <Ionicons name="chevron-forward" size={16} color={c.dim} />
+          <Pressable
+            style={styles.action}
+            onPress={startGroup}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: createLocked }}
+            accessibilityLabel={
+              createLocked ? `${t('comm.create')} · ${t('premium.lockedTitle')}` : t('comm.create')
+            }
+          >
+            <Ionicons
+              name="add-circle-outline"
+              size={20}
+              color={createLocked ? c.dim : c.muted}
+              style={{ width: 28 }}
+            />
+            <Text style={[styles.actionText, createLocked && styles.actionLocked]}>
+              {t('comm.create')}
+            </Text>
+            <Ionicons
+              name={createLocked ? 'lock-closed' : 'chevron-forward'}
+              size={16}
+              color={c.dim}
+            />
           </Pressable>
           <Pressable style={styles.action} onPress={() => router.push('/group/join')}>
             <Ionicons name="key-outline" size={20} color={c.muted} style={{ width: 28 }} />
@@ -421,6 +450,7 @@ const makeStyles = (c: Colors) =>
     memberName: { fontSize: 14, color: c.textSoft, fontWeight: '600' },
     memberPct: { fontSize: 13, color: c.muted },
     memberMeta: { fontSize: 11, color: c.faint, marginTop: 4 },
+    actionLocked: { color: c.muted },
     memberRead: { color: c.accent, fontWeight: '700' },
     hint: { fontSize: 12, color: c.faint, marginTop: 2, lineHeight: 18 },
     invite: {
