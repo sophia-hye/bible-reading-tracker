@@ -5,6 +5,7 @@ import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReadingOrderPicker } from '../components/ReadingOrderPicker';
 import { bookName, useLocale, useT } from '../lib/i18n';
+import { TRANSLATIONS } from '../lib/bibleText';
 import { goalFromSettings, type Locale } from '../lib/settings';
 import { usePremiumStore } from '../lib/store/premiumStore';
 import { useReadingStore } from '../lib/store/readingStore';
@@ -50,6 +51,7 @@ export default function GoalScreen() {
   const [days, setDays] = useState(saved.days);
   const [order, setOrder] = useState<ReadingOrder>(settings.order);
   const [customOrder, setCustomOrder] = useState<number[]>([...settings.customOrder]);
+  const [translation, setTranslation] = useState(settings.translation);
   const [picking, setPicking] = useState(false);
 
   // 저장값은 고른 범위만 담는다 — 완독 목표에 쓰이지 않는 프리셋·책 목록이 남지 않게
@@ -107,7 +109,7 @@ export default function GoalScreen() {
       // 순서만 바꾼 경우는 unchanged가 참이라 시작일이 그대로 유지된다(기한이 밀리지 않는다).
       await setGoal(
         { ...draft, startedOn: unchanged && saved.startedOn ? saved.startedOn : todayISO() },
-        { order, customOrder },
+        { order, customOrder, translation },
       );
       router.back();
     } catch {
@@ -126,6 +128,45 @@ export default function GoalScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{t('goal.title')}</Text>
         <Text style={styles.sub}>{t('goal.sub')}</Text>
+
+        {/*
+          역본이 범위보다 앞에 선다. "무엇을 몇 장" 이전에 "어느 성경"이 정해져야 하고,
+          회독 기록이 역본마다 따로 쌓이므로 목표를 세우는 자리에서 함께 보여야 한다.
+          여기 없던 동안 역본을 바꾸는 길은 온보딩과 본문 화면 상단 토글뿐이었다.
+        */}
+        <Text style={styles.kicker}>{t('goal.version')}</Text>
+        {TRANSLATIONS.map((item) => {
+          const on = translation === item.id;
+          return (
+            <Pressable
+              key={item.id}
+              style={[styles.row, on && styles.rowOn]}
+              onPress={() => setTranslation(item.id)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+            >
+              <View style={styles.rowText}>
+                {/*
+                  개역한글만 이름을 옮긴다 — 영어로 보는 사람에게 '개역한글'은 읽히지 않는다.
+                  앞으로 번들 역본이 늘면 그 역본의 label과 출처 표기로 떨어진다(이름을 박아 두면
+                  새 역본이 WEB 이름을 달고 뜬다). 온보딩과 같은 문구를 쓴다.
+                */}
+                <Text style={styles.rowTitle}>{item.id === 'KRV' ? t('onb.krv') : item.label}</Text>
+                <Text style={styles.rowSub}>
+                  {item.id === 'KRV'
+                    ? t('onb.krvMeta')
+                    : item.id === 'WEB'
+                      ? t('onb.webMeta')
+                      : item.attribution}
+                </Text>
+              </View>
+              {on && <Ionicons name="checkmark-circle" size={22} color="#B91C1C" />}
+            </Pressable>
+          );
+        })}
+        {translation !== settings.translation ? (
+          <Text style={styles.note}>{t('goal.versionNote')}</Text>
+        ) : null}
 
         <Text style={styles.kicker}>{t('goal.scope')}</Text>
 
@@ -314,6 +355,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1 },
   rowTitle: { fontSize: 16, fontWeight: '600', color: '#111' },
   rowSub: { fontSize: 13, color: '#8A8780', marginTop: 2 },
+  note: { fontSize: 13, lineHeight: 19, color: '#8A8780', marginTop: -2, marginBottom: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 20, borderWidth: 1.5, borderColor: '#E5E3DE', backgroundColor: '#FFF' },
   chipOn: { borderColor: '#111', backgroundColor: '#111' },

@@ -94,6 +94,8 @@ const KO: Dict = {
   // goal screen
   'goal.title': '통독 목표',
   'goal.sub': '무엇을 얼마 동안 읽을지 정하세요. 언제든 바꿀 수 있어요.',
+  'goal.version': '읽을 역본',
+  'goal.versionNote': '역본마다 읽은 기록이 따로 쌓여요. 바꿔도 지금까지 읽은 기록은 그대로 남습니다.',
   'goal.scope': '읽을 범위',
   'goal.whole': '성경 완독',
   'goal.wholeMeta': '66권 1,189장 전부',
@@ -608,6 +610,8 @@ const EN: Dict = {
   'stats.bookCycleValue': '{n}x',
   'goal.title': 'Reading goal',
   'goal.sub': 'Choose what to read and how long. You can change it anytime.',
+  'goal.version': 'Translation',
+  'goal.versionNote': 'Progress is tracked per translation. Switching keeps everything you have already read.',
   'goal.scope': 'What to read',
   'goal.whole': 'Whole Bible',
   'goal.wholeMeta': 'All 66 books, 1,189 chapters',

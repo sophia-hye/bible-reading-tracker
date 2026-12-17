@@ -123,10 +123,13 @@ interface ReadingStore {
     options?: { askPermission?: boolean },
   ) => Promise<void>;
   /**
-   * 통독 목표(범위·기간) 저장. 읽기 순서를 함께 넘기면 한 번의 쓰기로 묶는다 —
+   * 통독 목표(범위·기간) 저장. 읽기 순서와 역본을 함께 넘기면 한 번의 쓰기로 묶는다 —
    * 목표만 저장되고 순서가 빠지면 "저장 실패"를 알리면서 절반은 저장된 상태가 된다.
    */
-  setGoal: (goal: ReadingGoal, reading?: { order: ReadingOrder; customOrder: number[] }) => Promise<void>;
+  setGoal: (
+    goal: ReadingGoal,
+    reading?: { order: ReadingOrder; customOrder: number[]; translation?: string },
+  ) => Promise<void>;
   /** 읽음 체크 단위 전환 */
   setCheckUnit: (unit: CheckUnit) => Promise<void>;
   /** 현재 설정으로 OS 알림 스케줄을 재예약. requestPermission=true면 권한 팝업 허용 */
@@ -560,6 +563,9 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     await get().updateSettings({
       ...goalToSettings(goal),
       ...(reading ? { order: reading.order, customOrder: [...reading.customOrder] } : {}),
+      // 역본이 바뀌면 updateSettings가 그 역본의 기록으로 점·진도를 다시 읽는다.
+      // 아래 openNextPass가 보는 version도 그때 이미 새 역본이다.
+      ...(reading?.translation ? { translation: reading.translation } : {}),
     });
     // 이미 다 읽어 둔 범위를 목표로 고르면 그 자리에서 새 회차를 연다 — 아니면 다 채워진
     // 트래커를 보며 체크할 곳이 없다
