@@ -121,7 +121,7 @@ const makeStyles = (c: Colors) =>
     // 가로 ScrollView 안의 자식은 세로로 늘어나(stretch) 제 여백보다 줄의 높이를 따른다.
     // height를 박으면 그 줄의 높이 자체가 정해지므로 말을 듣는다.
     //
-    // 21 = 글자 15 + 테두리 1+1 + 위아래 2+2. 글자와 아이콘의 lineHeight를 15로
+    // 26 = 글자 15 + 테두리 1+1 + 위아래 4.5+4.5. 글자와 아이콘의 lineHeight를 15로
     // 맞춰 두었기에(아래) 이 셈이 맞는다. 맞추기 전에는 Ionicons가 제 글꼴 줄높이를
     // 들고 와서 칩이 그만큼 두꺼웠다.
     chip: {
@@ -129,7 +129,7 @@ const makeStyles = (c: Colors) =>
       alignItems: 'center',
       justifyContent: 'center',
       gap: 4,
-      height: 21,
+      height: 26,
       paddingHorizontal: 11,
       borderRadius: 999,
       borderWidth: 1,
