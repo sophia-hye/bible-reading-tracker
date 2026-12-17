@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -37,6 +37,7 @@ import { isChapterComplete } from '../../../src/domain/chapterCompletion';
 import { effectiveGoal, goalBooks } from '../../../src/domain/goal';
 import { filterBooks } from '../../../src/domain/bookSearch';
 import { neighborBooks, readingSequence } from '../../../src/domain/readingOrder';
+import { advanceAfterRead } from '../../../src/domain/readerAdvance';
 import { commonColor, versesBetween } from '../../../src/domain/verseSelect';
 import type { HighlightColor } from '../../../src/domain/note';
 import { PAID_VERSIONS } from '../../../src/domain/versionCatalog';
@@ -129,6 +130,10 @@ export default function ReaderScreen() {
   const pager = useRef<FlatList<number>>(null);
   /** 다 읽음을 누른 뒤 넘기기까지 기다리는 중인 타이머 */
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 이 화면이 맨 앞에 있는가. 축하 화면이 위에 뜨면 false가 된다 */
+  const onTop = useRef(true);
+  /** 넘기기로 했지만 아직 못 넘긴 장. 돌아올 때 이어서 넘긴다 */
+  const heldAdvance = useRef<number | null>(null);
 
   const cancelAdvance = useCallback(() => {
     if (advanceTimer.current === null) return;
@@ -209,6 +214,43 @@ export default function ReaderScreen() {
       pager.current?.scrollToIndex({ index: next - 1, animated });
     },
     [book, nextBook, prevBook],
+  );
+
+  /*
+    한 박자 뒤에 넘긴다. 바로 밀면 방금 누른 체크가 켜지는 것을 못 보고 화면이 바뀐다.
+
+    화면이 맨 앞에 없으면(배지나 완독 축하가 위에 떠 있으면) 미뤄 두었다가 돌아올 때
+    넘긴다. 가려진 화면은 목록이 붙어 있지 않아 지금 밀어 봐야 그 밀기가 버려지고,
+    돌아와 보면 다 읽은 장에 그대로 머물러 있었다.
+  */
+  const scheduleAdvance = useCallback(
+    (next: number) => {
+      cancelAdvance();
+      advanceTimer.current = setTimeout(() => {
+        advanceTimer.current = null;
+        if (!onTop.current) {
+          heldAdvance.current = next;
+          return;
+        }
+        goToChapter(next);
+      }, ADVANCE_DELAY_MS);
+    },
+    [cancelAdvance, goToChapter],
+  );
+
+  // 화면으로 돌아오면 미뤄 둔 넘김을 이어서 한다
+  useFocusEffect(
+    useCallback(() => {
+      onTop.current = true;
+      const held = heldAdvance.current;
+      if (held !== null) {
+        heldAdvance.current = null;
+        scheduleAdvance(held);
+      }
+      return () => {
+        onTop.current = false;
+      };
+    }, [scheduleAdvance]),
   );
 
   /** 지금 권의 마지막 장. 책을 못 찾았으면 null */
@@ -341,14 +383,14 @@ export default function ReaderScreen() {
       해제할 때는 넘기지 않는다 - 잘못 눌러 되돌리는 길이고, 되돌리자마자 화면이 움직이면
       무엇을 되돌렸는지 보이지 않는다. 책의 마지막 장이면 읽기 차례의 다음 권 첫 장을 편다.
     */
-    if (!done) return;
-    // 책의 마지막 장이어도 다음 권이 있으면 넘긴다 - 거기서 멈추면 홈으로 나갔다 와야 했다
-    if (chapter >= book.chapterCount && nextBook === null) return;
-    cancelAdvance();
-    advanceTimer.current = setTimeout(() => {
-      advanceTimer.current = null;
-      goToChapter(chapter + 1);
-    }, ADVANCE_DELAY_MS);
+    const next = advanceAfterRead({
+      done,
+      chapter,
+      chapterCount: book.chapterCount,
+      hasNextBook: nextBook !== null,
+    });
+    if (next === null) return;
+    scheduleAdvance(next);
   };
 
   const saveNote = (body: string) => {
