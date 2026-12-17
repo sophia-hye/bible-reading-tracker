@@ -78,6 +78,7 @@ export default function RecordsScreen() {
             key={item.href}
             style={styles.chip}
             onPress={() => router.push(item.href)}
+            hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel={t(item.label)}
           >
@@ -116,18 +117,19 @@ const makeStyles = (c: Colors) =>
     segmentText: { fontSize: 13, fontWeight: '600', color: c.muted },
     segmentTextOn: { color: c.text },
     chips: { paddingHorizontal: 20, paddingBottom: 10, gap: 6 },
-    // 알약 모양(borderRadius 999)을 버렸다 - 높이가 글자에 가까워지면 알약이 동그래 보인다.
-    // 낮고 모서리만 둥근 꼬리표로 둔다
+    // 알약 모양은 그대로 두고 높이만 낮춘다.
+    // chipText의 lineHeight를 못 박는 것이 핵심이다 - 안 박으면 글자 상자가 글꼴 기본
+    // 줄높이(12px에 17px쯤)를 쓰기 때문에, 여백을 0으로 줄여도 칩이 그만큼 두껍다.
     chip: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      paddingVertical: 3,
-      paddingHorizontal: 9,
-      borderRadius: 7,
+      paddingVertical: 2,
+      paddingHorizontal: 11,
+      borderRadius: 999,
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,
     },
-    chipText: { fontSize: 12, fontWeight: '600', color: c.muted },
+    chipText: { fontSize: 12, lineHeight: 15, fontWeight: '600', color: c.muted },
   });
