@@ -67,7 +67,7 @@ const ADVANCE_DELAY_MS = 260;
  */
 export default function ReaderScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ order: string; chapter: string }>();
+  const params = useLocalSearchParams<{ order: string; chapter: string; verse?: string }>();
   const { width } = useWindowDimensions();
 
   const t = useT();
@@ -113,7 +113,11 @@ export default function ReaderScreen() {
    * 옮겨 갈 절. 같은 절을 다시 골라도 본문이 움직이도록 누를 때마다 token을 올린다 -
    * 값만 보면 "3절"에서 "3절"로는 바뀐 것이 없어 아무 일도 일어나지 않는다.
    */
-  const [jump, setJump] = useState<{ verse: number; token: number } | null>(null);
+  const [jump, setJump] = useState<{ verse: number; token: number } | null>(() => {
+    // 찾기 결과에서 들어오면 그 절로 간다 (/reader/34/1?verse=7)
+    const verse = Number(params.verse);
+    return Number.isFinite(verse) && verse > 0 ? { verse, token: 1 } : null;
+  });
 
   const pager = useRef<FlatList<number>>(null);
   /** 다 읽음을 누른 뒤 넘기기까지 기다리는 중인 타이머 */
@@ -417,6 +421,14 @@ export default function ReaderScreen() {
               size={22}
               color={notes[WHOLE_CHAPTER] === undefined ? '#8A8780' : '#B91C1C'}
             />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/search')}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={t('search.title')}
+          >
+            <Ionicons name="search-outline" size={22} color="#8A8780" />
           </Pressable>
           {/* 제목은 책·장, 이 단추는 절 - 길게 읽다가 찾던 구절로 바로 가게 한다 */}
           <Pressable

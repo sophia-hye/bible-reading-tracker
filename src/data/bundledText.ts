@@ -2,7 +2,7 @@
 // 책별 JSON은 scripts/build-bible-text.mjs 가 만들고, 출처·무결성은 bible/MANIFEST.json에 적힌다.
 
 import { isBibleVersion, type BibleVersion } from '../types/bible';
-import type { BundledBook, VerseLine } from '../types/bundledBible';
+import type { BundledBook, BundledVerse, VerseLine } from '../types/bundledBible';
 import { KRV_BOOKS } from './bible/krv/index';
 import { WEB_BOOKS } from './bible/web/index';
 
@@ -54,6 +54,22 @@ export function getBundledChapter(
   chapter: number,
 ): VerseLine[] {
   return chapterOf(version, bookOrder, chapter).map(([verse, text]) => ({ verse, text }));
+}
+
+/**
+ * 한 권의 본문을 베끼지 않고 그대로 — 찾기처럼 훑기만 하는 쪽을 위한 길.
+ *
+ * getBundledChapter는 장마다 새 배열을 만든다. 성경 전체를 훑으면 1189번을 베끼는 셈이라
+ * 찾을 때마다 쓰레기가 그만큼 쌓인다. 여기서는 번들 원본을 읽기 전용으로 내준다 -
+ * 타입이 readonly라 받은 쪽이 고칠 수 없다.
+ */
+export function bundledChapters(
+  version: BundledTranslation,
+  bookOrder: number,
+): readonly (readonly BundledVerse[])[] {
+  const load = LOADERS[version][bookOrder];
+  if (!load) throw new Error(`번들에 없는 책입니다: ${version} ${bookOrder}권`);
+  return load().chapters;
 }
 
 /** 한 장의 절 수 — 장 완독 판정 기준을 만들 때 쓴다 */

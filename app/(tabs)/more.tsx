@@ -136,6 +136,11 @@ export default function MoreScreen() {
 
         {/* 통계/성취 */}
         <View style={styles.group}>
+          <Pressable style={styles.row} onPress={() => router.push('/search')}>
+            <Ionicons name="search-outline" size={20} color="#8A8780" style={{ width: 28 }} />
+            <Text style={styles.label}>{t('more.search')}</Text>
+            <Ionicons name="chevron-forward" size={16} color="#C4C0B8" />
+          </Pressable>
           <Pressable style={styles.row} onPress={() => router.push('/stats')}>
             <Ionicons name="stats-chart-outline" size={20} color="#8A8780" style={{ width: 28 }} />
             <Text style={styles.label}>{t('more.stats')}</Text>
