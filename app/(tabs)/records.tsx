@@ -116,7 +116,10 @@ const makeStyles = (c: Colors) =>
     segmentBtnOn: { backgroundColor: c.surface },
     segmentText: { fontSize: 13, fontWeight: '600', color: c.muted },
     segmentTextOn: { color: c.text },
-    chips: { paddingHorizontal: 20, paddingBottom: 10, gap: 6 },
+    // 아래 여백을 두지 않는다. 달력도 66권도 제 본문에 padding 20을 들고 있어서,
+    // 여기에 10을 더 두면 칩 줄 아래만 30이 되어 위(머리의 paddingBottom 8)와 어긋난다.
+    // 0으로 두면 칩과 본문 사이가 20 - 좌우 여백과 같은 값이라 눈에 맞는다.
+    chips: { paddingHorizontal: 20, gap: 6 },
     // 높이는 height로 정한다. 세로 여백(paddingVertical)으로는 움직이지 않았다 -
     // 가로 ScrollView 안의 자식은 세로로 늘어나(stretch) 제 여백보다 줄의 높이를 따른다.
     // height를 박으면 그 줄의 높이 자체가 정해지므로 말을 듣는다.
