@@ -23,6 +23,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../lib/i18n';
 import { manageSubscriptionsUrl } from '../lib/legalLinks';
 import { usePremiumStore } from '../lib/store/premiumStore';
+import { signOutAfterSync } from '../src/services/signOutService';
 import { GUEST, useReadingStore } from '../lib/store/readingStore';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { deletionAvailability } from '../src/domain/account';
@@ -62,6 +63,8 @@ export default function AccountScreen() {
 
   // 탈퇴는 premiumStore의 busy와 다른 일이다 — 결제 중에 탈퇴 버튼이 같이 멈추면 안 된다
   const [deleting, setDeleting] = useState(false);
+  // 나가기 전 동기화가 도는 동안 버튼이 살아 있으면 두 번 눌린다
+  const [signingOut, setSigningOut] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -77,13 +80,31 @@ export default function AccountScreen() {
   const priceOf = (productId: string): string | null =>
     versionProducts.find((product) => product.productId === productId)?.priceLabel ?? null;
 
+  /**
+   * 나가기 전에 무엇이 안 보이게 되고 무엇이 남는지 먼저 말한다. 확인을 누르면 마지막으로
+   * 한 번 더 올리고 나간다 - 기기의 기록은 지워지지 않지만, 나간 뒤 앱을 지우거나 다른
+   * 기기에서 로그인하면 아직 못 올린 것은 이 기기에만 남는다.
+   */
+  const runSignOut = useCallback(async (): Promise<void> => {
+    setSigningOut(true);
+    try {
+      const { synced } = await signOutAfterSync({ sync, signOut });
+      // 못 올렸어도 로그아웃은 됐다. 숨기지 않고 사실대로 알린다
+      if (!synced) Alert.alert(t('account.signOutTitle'), t('account.signOutNotSynced'));
+    } catch {
+      Alert.alert(t('account.signOutFailedTitle'), t('account.signOutFailedBody'));
+    } finally {
+      setSigningOut(false);
+    }
+  }, [sync, signOut, t]);
+
   const onSignOut = (): void => {
     Alert.alert(t('account.signOutTitle'), t('account.signOutBody'), [
       { text: t('account.cancel'), style: 'cancel' },
       {
         text: t('account.signOut'),
         style: 'destructive',
-        onPress: () => void signOut(),
+        onPress: () => void runSignOut(),
       },
     ]);
   };
@@ -176,7 +197,7 @@ export default function AccountScreen() {
                   {syncing ? t('account.syncing') : t('account.syncNow')}
                 </Text>
               </Pressable>
-              <Pressable style={styles.row} onPress={onSignOut} disabled={deleting}>
+              <Pressable style={styles.row} onPress={onSignOut} disabled={deleting || signingOut}>
                 <Ionicons
                   name="log-out-outline"
                   size={20}
@@ -184,6 +205,7 @@ export default function AccountScreen() {
                   style={styles.rowIcon}
                 />
                 <Text style={[styles.rowLabel, styles.danger]}>{t('account.signOut')}</Text>
+                {signingOut && <ActivityIndicator size="small" color={c.accent} />}
               </Pressable>
               {/* 탈퇴는 로그아웃보다 아래, 안내 문구와 함께 둔다 — 둘을 나란히 놓으면 잘못 누른다 */}
               <Pressable

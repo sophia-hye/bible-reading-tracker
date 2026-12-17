@@ -591,7 +591,12 @@ const KO: Dict = {
   'account.signIn': '로그인 / 회원가입',
   'account.signOut': '로그아웃',
   'account.signOutTitle': '로그아웃할까요?',
-  'account.signOutBody': '이 기기의 기록은 지워지지 않아요. 다시 로그인하면 이어서 쓸 수 있습니다.',
+  'account.signOutBody':
+    '마지막으로 한 번 더 올리고 나갈게요.\n\n안 보이게 되는 것 — 읽은 기록·메모·목표·설정이 게스트의 것으로 바뀌고, 그룹과 기도제목은 다시 로그인해야 보여요. 선물로 드린 프리미엄은 계정에 붙어 있어 따라가지 않아요.\n\n지워지지 않는 것 — 이 기기와 서버의 기록이에요. 다시 로그인하면 그 자리에서 이어집니다. 구매하신 프리미엄도 그대로예요.',
+  'account.signOutNotSynced':
+    '마지막 동기화를 못 한 채 로그아웃했어요. 이 기기에는 그대로 남아 있으니, 다시 로그인하면 이어집니다.',
+  'account.signOutFailedTitle': '로그아웃하지 못했어요',
+  'account.signOutFailedBody': '잠시 뒤 다시 시도해 주세요. 기록은 그대로 있습니다.',
   'account.cancel': '취소',
   // 회원 탈퇴 — 두 번 묻는다. 지운 뒤에는 돌아올 길이 없다 (Apple 5.1.1(v))
   'account.delete': '회원 탈퇴',
@@ -1214,7 +1219,11 @@ const EN: Dict = {
   'account.signOut': 'Sign out',
   'account.signOutTitle': 'Sign out?',
   'account.signOutBody':
-    'Nothing on this device is deleted. Sign in again to pick up where you left off.',
+    "We'll sync one more time before you go.\n\nWhat goes out of view — your reading, notes, goal and settings switch back to the guest's, and groups and prayers need you signed in. Gifted premium stays with the account.\n\nWhat is not deleted — everything on this device and on the server. Sign in again and you pick up right where you left off. Premium you purchased stays too.",
+  'account.signOutNotSynced':
+    'We signed you out without that last sync. It is all still on this device, so signing in again picks it up.',
+  'account.signOutFailedTitle': 'Could not sign out',
+  'account.signOutFailedBody': 'Please try again in a moment. Nothing was lost.',
   'account.cancel': 'Cancel',
   'account.delete': 'Delete account',
   'account.deleteTitle': 'Delete your account?',

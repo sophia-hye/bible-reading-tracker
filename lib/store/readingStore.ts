@@ -76,10 +76,17 @@ const remote = isSupabaseConfigured ? createSupabaseRemote() : null;
  * 아무도 다시 요청하지 않는다.
  */
 let syncAgain = false;
+/** 돌고 있는 동기화. 겹쳐 부른 쪽이 결과를 함께 기다릴 수 있게 들고 있는다 */
+let syncInFlight: Promise<boolean> | null = null;
 const now = () => new Date().toISOString();
 
 /** 이 설정이 바뀌면 OS 알림 스케줄을 다시 예약해야 한다 */
-const REMINDER_KEYS: (keyof AppSettings)[] = ['reminderOn', 'reminderTime', 'reminderDays', 'locale'];
+const REMINDER_KEYS: (keyof AppSettings)[] = [
+  'reminderOn',
+  'reminderTime',
+  'reminderDays',
+  'locale',
+];
 
 interface ReadingStore {
   ready: boolean;
@@ -178,7 +185,11 @@ interface ReadingStore {
    * (순서의 근거: src/services/accountService.ts).
    */
   deleteAccount: () => Promise<void>;
-  sync: () => Promise<void>;
+  /**
+   * 쌓인 변경을 올린다. **올렸는지 돌려준다** — 오프라인 오류는 삼키지만(로컬 우선),
+   * 삼킨 것을 성공으로 말하지는 않는다. 로그아웃 직전처럼 올렸는지가 중요한 자리가 있다.
+   */
+  sync: () => Promise<boolean>;
 }
 
 function maxOf(depth: Map<string, number>): number {
@@ -359,7 +370,9 @@ async function adoptSession(
   const settings = await adoptSettings(uid, get().settings);
   set({ email, phone, settings, ...loadFor(uid, toTranslation(settings.translation)) });
   // 계정이 바뀌면 알림 시각도 그 계정의 것이다
-  void get().syncReminders().catch(() => undefined);
+  void get()
+    .syncReminders()
+    .catch(() => undefined);
   // 부여는 계정에 붙는다 — 로그인한 그 자리에서 다시 읽지 않으면 아직 무료로 보인다 (FR-63)
   void usePremiumStore.getState().refreshGrant();
   await get().sync();
@@ -389,7 +402,13 @@ function openNextPass(userId: string, version: BibleVersion, settings: AppSettin
   const { currentCycle } = getCycleState(driver, userId, version);
   if (passes < currentCycle) return null;
   const opened = passes + 1;
-  upsertCycleState(driver, userId, version, { currentCycle: opened, completedCycles: passes }, now());
+  upsertCycleState(
+    driver,
+    userId,
+    version,
+    { currentCycle: opened, completedCycles: passes },
+    now(),
+  );
   return opened;
 }
 
@@ -402,7 +421,9 @@ function afterChapterWrite(
   const next = loadFor(userId, version);
   // 새로 획득한 배지 감지 (모달 트리거). 한 번에 여럿이 열릴 때는 **목록 뒤쪽**을 고른다 —
   // 배지 목록은 쉬운 것에서 귀한 것 순이라, 시편을 끝낸 사람에게 "열 장"을 보여 주지 않는다
-  const fresh = [...BADGES].reverse().find((b) => next.badges.has(b.key) && !prevBadges.has(b.key))?.key ?? null;
+  const fresh =
+    [...BADGES].reverse().find((b) => next.badges.has(b.key) && !prevBadges.has(b.key))?.key ??
+    null;
   // 완독 축하는 역본을 합친 수(state.completed)끼리 비교한다 —
   // 역본별 수와 합계를 섞으면 두 역본을 읽는 사용자에게는 영원히 안 뜬다
   set({
@@ -533,7 +554,9 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     set({ ready: true, settings, email, phone, deviceKicked, ...loadFor(userId, version) });
     // 저장된 리마인더 설정을 OS 스케줄에 재반영 (권한 팝업은 띄우지 않음)
     // 이미 syncReminders 내부에서 로깅하므로 여기서는 미처리 거부만 막는다
-    void get().syncReminders().catch(() => undefined);
+    void get()
+      .syncReminders()
+      .catch(() => undefined);
     if (remote && userId !== GUEST) await get().sync();
     // 불변식 강제: 장 읽음 = 그 장의 절을 모두 읽음. 절이 덜 찬 장은 안읽음 처리.
     get().reconcileChapters();
@@ -599,7 +622,6 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     await get().updateSettings({ checkUnit: unit });
   },
 
-
   setMission: async (target) => {
     await get().updateSettings({ missionTarget: target });
   },
@@ -607,7 +629,9 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   reconcileChapters: () => {
     const driver = getDriver();
     const { userId, version, cycle } = get();
-    const readChapters = getReadingEntries(driver, userId, version).filter((e) => e.cycle === cycle && e.read);
+    const readChapters = getReadingEntries(driver, userId, version).filter(
+      (e) => e.cycle === cycle && e.read,
+    );
     let cleared = 0;
     for (const e of readChapters) {
       const book = BIBLE_BOOKS.find((b) => b.order === e.bookOrder);
@@ -630,7 +654,15 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     // 절 데이터는 건드리지 않는다 — 절 체크 변화에 맞춰 장 행만 따라가는 경로다
     const { cycle, readKeys, userId, version } = get();
     const willRead = !readKeys.has(chapterKey(bookOrder, chapter));
-    setChapterRead(getDriver(), { userId, version, cycle, bookOrder, chapter, read: willRead, now: now() });
+    setChapterRead(getDriver(), {
+      userId,
+      version,
+      cycle,
+      bookOrder,
+      chapter,
+      read: willRead,
+      now: now(),
+    });
     afterChapterWrite(get, set);
   },
 
@@ -672,8 +704,9 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   },
 
   sync: async () => {
-    const { userId, syncing } = get();
-    if (!remote || userId === GUEST) return;
+    const { userId } = get();
+    // 올릴 서버가 없거나 게스트면 올릴 것이 없다 — 못 올린 것과는 다르다
+    if (!remote || userId === GUEST) return true;
     /*
       이미 돌고 있으면 겹치지 않는다 — 두 동기화가 서로의 커서·상태를 덮어쓴다.
       대신 "한 번 더"를 적어 두고 끝난 뒤에 돈다. 그냥 돌아서면 돌고 있는 동안 고친 설정이
@@ -681,21 +714,40 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
       동기화가 돌고 있었다면 그 목표는 다음에 무언가를 할 때까지 서버에 닿지 않는다.
       몇 번을 겹쳐 부르든 한 번만 더 돈다(한 칸짜리 대기표).
     */
-    if (syncing) {
+    /*
+      이미 돌고 있으면 **그것이 끝나기를 함께 기다린다**. 그냥 돌아서면 부른 쪽은 올렸는지
+      모르면서 올렸다고 믿는데, 로그아웃 직전이라면 그 믿음이 비싸다.
+    */
+    if (syncInFlight !== null) {
       syncAgain = true;
-      return;
+      return syncInFlight;
     }
-    set({ syncing: true });
+
+    const run = (async (): Promise<boolean> => {
+      set({ syncing: true });
+      let ok = true;
+      try {
+        await runSync(getDriver(), remote, userId, now());
+        await syncSettings(get, userId, remote);
+      } catch (error) {
+        // 오프라인/네트워크 오류로는 멈추지 않는다 (로컬 우선). 다만 올리지 못했다는 것은
+        // 사실대로 돌려준다 — 삼킨 것을 성공으로 말하지 않는다
+        console.warn('동기화에 실패했습니다:', error);
+        ok = false;
+      }
+      set({ syncing: false, ...loadFor(get().userId, get().version) });
+      return ok;
+    })();
+
+    syncInFlight = run;
     try {
-      await runSync(getDriver(), remote, userId, now());
-      await syncSettings(get, userId, remote);
-    } catch {
-      // 오프라인/네트워크 오류는 무시 (로컬 우선)
-    }
-    set({ syncing: false, ...loadFor(get().userId, get().version) });
-    if (syncAgain) {
-      syncAgain = false;
-      void get().sync();
+      return await run;
+    } finally {
+      syncInFlight = null;
+      if (syncAgain) {
+        syncAgain = false;
+        void get().sync();
+      }
     }
   },
 
@@ -734,7 +786,9 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
       settings,
       ...loadFor(GUEST, toTranslation(settings.translation)),
     });
-    void get().syncReminders().catch(() => undefined);
+    void get()
+      .syncReminders()
+      .catch(() => undefined);
     // 계정을 떠나면 그 계정에 준 프리미엄도 따라가지 않는다
     void usePremiumStore.getState().refreshGrant();
   },
@@ -761,6 +815,8 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
       settings,
       ...loadFor(GUEST, toTranslation(settings.translation)),
     });
-    void get().syncReminders().catch(() => undefined);
+    void get()
+      .syncReminders()
+      .catch(() => undefined);
   },
 }));
