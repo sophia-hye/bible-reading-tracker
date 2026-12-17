@@ -75,7 +75,8 @@ const KO: Dict = {
   'tracker.versionNote': '{version} 기준 — 역본을 바꾸면 그 역본의 읽음 기록이 보입니다',
   'tracker.dragHint': '점을 눌러도 되고, 좌우로 끌어서 여러 장을 한 번에 체크·해제할 수 있어요.',
   'tracker.rangeMode': '범위 선택',
-  'tracker.rangeHint': '시작 장을 누르고 끝 장을 누르면 사이가 한 번에 체크·해제돼요. 같은 장을 다시 누르면 취소됩니다.',
+  'tracker.rangeHint':
+    '시작 장을 누르고 끝 장을 누르면 사이가 한 번에 체크·해제돼요. 같은 장을 다시 누르면 취소됩니다.',
   // stats
   'stats.title': '통계',
   'stats.basis': '{version} · {n}회차 기준',
@@ -104,7 +105,8 @@ const KO: Dict = {
   'goal.title': '통독 목표',
   'goal.sub': '무엇을 얼마 동안 읽을지 정하세요. 언제든 바꿀 수 있어요.',
   'goal.version': '읽을 역본',
-  'goal.versionNote': '역본마다 읽은 기록이 따로 쌓여요. 바꿔도 지금까지 읽은 기록은 그대로 남습니다.',
+  'goal.versionNote':
+    '역본마다 읽은 기록이 따로 쌓여요. 바꿔도 지금까지 읽은 기록은 그대로 남습니다.',
   'goal.scope': '읽을 범위',
   'goal.whole': '성경 완독',
   'goal.wholeMeta': '66권 1,189장 전부',
@@ -135,7 +137,8 @@ const KO: Dict = {
   'goal.orderNtFirst': '신약 먼저',
   'goal.orderNtFirstDesc': '신약 27권을 먼저 읽고, 그다음 구약 39권을 읽어요.',
   'goal.orderGenre': '장르별',
-  'goal.orderGenreDesc': '같은 종류끼리 모아서 율법 → 역사 → 시가 → 예언 → 복음 → 서신 순서로 읽어요. 사도행전은 역사서와 함께, 요한계시록은 맨 끝에 읽어요.',
+  'goal.orderGenreDesc':
+    '같은 종류끼리 모아서 율법 → 역사 → 시가 → 예언 → 복음 → 서신 순서로 읽어요. 사도행전은 역사서와 함께, 요한계시록은 맨 끝에 읽어요.',
   'goal.orderCustom': '사용자 지정',
   'goal.orderCustomDesc': '내가 짠 차례로 읽어요. 아래에서 권을 위아래로 옮겨 순서를 정해요.',
   'goal.orderMoveTop': '{n}번째 {name} 맨 위로',
@@ -208,10 +211,12 @@ const KO: Dict = {
   'reader.verseA11y': '{verse}절 — 눌러서 메모, 길게 눌러 줄 긋기(그대로 끌면 여러 절)',
   'verse.tracker': '절 트래커 · {read} / {total} 장 읽음',
   'verse.rangeMode': '범위 선택',
-  'verse.rangeHint': '시작 절을 누르고 끝 절을 누르면 사이가 한 번에 체크·해제돼요. 같은 절을 다시 누르면 취소됩니다.',
+  'verse.rangeHint':
+    '시작 절을 누르고 끝 절을 누르면 사이가 한 번에 체크·해제돼요. 같은 절을 다시 누르면 취소됩니다.',
   'verse.markChapter': '이 장 전체 읽음으로 표시',
   'verse.chapterDone': '이 장 읽음 완료',
-  'verse.hint': '절을 눌러 체크하고, 좌우로 끌면 여러 절을 한 번에 체크·해제해요. 모든 절을 읽으면 트래커의 그 장도 채워집니다.',
+  'verse.hint':
+    '절을 눌러 체크하고, 좌우로 끌면 여러 절을 한 번에 체크·해제해요. 모든 절을 읽으면 트래커의 그 장도 채워집니다.',
   // overview
   'overview.title': '성경 전체',
   // common
@@ -220,7 +225,8 @@ const KO: Dict = {
   'common.english': 'English',
   // premium (FR-49)
   'premium.title': '프리미엄',
-  'premium.sub': '말씀 본문과 통독 체크는 언제나 무료예요. 프리미엄은 광고를 빼고 편의 기능을 더합니다.',
+  'premium.sub':
+    '말씀 본문과 통독 체크는 언제나 무료예요. 프리미엄은 광고를 빼고 편의 기능을 더합니다.',
   'premium.featAdFree': '광고 없이 사용',
   'premium.featVerseUnit': '절 단위 체크',
   'premium.featCustomGoal': '맞춤 통독 계획',
@@ -249,7 +255,8 @@ const KO: Dict = {
   'tracker.lockedStay': '그대로 두기',
   'tracker.lockedChangeGoal': '목표 바꾸기',
   'pass.openedTitle': '{n}회차를 시작했어요',
-  'pass.openedBody': '목표를 한 바퀴 다 읽었어요. 점은 비워졌지만 지난 기록은 그대로 남아 있어요 — 통계에서 회독 수로 볼 수 있습니다.',
+  'pass.openedBody':
+    '목표를 한 바퀴 다 읽었어요. 점은 비워졌지만 지난 기록은 그대로 남아 있어요 — 통계에서 회독 수로 볼 수 있습니다.',
   'device.kindPhone': '휴대폰',
   'device.kindTablet': '태블릿',
   'device.kickedTitle': '다른 {kind}에서 로그인했어요',
@@ -259,9 +266,12 @@ const KO: Dict = {
   'premium.unavailable': '스토어에서 상품 정보를 받아오지 못했어요. 잠시 후 다시 열어 주세요.',
   'premium.notVersions': '유료 역본은 프리미엄에 포함되지 않아요.',
   'premium.lockedTitle': '프리미엄 기능이에요',
-  'premium.lockedVerseUnit': '절 하나하나 체크하려면 프리미엄이 필요해요. 장 단위 체크는 그대로 무료예요.',
-  'premium.lockedCustomGoal': '읽을 책을 직접 고르려면 프리미엄이 필요해요. 성경 완독·추천 계획은 그대로 무료예요.',
-  'premium.lockedNotes': '메모와 줄 긋기는 프리미엄이 필요해요. 말씀 본문과 통독 체크는 그대로 무료예요.',
+  'premium.lockedVerseUnit':
+    '절 하나하나 체크하려면 프리미엄이 필요해요. 장 단위 체크는 그대로 무료예요.',
+  'premium.lockedCustomGoal':
+    '읽을 책을 직접 고르려면 프리미엄이 필요해요. 성경 완독·추천 계획은 그대로 무료예요.',
+  'premium.lockedNotes':
+    '메모와 줄 긋기는 프리미엄이 필요해요. 말씀 본문과 통독 체크는 그대로 무료예요.',
   // 연말 리포트 (프리미엄)
   'year.title': '{year}년 돌아보기',
   'year.empty': '이 해에는 기록이 없어요. 한 장만 읽어도 여기에 남습니다.',
@@ -410,6 +420,7 @@ const KO: Dict = {
   'comm.prayerDeleteBody': '지우면 되돌릴 수 없어요. 지울까요?',
   'comm.prayerAuthorLeft': '나간 사람',
   'comm.prayerMine': '내가 올림',
+  'comm.prayerNeedGroup': '그룹에 들어가면 서로의 기도제목을 나눌 수 있어요.',
   // 챌린지
   'chal.empty': '아직 챌린지가 없어요',
   'chal.emptyBody': '기간 목표를 열면 그룹이 함께 달립니다.',
@@ -494,7 +505,8 @@ const KO: Dict = {
   'badge.keepReading': '계속 읽기',
   'notes.title': '메모·하이라이트',
   'notes.highlightCount': '하이라이트 {n}개',
-  'notes.empty': '아직 적어 두거나 색칠해 둔 곳이 없어요. 본문 화면에서 메모를 적고, 절을 길게 눌러 색칠할 수 있습니다.',
+  'notes.empty':
+    '아직 적어 두거나 색칠해 둔 곳이 없어요. 본문 화면에서 메모를 적고, 절을 길게 눌러 색칠할 수 있습니다.',
   'notes.count': '메모 {n}개',
 
   // 홈 위젯 (FR-25) — 위젯은 번역표를 들출 수 없어 앱이 만들어 넘긴다
@@ -504,7 +516,8 @@ const KO: Dict = {
   'widget.streak': '연속 {n}일',
   'premium.lockedYearReport': '연말 리포트는 프리미엄이 필요해요. 통계 화면은 그대로 무료예요.',
   'premium.lockedBookCycles': '권별 회독은 프리미엄이 필요해요. 성경 전체 회독은 그대로 무료예요.',
-  'premium.lockedGroupCreate': '그룹 만들기는 프리미엄이 필요해요. 초대받아 들어가는 것은 누구나 무료예요.',
+  'premium.lockedGroupCreate':
+    '그룹 만들기는 프리미엄이 필요해요. 초대받아 들어가는 것은 누구나 무료예요.',
   'premium.see': '프리미엄 보기',
   'premium.later': '나중에',
   'premium.testAds': '테스트 광고가 표시되는 개발 빌드예요.',
@@ -513,7 +526,8 @@ const KO: Dict = {
   'premium.periodYearly': '1년',
   'premium.periodOnce': '1회 결제',
   'premium.pricePer': '{price} / {period}',
-  'premium.renewal': '구독은 기간이 끝나기 24시간 전에 같은 가격으로 자동 갱신됩니다. 기간이 끝나기 24시간 전까지 스토어 계정 설정에서 해지하면 더 청구되지 않아요. 평생 상품은 일회성 결제로 자동 갱신이 없습니다.',
+  'premium.renewal':
+    '구독은 기간이 끝나기 24시간 전에 같은 가격으로 자동 갱신됩니다. 기간이 끝나기 24시간 전까지 스토어 계정 설정에서 해지하면 더 청구되지 않아요. 평생 상품은 일회성 결제로 자동 갱신이 없습니다.',
   'premium.manage': '구독 관리·해지',
   'premium.terms': '이용약관',
   'premium.privacy': '개인정보처리방침',
@@ -545,7 +559,8 @@ const KO: Dict = {
   'auth.failed': '처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
   'auth.close': '닫기',
   'auth.unavailableTitle': '지금은 계정을 만들 수 없어요',
-  'auth.unavailableSub': '이 빌드에는 서버 설정이 없습니다. 계정이 없어도 통독 기록은 이 기기에 그대로 남아요.',
+  'auth.unavailableSub':
+    '이 빌드에는 서버 설정이 없습니다. 계정이 없어도 통독 기록은 이 기기에 그대로 남아요.',
   'auth.continueFree': '계정 없이 계속하기',
   // 마이페이지
   'account.title': '마이페이지',
@@ -571,14 +586,17 @@ const KO: Dict = {
   'account.deleting': '계정을 지우는 중…',
   'account.deleteDoneTitle': '계정을 지웠습니다',
   'account.deleteDoneBody': '함께 읽은 자리까지 고마웠어요. 언제든 다시 시작할 수 있습니다.',
-  'account.deleteFailed': '계정을 지우지 못했습니다. 아무것도 지워지지 않았어요. 잠시 뒤 다시 시도해 주세요.',
-  'account.deleteSubNote': '구독과 구매는 계정이 아니라 스토어에 붙어 있어 함께 지워지지 않아요. 해지는 스토어에서 해 주세요.',
+  'account.deleteFailed':
+    '계정을 지우지 못했습니다. 아무것도 지워지지 않았어요. 잠시 뒤 다시 시도해 주세요.',
+  'account.deleteSubNote':
+    '구독과 구매는 계정이 아니라 스토어에 붙어 있어 함께 지워지지 않아요. 해지는 스토어에서 해 주세요.',
   'account.deleteUnavailable': '이 빌드에서는 계정 삭제를 쓸 수 없습니다.',
   'account.subscription': '구독',
   'account.subFree': '무료로 사용 중',
   'account.subSee': '프리미엄 보기',
   'account.versions': '유료 역본',
-  'account.versionsHint': '역본은 구독에 들어 있지 않고 한 종씩 구매해요. 저작권 허락을 받는 중이라 아직 판매를 열지 못했습니다.',
+  'account.versionsHint':
+    '역본은 구독에 들어 있지 않고 한 종씩 구매해요. 저작권 허락을 받는 중이라 아직 판매를 열지 못했습니다.',
   'account.versionLocked': '준비 중',
   'account.versionOwned': '보유 중',
   'account.versionBuy': '구매',
@@ -649,10 +667,13 @@ const EN: Dict = {
   'tracker.subVerse': 'Read-through {n} · tap a chapter for verses',
   'tracker.subChapter': 'Read-through {n} · tap a dot to check the chapter',
   'home.versionNote': 'Tracking {version}',
-  'tracker.versionNote': 'Tracking {version} — switching versions shows that version\'s own progress',
-  'tracker.dragHint': 'Tap a dot, or drag sideways across dots to check or uncheck several at once.',
+  'tracker.versionNote':
+    "Tracking {version} — switching versions shows that version's own progress",
+  'tracker.dragHint':
+    'Tap a dot, or drag sideways across dots to check or uncheck several at once.',
   'tracker.rangeMode': 'Select range',
-  'tracker.rangeHint': 'Tap the first chapter, then the last — everything between is checked or unchecked at once. Tap the same dot again to cancel.',
+  'tracker.rangeHint':
+    'Tap the first chapter, then the last — everything between is checked or unchecked at once. Tap the same dot again to cancel.',
   'stats.title': 'Stats',
   'stats.basis': '{version} · read-through {n}',
   'stats.progress': 'Progress',
@@ -678,7 +699,8 @@ const EN: Dict = {
   'goal.title': 'Reading goal',
   'goal.sub': 'Choose what to read and how long. You can change it anytime.',
   'goal.version': 'Translation',
-  'goal.versionNote': 'Progress is tracked per translation. Switching keeps everything you have already read.',
+  'goal.versionNote':
+    'Progress is tracked per translation. Switching keeps everything you have already read.',
   'goal.scope': 'What to read',
   'goal.whole': 'Whole Bible',
   'goal.wholeMeta': 'All 66 books, 1,189 chapters',
@@ -709,7 +731,8 @@ const EN: Dict = {
   'goal.orderNtFirst': 'NT first',
   'goal.orderNtFirstDesc': 'The 27 New Testament books first, then the 39 Old Testament books.',
   'goal.orderGenre': 'By genre',
-  'goal.orderGenreDesc': 'Grouped by kind: law, history, poetry, prophets, gospels, letters. Acts reads with the histories, Revelation last.',
+  'goal.orderGenreDesc':
+    'Grouped by kind: law, history, poetry, prophets, gospels, letters. Acts reads with the histories, Revelation last.',
   'goal.orderCustom': 'Custom',
   'goal.orderCustomDesc': 'Read in the order you arrange. Move books up or down below.',
   'goal.orderMoveTop': 'Move {name} (#{n}) to top',
@@ -781,16 +804,19 @@ const EN: Dict = {
   'reader.verseA11y': 'Verse {verse} — tap to add a note, long press to highlight (drag for more)',
   'verse.tracker': 'Verse tracker · {read} / {total} chapters',
   'verse.rangeMode': 'Select range',
-  'verse.rangeHint': 'Tap the first verse, then the last — everything between is checked or unchecked at once. Tap the same dot again to cancel.',
+  'verse.rangeHint':
+    'Tap the first verse, then the last — everything between is checked or unchecked at once. Tap the same dot again to cancel.',
   'verse.markChapter': 'Mark whole chapter read',
   'verse.chapterDone': 'Chapter completed',
-  'verse.hint': 'Tap a verse to check it, or drag sideways to check and uncheck several. Read them all and the chapter fills in your tracker.',
+  'verse.hint':
+    'Tap a verse to check it, or drag sideways to check and uncheck several. Read them all and the chapter fills in your tracker.',
   'overview.title': 'Whole Bible',
   'common.saveFailed': 'Could not save the setting. Please try again.',
   'common.korean': '한국어',
   'common.english': 'English',
   'premium.title': 'Premium',
-  'premium.sub': 'Scripture and reading check-offs are always free. Premium removes ads and adds conveniences.',
+  'premium.sub':
+    'Scripture and reading check-offs are always free. Premium removes ads and adds conveniences.',
   'premium.featAdFree': 'No ads',
   'premium.featVerseUnit': 'Verse-level check-off',
   'premium.featCustomGoal': 'Custom reading plan',
@@ -810,7 +836,8 @@ const EN: Dict = {
   'premium.active': 'Premium is on',
   'premium.activeLifetime': 'You have lifetime premium.',
   'premium.activeGrant': 'Premium was granted to this account. There is no purchase.',
-  'premium.activeGrantUntil': 'Premium was granted to this account (until {date}). There is no purchase.',
+  'premium.activeGrantUntil':
+    'Premium was granted to this account (until {date}). There is no purchase.',
   'premium.activeUntil': 'Yours until {date}.',
   'tracker.goalBadge': 'Current goal',
   'tracker.lockedTitle': 'This book is outside your goal',
@@ -819,19 +846,24 @@ const EN: Dict = {
   'tracker.lockedStay': 'Keep it',
   'tracker.lockedChangeGoal': 'Change goal',
   'pass.openedTitle': 'Read-through {n} has begun',
-  'pass.openedBody': 'You finished a full pass of your goal. The dots are clear, but nothing is lost — your past reading shows up in Stats as read-throughs.',
+  'pass.openedBody':
+    'You finished a full pass of your goal. The dots are clear, but nothing is lost — your past reading shows up in Stats as read-throughs.',
   'device.kindPhone': 'phone',
   'device.kindTablet': 'tablet',
   'device.kickedTitle': 'Signed in on another {kind}',
   'device.kickedBody':
     'One account can be used on one phone and one tablet. This device has been signed out — sign in again to keep going.',
   'premium.unavailableTitle': 'Purchases are unavailable right now',
-  'premium.unavailable': 'Could not load the products from the store. Please open this again in a moment.',
+  'premium.unavailable':
+    'Could not load the products from the store. Please open this again in a moment.',
   'premium.notVersions': 'Paid translations are not part of premium.',
   'premium.lockedTitle': 'This is a premium feature',
-  'premium.lockedVerseUnit': 'Checking off single verses needs premium. Chapter-level check-off stays free.',
-  'premium.lockedCustomGoal': 'Picking your own books needs premium. The whole Bible and the preset plans stay free.',
-  'premium.lockedNotes': 'Notes and highlights need premium. Scripture and reading check-offs stay free.',
+  'premium.lockedVerseUnit':
+    'Checking off single verses needs premium. Chapter-level check-off stays free.',
+  'premium.lockedCustomGoal':
+    'Picking your own books needs premium. The whole Bible and the preset plans stay free.',
+  'premium.lockedNotes':
+    'Notes and highlights need premium. Scripture and reading check-offs stay free.',
   // Year in review (premium)
   'year.title': '{year} in review',
   'year.empty': 'No reading recorded for this year. Even one chapter shows up here.',
@@ -852,7 +884,8 @@ const EN: Dict = {
   // completed / mission / qt / share / book / ads / community
   'done.kicker': 'The whole Bible · round {n} done',
   'done.title': 'Well done.',
-  'done.quote': '“I have fought the good fight.\nI have finished the course.\nI have kept the faith.”',
+  'done.quote':
+    '“I have fought the good fight.\nI have finished the course.\nI have kept the faith.”',
   'done.ref': '2 Timothy 4:7',
   'done.meta': 'Finished {date} · {chapters} chapters · round {n}',
   'done.shareSoonBody': 'The completion card arrives in the next update.',
@@ -867,13 +900,15 @@ const EN: Dict = {
   'mission.roundSub': 'Read the whole Bible {n} times',
   'qt.title': 'Daily devotion',
   'qt.soon': 'Coming soon',
-  'qt.soonBody': 'A place to write your daily reflection and share it with your community is on the way.',
+  'qt.soonBody':
+    'A place to write your daily reflection and share it with your community is on the way.',
   'share.title': 'Share progress',
   'share.cardKicker': 'My reading journey',
   'share.chapters': '{read} / {total} chapters',
   'share.cardSub': 'Round {cycle} · {streak}-day streak',
   'share.button': 'Share',
-  'share.message': 'Bible reading · round {cycle}, {pct}% ({read}/{total} chapters) · {streak}-day streak',
+  'share.message':
+    'Bible reading · round {cycle}, {pct}% ({read}/{total} chapters) · {streak}-day streak',
   'bookx.missing': 'Book not found.',
   'bookx.verseTracker': 'Verse tracker',
   'bookx.chapterTracker': 'Chapter tracker',
@@ -883,8 +918,10 @@ const EN: Dict = {
   'bookx.matrixTitle': '{book} · {n} chapters',
   'bookx.legendLow': 'Read less',
   'bookx.legendHigh': 'Read often',
-  'bookx.hintVerse': 'Tap a chapter to check its verses. Dot size follows chapter length (verse count).',
-  'bookx.hintChapter': 'Verse-level checking is a Premium feature. Dot size follows chapter length (verse count).',
+  'bookx.hintVerse':
+    'Tap a chapter to check its verses. Dot size follows chapter length (verse count).',
+  'bookx.hintChapter':
+    'Verse-level checking is a Premium feature. Dot size follows chapter length (verse count).',
   'ads.label': 'Ad',
   'ads.native': 'Native ad',
   'billing.notPremiumProduct': 'That is not a Premium product.',
@@ -912,7 +949,8 @@ const EN: Dict = {
   // Groups reading together (FR-69/70/71)
   'comm.retry': 'Try again',
   'comm.empty': 'No groups yet',
-  'comm.emptyBody': 'Start a group and invite your church or small group, or join with a code someone sent you.',
+  'comm.emptyBody':
+    'Start a group and invite your church or small group, or join with a code someone sent you.',
   'comm.create': 'Start a group',
   'comm.join': 'Join with a code',
   'comm.owner': 'Leader',
@@ -921,7 +959,8 @@ const EN: Dict = {
   'comm.inviteMessage': "Let's read the Bible together in {name}.\nInvite code: {code}\n{link}",
   'comm.leave': 'Leave this group',
   'comm.leaveTitle': 'Leave this group?',
-  'comm.leaveBody': 'You will need an invite code to come back. Your own reading record stays as it is.',
+  'comm.leaveBody':
+    'You will need an invite code to come back. Your own reading record stays as it is.',
   'comm.leaveConfirm': 'Leave',
   'comm.memberMeta': '{n} chapters · {streak}-day streak',
   'comm.sinceJoined': 'Counted from the day each person joined.',
@@ -980,6 +1019,7 @@ const EN: Dict = {
   'comm.prayerDeleteBody': 'This cannot be undone. Delete it?',
   'comm.prayerAuthorLeft': 'Left the group',
   'comm.prayerMine': 'Posted by you',
+  'comm.prayerNeedGroup': 'Join a group to share prayer requests with each other.',
   // Challenges
   'chal.empty': 'No challenges yet',
   'chal.emptyBody': 'Open a timed goal and the group runs it together.',
@@ -1007,7 +1047,8 @@ const EN: Dict = {
   'chal.psalms': 'Psalms and Proverbs in a month',
   'lead.title': 'Leaderboard',
   'lead.caption': 'Chapters read this month',
-  'lead.note': 'This is for encouragement, not competition. You can go private in settings any time.',
+  'lead.note':
+    'This is for encouragement, not competition. You can go private in settings any time.',
   'lead.me': '(you)',
   'lead.chapters': '{n} chapters',
   // reminder
@@ -1022,7 +1063,8 @@ const EN: Dict = {
   'reminder.leftover': 'Could not clear the old reminders. The app will retry on the next launch.',
   'reminder.unsupported': 'Reminders work only in the iOS and Android apps.',
   'reminder.next': 'Next reminder · ',
-  'reminder.needPermission': 'Allow notifications and the reminder will arrive at the time you picked.',
+  'reminder.needPermission':
+    'Allow notifications and the reminder will arrive at the time you picked.',
   'reminder.offHint': 'Turn reminders on and they will arrive on the days and time you pick.',
   'reminder.saveFailedTitle': 'Could not save',
   'reminder.saveFailedBody': 'Your reminder settings were not saved. Please try again.',
@@ -1064,7 +1106,8 @@ const EN: Dict = {
   'badge.keepReading': 'Keep reading',
   'notes.title': 'Notes & highlights',
   'notes.highlightCount': '{n} highlights',
-  'notes.empty': 'Nothing noted or highlighted yet. Add notes from a chapter, and long-press a verse to highlight it.',
+  'notes.empty':
+    'Nothing noted or highlighted yet. Add notes from a chapter, and long-press a verse to highlight it.',
   'notes.count': '{n} notes',
 
   // 홈 위젯 (FR-25)
@@ -1073,8 +1116,10 @@ const EN: Dict = {
   'widget.count': '{read} / {total}',
   'widget.streak': '{n}-day streak',
   'premium.lockedYearReport': 'The year in review needs premium. The stats screen stays free.',
-  'premium.lockedBookCycles': 'Read-throughs by book need premium. Whole-Bible read-throughs stay free.',
-  'premium.lockedGroupCreate': 'Starting a group needs premium. Joining one you were invited to is always free.',
+  'premium.lockedBookCycles':
+    'Read-throughs by book need premium. Whole-Bible read-throughs stay free.',
+  'premium.lockedGroupCreate':
+    'Starting a group needs premium. Joining one you were invited to is always free.',
   'premium.see': 'See premium',
   'premium.later': 'Not now',
   'premium.testAds': 'This is a development build, so ads are test ads.',
@@ -1082,7 +1127,8 @@ const EN: Dict = {
   'premium.periodYearly': '1 year',
   'premium.periodOnce': 'one payment',
   'premium.pricePer': '{price} / {period}',
-  'premium.renewal': 'A subscription renews automatically at the same price 24 hours before the period ends. Cancel in your store account settings at least 24 hours before it ends and you will not be charged again. The lifetime product is a one-time purchase and does not renew.',
+  'premium.renewal':
+    'A subscription renews automatically at the same price 24 hours before the period ends. Cancel in your store account settings at least 24 hours before it ends and you will not be charged again. The lifetime product is a one-time purchase and does not renew.',
   'premium.manage': 'Manage or cancel',
   'premium.terms': 'Terms of Use',
   'premium.privacy': 'Privacy Policy',
@@ -1111,7 +1157,8 @@ const EN: Dict = {
   'auth.failed': 'That did not go through. Please try again in a moment.',
   'auth.close': 'Close',
   'auth.unavailableTitle': 'Accounts are not available yet',
-  'auth.unavailableSub': 'This build has no server settings. Without an account your reading still stays on this device.',
+  'auth.unavailableSub':
+    'This build has no server settings. Without an account your reading still stays on this device.',
   'auth.continueFree': 'Continue without an account',
   'auth.hintPhoneFormat': 'Enter a mobile number, for example 010-0000-0000.',
   'auth.hintEmail': 'Enter your email address.',
@@ -1126,7 +1173,8 @@ const EN: Dict = {
   'account.signIn': 'Sign in / Sign up',
   'account.signOut': 'Sign out',
   'account.signOutTitle': 'Sign out?',
-  'account.signOutBody': 'Nothing on this device is deleted. Sign in again to pick up where you left off.',
+  'account.signOutBody':
+    'Nothing on this device is deleted. Sign in again to pick up where you left off.',
   'account.cancel': 'Cancel',
   'account.delete': 'Delete account',
   'account.deleteTitle': 'Delete your account?',
@@ -1138,15 +1186,19 @@ const EN: Dict = {
   'account.deleteConfirm': 'Delete',
   'account.deleting': 'Deleting your account...',
   'account.deleteDoneTitle': 'Account deleted',
-  'account.deleteDoneBody': 'Thank you for the chapters we read together. You can always start again.',
-  'account.deleteFailed': 'We could not delete your account. Nothing was deleted. Please try again in a moment.',
-  'account.deleteSubNote': 'Subscriptions and purchases belong to the store, not the account, so they are not deleted here. Cancel them in the store.',
+  'account.deleteDoneBody':
+    'Thank you for the chapters we read together. You can always start again.',
+  'account.deleteFailed':
+    'We could not delete your account. Nothing was deleted. Please try again in a moment.',
+  'account.deleteSubNote':
+    'Subscriptions and purchases belong to the store, not the account, so they are not deleted here. Cancel them in the store.',
   'account.deleteUnavailable': 'Account deletion is not available in this build.',
   'account.subscription': 'Subscription',
   'account.subFree': 'On the free plan',
   'account.subSee': 'See premium',
   'account.versions': 'Paid translations',
-  'account.versionsHint': 'Translations are sold one at a time, not as part of the subscription. We are still clearing the copyright, so none is on sale yet.',
+  'account.versionsHint':
+    'Translations are sold one at a time, not as part of the subscription. We are still clearing the copyright, so none is on sale yet.',
   'account.versionLocked': 'Coming soon',
   'account.versionOwned': 'Owned',
   'account.versionBuy': 'Buy',
@@ -1163,7 +1215,11 @@ function interpolate(s: string, vars?: Record<string, string | number>): string 
   return s.replace(/\{(\w+)\}/g, (_m, k) => String(vars[k] ?? `{${k}}`));
 }
 
-export function translate(locale: Locale, key: string, vars?: Record<string, string | number>): string {
+export function translate(
+  locale: Locale,
+  key: string,
+  vars?: Record<string, string | number>,
+): string {
   const table = TABLES[locale] ?? KO;
   return interpolate(table[key] ?? KO[key] ?? key, vars);
 }

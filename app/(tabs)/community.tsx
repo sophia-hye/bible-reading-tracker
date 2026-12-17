@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookProgressBar } from '../../components/BookProgressBar';
-import { PrayerCard } from '../../components/PrayerCard';
 import { goalScopeName, useLocale, useT } from '../../lib/i18n';
 import { useCommunityStore } from '../../lib/store/communityStore';
 import { usePremiumStore } from '../../lib/store/premiumStore';
@@ -42,21 +41,8 @@ export default function CommunityScreen() {
   const canCreate = usePremiumStore((s) => s.can('groupCreate'));
   const t = useT();
   const locale = useLocale();
-  const {
-    ready,
-    loading,
-    error,
-    groups,
-    activeId,
-    members,
-    posts,
-    load,
-    selectGroup,
-    leaveGroup,
-    pray,
-    answerPost,
-    deletePost,
-  } = useCommunityStore();
+  const { ready, loading, error, groups, activeId, members, load, selectGroup, leaveGroup } =
+    useCommunityStore();
 
   // 화면에 들어올 때마다 서버에 묻는다 — 그룹 숫자는 남들과 함께 보는 것이라
   // 어제의 값을 오늘의 것처럼 보여 주면 안 된다
@@ -97,32 +83,6 @@ export default function CommunityScreen() {
   const active = groups.find((g) => g.id === activeId) ?? null;
   const roster = active === null ? [] : (members[active.id] ?? []);
   const rows = active === null ? [] : groupMemberProgress(roster, active.goalChapters);
-  const prayers = active === null ? [] : (posts[active.id] ?? []);
-
-  // 내 글에만 뜬다 — 응답 표시와 지우기는 올린 사람 몫이다
-  const postMenu = (postId: string, answered: boolean) => {
-    if (active === null) return;
-    Alert.alert(t('comm.prayers'), undefined, [
-      {
-        text: answered ? t('comm.prayerUnmarkAnswered') : t('comm.prayerMarkAnswered'),
-        onPress: () => void answerPost(active.id, postId, !answered),
-      },
-      {
-        text: t('comm.prayerDelete'),
-        style: 'destructive',
-        onPress: () =>
-          Alert.alert(t('comm.prayerDelete'), t('comm.prayerDeleteBody'), [
-            { text: t('common.cancel'), style: 'cancel' },
-            {
-              text: t('comm.prayerDelete'),
-              style: 'destructive',
-              onPress: () => void deletePost(active.id, postId),
-            },
-          ]),
-      },
-      { text: t('common.cancel'), style: 'cancel' },
-    ]);
-  };
   const totals = active === null ? null : groupProgress(roster, active.goalChapters);
   const pct = totals === null ? 0 : Math.round(totals.percent * 100);
 
@@ -246,41 +206,6 @@ export default function CommunityScreen() {
             <Pressable style={styles.invite} onPress={invite}>
               <Text style={styles.inviteText}>{t('comm.inviteShare')}</Text>
             </Pressable>
-
-            {/* 기도제목 — 그룹 안에서만 돈다 (FR-33) */}
-            <View style={styles.prayerHead}>
-              <Text style={styles.section}>{t('comm.prayers')}</Text>
-              <Pressable
-                style={styles.prayerAdd}
-                onPress={() =>
-                  router.push({ pathname: '/prayer/new', params: { group: active.id } })
-                }
-              >
-                <Ionicons name="add" size={16} color={c.accent} />
-                <Text style={styles.prayerAddText}>{t('comm.prayerNew')}</Text>
-              </Pressable>
-            </View>
-
-            {prayers.length === 0 ? (
-              <View style={styles.prayerEmpty}>
-                <Text style={styles.prayerEmptyTitle}>{t('comm.prayersEmpty')}</Text>
-                <Text style={styles.prayerEmptySub}>{t('comm.prayersEmptySub')}</Text>
-              </View>
-            ) : (
-              prayers.map((post) => (
-                <PrayerCard
-                  key={post.id}
-                  post={post}
-                  mine={post.authorId === userId}
-                  onPray={(on) => void pray(active.id, post.id, on)}
-                  onMenu={
-                    post.authorId === userId
-                      ? () => postMenu(post.id, post.answeredOn !== null)
-                      : undefined
-                  }
-                />
-              ))
-            )}
           </>
         )}
 
@@ -308,6 +233,11 @@ export default function CommunityScreen() {
               icon: 'flame-outline' as const,
               label: t('comm.challenges'),
               href: '/challenges',
+            },
+            {
+              icon: 'hand-left-outline' as const,
+              label: t('comm.prayers'),
+              href: '/prayer',
             },
             { icon: 'leaf-outline' as const, label: t('comm.qt'), href: '/qt' },
           ].map((l) => (
@@ -468,23 +398,6 @@ const makeStyles = (c: Colors) =>
     memberPct: { fontSize: 13, color: c.muted },
     memberMeta: { fontSize: 11, color: c.faint, marginTop: 4 },
     hint: { fontSize: 12, color: c.faint, marginTop: 2, lineHeight: 18 },
-    prayerHead: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginTop: 26,
-    },
-    prayerAdd: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-    prayerAddText: { fontSize: 13, fontWeight: '700', color: c.accent },
-    prayerEmpty: {
-      backgroundColor: c.surfaceAlt,
-      borderRadius: 16,
-      padding: 20,
-      alignItems: 'center',
-      marginTop: 4,
-    },
-    prayerEmptyTitle: { fontSize: 14, fontWeight: '700', color: c.textSoft },
-    prayerEmptySub: { fontSize: 12, color: c.muted, marginTop: 6, textAlign: 'center' },
     invite: {
       marginTop: 18,
       borderRadius: 14,
