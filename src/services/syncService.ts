@@ -18,6 +18,7 @@ import {
   setLastSynced,
   upsertCycleState,
 } from '../db/readingRepo';
+import { getDirtyQtEntries, markQtEntriesSynced, mergeRemoteQtEntry } from '../db/qtSyncRepo';
 import {
   getDirtyChapterNotes,
   getDirtyVerseHighlights,
@@ -98,7 +99,8 @@ async function pullEntity<T extends { updatedAt: string }>(
   }
   // 커서는 서버가 알려 준 값(버린 행 포함)으로 민다 — 내려받은 행만 보면
   // 모르는 역본 행이 묶음 끝에 있을 때 커서가 멈춘다
-  const next = maxUpdatedAt !== null && (since === null || maxUpdatedAt > since) ? maxUpdatedAt : since;
+  const next =
+    maxUpdatedAt !== null && (since === null || maxUpdatedAt > since) ? maxUpdatedAt : since;
   if (next !== null) setLastSynced(driver, spec.entity, next);
 
   return { pulled: rows.length, ...tally };
@@ -130,6 +132,18 @@ function chapterNoteSpec(driver: SqliteDriver, remote: RemoteApi, userId: string
     pull: (since) => remote.pullChapterNotes(userId, since),
     merge: (row) => mergeRemoteChapterNote(driver, row),
   } satisfies Syncable<ReturnType<typeof getDirtyChapterNotes>[number]['row']>;
+}
+
+/** QT도 역본·회차를 가리지 않는다 — 커서 키에 역본이 없는 이유는 메모와 같다 */
+function qtEntrySpec(driver: SqliteDriver, remote: RemoteApi, userId: string) {
+  return {
+    entity: 'qt_entry',
+    dirtyRows: () => getDirtyQtEntries(driver, userId),
+    push: (rows) => remote.pushQtEntries(rows),
+    markSynced: (rows) => markQtEntriesSynced(driver, rows),
+    pull: (since) => remote.pullQtEntries(userId, since),
+    merge: (row) => mergeRemoteQtEntry(driver, row),
+  } satisfies Syncable<ReturnType<typeof getDirtyQtEntries>[number]['row']>;
 }
 
 function verseHighlightSpec(driver: SqliteDriver, remote: RemoteApi, userId: string) {
@@ -205,10 +219,11 @@ export interface SyncResult {
   pull: PullResult;
   notes: EntitySyncResult;
   highlights: EntitySyncResult;
+  qt: EntitySyncResult;
 }
 
 /**
- * 전체 동기화: 읽음 기록(push → pull) → 메모 → 하이라이트 → 회차 재계산.
+ * 전체 동기화: 읽음 기록(push → pull) → 메모 → 하이라이트 → QT → 회차 재계산.
  *
  * 읽음 기록이 먼저다. 메모 쪽이 터지면(서버에 표가 아직 없는 설치 등) 오류가 호출부로
  * 올라가는데, 그때 진도는 이미 올라가 있어야 한다. 커서도 엔티티마다 따로라 먼저 끝난
@@ -224,6 +239,7 @@ export async function sync(
   const pullResult = await pull(driver, remote, userId);
   const notes = await syncEntity(driver, chapterNoteSpec(driver, remote, userId));
   const highlights = await syncEntity(driver, verseHighlightSpec(driver, remote, userId));
+  const qt = await syncEntity(driver, qtEntrySpec(driver, remote, userId));
   recomputeCycleState(driver, userId, now);
-  return { pushed, pull: pullResult, notes, highlights };
+  return { pushed, pull: pullResult, notes, highlights, qt };
 }

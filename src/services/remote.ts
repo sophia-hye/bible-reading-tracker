@@ -3,6 +3,7 @@
 
 import { RemoteReadingLog } from '../db/readingRepo';
 import { RemoteChapterNote, RemoteVerseHighlight } from '../db/noteSyncRepo';
+import { RemoteQtEntry } from '../db/qtSyncRepo';
 import type { DeviceSlot } from '../domain/deviceKind';
 import type { PremiumGrant } from '../domain/premiumGrant';
 import type { GroupMemberStat } from '../domain/groupProgress';
@@ -28,6 +29,9 @@ export interface RemoteApi {
   /** since(ISO, null=전체) 이후 변경된 서버 행을 조회 */
   pullReadingLogs(userId: string, since: string | null): Promise<RemotePullPage<RemoteReadingLog>>;
 
+  /** QT는 역본도 회차도 가리지 않는다 — 키는 (user_id, qt_on) 하나다 (src/domain/qt.ts) */
+  pushQtEntries(rows: RemoteQtEntry[]): Promise<void>;
+  pullQtEntries(userId: string, since: string | null): Promise<RemotePullPage<RemoteQtEntry>>;
   pushChapterNotes(rows: RemoteChapterNote[]): Promise<void>;
   pullChapterNotes(
     userId: string,
@@ -131,6 +135,13 @@ export interface RemoteCommunityApi {
   groupPosts(groupId: string, includeArchived?: boolean): Promise<PostSummary[]>;
   /** 기도제목을 올린다. 만료일은 앱이 계산해 넘긴다(null이면 안 사라짐). 올린 글의 id */
   createPost(groupId: string, body: string, expiresOn: string | null): Promise<string>;
+  /**
+   * QT를 그룹에 올린다. 돌려주는 값은 글 id.
+   *
+   * createPost와 따로 둔 이유는 0017_qt.sql에 적어 두었다 — QT에는 만료일이 없고 길이
+   * 상한도 다르다. 같은 날 다시 나누면 앞 글을 고친다(하루 한 편, src/domain/qt.ts).
+   */
+  shareQt(groupId: string, body: string, verseRef: string, qtOn: string): Promise<string>;
   /** 중보를 켜고 끈다. 돌려주는 값은 서버가 다시 센 중보 수 */
   pray(postId: string, on: boolean): Promise<number>;
   /** 응답됨을 켜고 끈다. 올린 사람만 할 수 있다 */

@@ -341,7 +341,6 @@ export default function CommunityScreen() {
               label: t('comm.prayers'),
               href: '/prayer',
             },
-            { icon: 'leaf-outline' as const, label: t('comm.qt'), href: '/qt' },
           ].map((l) => (
             <Pressable key={l.href} style={styles.linkRow} onPress={() => router.push(l.href)}>
               <Ionicons name={l.icon} size={20} color={c.muted} style={{ width: 28 }} />

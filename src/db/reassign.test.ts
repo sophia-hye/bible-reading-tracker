@@ -11,6 +11,7 @@ import {
   setVerseRead,
   verseKey,
 } from './readingRepo';
+import { getQtEntry, listQtEntries, qtEntryKey, saveQtEntry } from './qtRepo';
 import {
   chapterNoteKey,
   getChapterHighlights,
@@ -128,5 +129,37 @@ describe('reassignUser (행 id)', () => {
     }).not.toThrow();
     expect(getReadingEntries(driver, 'local', V)).toHaveLength(1);
     expect(getChapterNote(driver, { userId: 'uid-123', bookOrder: 1, chapter: 1, verse: 0 })).toBe('창조');
+  });
+});
+
+describe('reassignUser — QT', () => {
+  it('게스트가 쓴 QT가 계정으로 따라오고 id도 새 주인 것이 된다', () => {
+    saveQtEntry(driver, {
+      userId: 'local',
+      qtOn: '2026-12-17',
+      verseRef: '시편 23:1',
+      body: '로그인 전에 쓴 글',
+      now: 'T1',
+    });
+
+    reassignUser(driver, 'local', 'uid-123');
+
+    expect(listQtEntries(driver, 'local')).toEqual([]);
+    expect(getQtEntry(driver, 'uid-123', '2026-12-17')?.body).toBe('로그인 전에 쓴 글');
+    const row = driver.get<{ id: string; dirty: number }>(
+      'SELECT id, dirty FROM qt_entry WHERE user_id = ?',
+      ['uid-123'],
+    );
+    expect(row).toEqual({ id: qtEntryKey('uid-123', '2026-12-17'), dirty: 1 });
+  });
+
+  it('계정에 같은 날 글이 이미 있으면 계정 것을 남긴다', () => {
+    saveQtEntry(driver, { userId: 'local', qtOn: '2026-12-17', verseRef: '', body: '게스트 글', now: 'T1' });
+    saveQtEntry(driver, { userId: 'uid-123', qtOn: '2026-12-17', verseRef: '', body: '계정 글', now: 'T2' });
+
+    reassignUser(driver, 'local', 'uid-123');
+
+    expect(getQtEntry(driver, 'uid-123', '2026-12-17')?.body).toBe('계정 글');
+    expect(listQtEntries(driver, 'local')).toEqual([]);
   });
 });

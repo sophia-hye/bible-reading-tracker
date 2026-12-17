@@ -102,8 +102,9 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!newBadge) return;
-    // 닫으면 돌아갈 화면을 적어 둔다 — 본문·QT 위에는 전면광고를 띄우지 않는다(FR-47)
-    rememberCelebrationOrigin(segments[0]);
+    // 닫으면 돌아갈 화면을 적어 둔다 — 본문·QT 위에는 전면광고를 띄우지 않는다(FR-47).
+    // 조각 전체를 넘긴다: QT는 탭이라 첫 조각이 '(tabs)'다 (lib/ads/celebrationOrigin.ts)
+    rememberCelebrationOrigin(segments);
     router.push('/badge');
     // segments는 의도적으로 의존성에서 뺀다 — 화면이 바뀔 때마다 모달을 다시 띄우면 안 된다
     // eslint-disable-next-line react-hooks/exhaustive-deps

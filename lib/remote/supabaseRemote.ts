@@ -3,6 +3,7 @@
 
 import { RemoteReadingLog } from '../../src/db/readingRepo';
 import { RemoteChapterNote, RemoteVerseHighlight } from '../../src/db/noteSyncRepo';
+import { RemoteQtEntry } from '../../src/db/qtSyncRepo';
 import type { DeviceSlot } from '../../src/domain/deviceKind';
 import type { PremiumGrant } from '../../src/domain/premiumGrant';
 import type { GroupMemberStat } from '../../src/domain/groupProgress';
@@ -70,7 +71,17 @@ interface VerseHighlightRow extends NoteKeyRow {
  * upsert에 넘길 수 있는 행. 제네릭으로 두면 supabase-js의 upsert 타입이 열 이름을
  * 좁히지 못해 통째로 거부한다 — 그래서 실제로 쓰는 표들의 합집합으로 못박는다.
  */
-type PushRow = ReadingLogRow | ChapterNoteRow | VerseHighlightRow | UserSettingsRow;
+/** QT 한 편이 오가는 모양 — 역본도 회차도 없고 날짜 하나가 키다 (src/domain/qt.ts) */
+interface QtEntryRow extends ServerRow {
+  user_id: string;
+  qt_on: string;
+  verse_ref: string;
+  body: string;
+  shared_group_id: string | null;
+  deleted: boolean;
+}
+
+type PushRow = ReadingLogRow | ChapterNoteRow | VerseHighlightRow | QtEntryRow | UserSettingsRow;
 
 function toReadingLogRow(r: RemoteReadingLog): ReadingLogRow {
   return {
@@ -104,6 +115,19 @@ function fromReadingLogRow(row: ReadingLogRow): RemoteReadingLog | null {
     readAt: row.read_at,
     updatedAt: row.updated_at,
     source: row.source,
+  };
+}
+
+function toQtEntryRow(r: RemoteQtEntry): QtEntryRow {
+  return {
+    user_id: r.userId,
+    qt_on: r.qtOn,
+    verse_ref: r.verseRef,
+    body: r.body,
+    // 빈 문자열 대신 null로 보낸다 — 서버에서 "안 나눔"은 값이 없는 것이지 빈 글자가 아니다
+    shared_group_id: r.sharedGroupId === '' ? null : r.sharedGroupId,
+    deleted: r.deleted,
+    updated_at: r.updatedAt,
   };
 }
 
@@ -305,18 +329,20 @@ export function createSupabaseRemote(): RemoteApi &
     async pushReadingStat(stat: ReadingStat): Promise<void> {
       const user = (await client().auth.getUser()).data.user;
       if (user === null) throw new Error('not authenticated');
-      const { error } = await client().from('brt_reading_stat').upsert(
-        {
-          user_id: user.id,
-          chapters_total: stat.chaptersTotal,
-          chapters_month: stat.chaptersMonth,
-          month: stat.month,
-          streak: stat.streak,
-          last_read_on: stat.lastReadOn === '' ? null : stat.lastReadOn,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'user_id' },
-      );
+      const { error } = await client()
+        .from('brt_reading_stat')
+        .upsert(
+          {
+            user_id: user.id,
+            chapters_total: stat.chaptersTotal,
+            chapters_month: stat.chaptersMonth,
+            month: stat.month,
+            streak: stat.streak,
+            last_read_on: stat.lastReadOn === '' ? null : stat.lastReadOn,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id' },
+        );
       if (error) throw new Error(`pushReadingStat failed: ${error.message}`);
     },
 
@@ -411,6 +437,18 @@ export function createSupabaseRemote(): RemoteApi &
       return data;
     },
 
+    async shareQt(groupId: string, body: string, verseRef: string, qtOn: string): Promise<string> {
+      const { data, error } = await client().rpc('brt_share_qt', {
+        p_group: groupId,
+        p_body: body,
+        p_verse_ref: verseRef,
+        p_qt_on: qtOn,
+      });
+      if (error) throw new Error(`shareQt failed: ${error.message}`);
+      if (typeof data !== 'string') throw new Error('shareQt failed: no post id');
+      return data;
+    },
+
     /** 돌려주는 값은 서버가 다시 센 중보 수다 — 화면의 낙관적 숫자를 여기로 맞춘다 */
     async pray(postId: string, on: boolean): Promise<number> {
       const { data, error } = await client().rpc('brt_pray', { p_post: postId, p_on: on });
@@ -496,6 +534,28 @@ export function createSupabaseRemote(): RemoteApi &
 
     async pullReadingLogs(userId, since): Promise<RemotePullPage<RemoteReadingLog>> {
       return pullRows('brt_reading_log', userId, since, fromReadingLogRow, 'pullReadingLogs');
+    },
+
+    async pushQtEntries(rows: RemoteQtEntry[]): Promise<void> {
+      await pushRows('brt_qt', 'user_id,qt_on', rows.map(toQtEntryRow), 'pushQtEntries');
+    },
+
+    async pullQtEntries(userId, since): Promise<RemotePullPage<RemoteQtEntry>> {
+      return pullRows<QtEntryRow, RemoteQtEntry>(
+        'brt_qt',
+        userId,
+        since,
+        (row) => ({
+          userId: row.user_id,
+          qtOn: row.qt_on,
+          verseRef: row.verse_ref,
+          body: row.body,
+          sharedGroupId: row.shared_group_id ?? '',
+          deleted: row.deleted,
+          updatedAt: row.updated_at,
+        }),
+        'pullQtEntries',
+      );
     },
 
     async pushChapterNotes(rows: RemoteChapterNote[]): Promise<void> {

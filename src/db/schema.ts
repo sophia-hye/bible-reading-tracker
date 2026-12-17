@@ -7,7 +7,7 @@ import { BibleVersion } from '../types/bible';
 import { SqliteDriver, withTransaction } from './driver';
 
 /** 올릴 때마다 migrate()에 그 단계를 더한다. PRAGMA user_version에 적힌다. */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** 역본을 모르는 기록(1.0.x 이전 설치본)에 붙는 표시 — claimLegacyVersion이 걷어낸다 */
 export const UNKNOWN_VERSION = '';
@@ -69,6 +69,31 @@ CREATE TABLE IF NOT EXISTS chapter_note (
 );
 `;
 
+/**
+ * QT 한 편 (FR-30).
+ *
+ * 하루에 한 편이라 자연 키가 (user_id, qt_on) 하나다 - 메모·하이라이트와 똑같은 동기화
+ * 규칙(LWW + dirty 보호)을 그대로 쓴다. 왜 하루 한 편인지는 src/domain/qt.ts에 적어 두었다.
+ *
+ * shared_group_id가 비어 있으면 혼자 쓴 글이다. 그룹에 나눈 뒤에야 그룹 id가 들어가는데,
+ * 글 자체는 여기 남고 나눈 사본이 서버의 brt_post(kind='qt')로 간다 - 그룹을 나가거나
+ * 그룹이 없어져도 내 글은 내게 남는다는 뜻이다.
+ */
+const QT_ENTRY_DDL = `
+CREATE TABLE IF NOT EXISTS qt_entry (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  qt_on TEXT NOT NULL,
+  verse_ref TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  shared_group_id TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (user_id, qt_on)
+);
+`;
+
 const READING_CYCLE_DDL = `
 CREATE TABLE IF NOT EXISTS reading_cycle (
   user_id TEXT NOT NULL,
@@ -86,7 +111,10 @@ export const SCHEMA_SQL =
   VERSE_LOG_DDL +
   READING_CYCLE_DDL +
   CHAPTER_NOTE_DDL +
+  QT_ENTRY_DDL +
   `
+CREATE INDEX IF NOT EXISTS idx_qt_entry_user
+  ON qt_entry (user_id, qt_on DESC);
 CREATE INDEX IF NOT EXISTS idx_reading_log_user_cycle
   ON reading_log (user_id, version, cycle);
 CREATE INDEX IF NOT EXISTS idx_reading_log_dirty
@@ -248,6 +276,7 @@ export function initSchema(driver: SqliteDriver): void {
   // v2: 역본을 자연 키에 넣는 이전(옮길 데이터가 있다).
   // v3: 메모·하이라이트 표 추가 — 새 표뿐이라 CREATE TABLE IF NOT EXISTS로 끝난다.
   // v4: 메모 키에 절을 넣는 이전(옮길 데이터가 있다).
+  // v5: QT 표 추가 — 새 표뿐이라 CREATE TABLE IF NOT EXISTS로 끝난다(v3과 같다).
   if (schemaVersion(driver) < 2) withTransaction(driver, () => migrateToV2(driver));
   if (schemaVersion(driver) < 4) withTransaction(driver, () => migrateToV4(driver));
   driver.exec(SCHEMA_SQL);

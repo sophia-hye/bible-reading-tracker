@@ -68,6 +68,13 @@ interface CommunityStore {
     life: PrayerLife,
     customDays?: number,
   ) => Promise<boolean>;
+  /**
+   * QT를 그룹에 나눈다. 성공하면 true.
+   *
+   * 글 자체는 로컬 qt_entry에 남고 사본만 그룹으로 간다 — 그룹을 나가도 내 묵상은
+   * 내게 남는다는 뜻이다 (src/domain/qt.ts).
+   */
+  shareQt: (groupId: string, body: string, verseRef: string, qtOn: string) => Promise<boolean>;
   /** 중보를 켜고 끈다 — 숫자는 바로 움직이고 서버 답으로 맞춘다 */
   pray: (groupId: string, postId: string, on: boolean) => Promise<boolean>;
   answerPost: (groupId: string, postId: string, answered: boolean) => Promise<boolean>;
@@ -284,6 +291,29 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
       // 올린 글이 목록 어디에 들어갈지는 서버가 정한다 — 다시 읽는다
       const posts = await remote.groupPosts(groupId);
       set({ posts: { ...get().posts, [groupId]: posts } });
+      return true;
+    } catch (error) {
+      set({ error: failed(error) });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  async shareQt(groupId: string, body: string, verseRef: string, qtOn: string): Promise<boolean> {
+    if (remote === null || !signedIn()) {
+      set({ error: 'comm.errSignedOut' });
+      return false;
+    }
+    const text = body.trim();
+    if (text === '') {
+      set({ error: 'comm.errEmptyBody' });
+      return false;
+    }
+
+    set({ busy: true, error: null });
+    try {
+      await remote.shareQt(groupId, text, verseRef, qtOn);
       return true;
     } catch (error) {
       set({ error: failed(error) });

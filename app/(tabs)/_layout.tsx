@@ -57,6 +57,17 @@ export default function TabsLayout() {
           tabBarIcon: ({ focused }) => <Dot focused={focused} />,
         }}
       />
+      {/*
+        QT가 '더보기'가 비운 칸을 받았다 — 전에는 커뮤니티 탭 안쪽에만 길이 있어서
+        그룹에 들어가야만 묵상을 쓸 수 있었다 (app/(tabs)/qt.tsx, 계획 2.56).
+      */}
+      <Tabs.Screen
+        name="qt"
+        options={{
+          title: t('tab.qt'),
+          tabBarIcon: ({ focused }) => <Dot focused={focused} />,
+        }}
+      />
       <Tabs.Screen
         name="community"
         options={{
