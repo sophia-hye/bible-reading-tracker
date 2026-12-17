@@ -170,6 +170,12 @@ export default function MoreScreen() {
             <Text style={styles.label}>{t('more.goal')}</Text>
             <Ionicons name="chevron-forward" size={16} color={c.dim} />
           </Pressable>
+          {/* 회독 목표는 통독 목표의 짝이다 - 하나는 하루치, 하나는 몇 독 */}
+          <Pressable style={styles.row} onPress={() => router.push('/mission')}>
+            <Ionicons name="flag-outline" size={20} color={c.muted} style={{ width: 28 }} />
+            <Text style={styles.label}>{t('more.mission')}</Text>
+            <Ionicons name="chevron-forward" size={16} color={c.dim} />
+          </Pressable>
           <Pressable style={styles.row} onPress={onCheckUnit}>
             <Ionicons
               name="checkmark-done-outline"

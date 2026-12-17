@@ -128,6 +128,12 @@ export default function QtEditScreen() {
   };
 
   const onShare = () => {
+    // 묵상이 있어야 나눈다 - 그룹에 올리는 글은 읽을 거리가 있어야 하고,
+    // 서버의 brt_post도 빈 본문을 받지 않는다
+    if (body.trim() === '') {
+      Alert.alert(t('qt.shareNeedsBody'));
+      return;
+    }
     if (userId === GUEST) {
       Alert.alert(t('qt.shareSignedOut'));
       return;
@@ -218,29 +224,31 @@ export default function QtEditScreen() {
           minHeight={120}
         />
 
-        {/* 나누려면 묵상이 있어야 한다 - 그룹에 올리는 글은 읽을 거리가 있어야 한다 */}
-        {body.trim().length > 0 && (
-          <Pressable
-            style={styles.shareBtn}
-            onPress={onShare}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy }}
-          >
-            {busy ? (
-              <ActivityIndicator size="small" color={c.accent} />
-            ) : (
-              <Ionicons
-                name={sharedGroupId === '' ? 'people-outline' : 'checkmark-circle-outline'}
-                size={18}
-                color={c.accent}
-              />
-            )}
-            <Text style={styles.shareText}>
-              {t(sharedGroupId === '' ? 'qt.share' : 'qt.alreadyShared')}
-            </Text>
-          </Pressable>
-        )}
+        {/*
+          단추를 늘 보여 준다. 묵상이 비었을 때 감추면, 다른 칸을 다 쓴 사람이 단추가
+          없는 까닭을 알 길이 없다 - 스크롤을 내려도 아무것도 없으니 "나누기가 어디 갔지"가
+          된다. 규칙은 숨기지 말고 눌렀을 때 알려준다.
+        */}
+        <Pressable
+          style={styles.shareBtn}
+          onPress={onShare}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy }}
+        >
+          {busy ? (
+            <ActivityIndicator size="small" color={c.accent} />
+          ) : (
+            <Ionicons
+              name={sharedGroupId === '' ? 'people-outline' : 'checkmark-circle-outline'}
+              size={18}
+              color={c.accent}
+            />
+          )}
+          <Text style={styles.shareText}>
+            {t(sharedGroupId === '' ? 'qt.share' : 'qt.alreadyShared')}
+          </Text>
+        </Pressable>
 
         {saved !== null && (
           <Pressable style={styles.deleteBtn} onPress={onDelete} accessibilityRole="button">

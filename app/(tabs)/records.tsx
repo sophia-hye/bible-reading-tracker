@@ -17,9 +17,15 @@ type RecordView = 'calendar' | 'grid';
  * 찾던 사람이 테마 설정을 지나쳐야 했다. 이것들이 답하는 질문은 하나다 - 내가
  * 얼마나 읽었나. 그건 이 탭의 질문이기도 하다.
  */
+/**
+ * 돌아보는 자리들. 전부 "이미 읽은 것"을 보여 주는 화면이다.
+ *
+ * 회독 목표(/mission)는 여기 두지 않는다 - 그건 돌아보는 것이 아니라 정해 두는 것이고,
+ * 통독 목표(/goal)와 짝이라 설정에 함께 있어야 한다. 둘을 갈라 놓으면 목표 하나를
+ * 고치러 들어온 사람이 나머지 하나를 못 찾는다.
+ */
 const LOOK_BACK = [
   { icon: 'stats-chart-outline', label: 'more.stats', href: '/stats' },
-  { icon: 'flag-outline', label: 'more.mission', href: '/mission' },
   { icon: 'star-outline', label: 'more.badges', href: '/badges' },
   { icon: 'sparkles-outline', label: 'more.yearReport', href: '/year-report' },
   { icon: 'share-outline', label: 'more.share', href: '/share' },
@@ -75,7 +81,7 @@ export default function RecordsScreen() {
             accessibilityRole="button"
             accessibilityLabel={t(item.label)}
           >
-            <Ionicons name={item.icon} size={15} color={c.muted} />
+            <Ionicons name={item.icon} size={13} color={c.muted} />
             <Text style={styles.chipText}>{t(item.label)}</Text>
           </Pressable>
         ))}
@@ -109,17 +115,17 @@ const makeStyles = (c: Colors) =>
     segmentBtnOn: { backgroundColor: c.surface },
     segmentText: { fontSize: 13, fontWeight: '600', color: c.muted },
     segmentTextOn: { color: c.text },
-    chips: { paddingHorizontal: 20, paddingBottom: 10, gap: 8 },
+    chips: { paddingHorizontal: 20, paddingBottom: 10, gap: 6 },
     chip: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 5,
-      paddingVertical: 7,
-      paddingHorizontal: 12,
+      gap: 4,
+      paddingVertical: 5,
+      paddingHorizontal: 10,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,
     },
-    chipText: { fontSize: 13, fontWeight: '600', color: c.textBody },
+    chipText: { fontSize: 12, fontWeight: '600', color: c.muted },
   });
