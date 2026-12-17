@@ -48,7 +48,7 @@ import { isBundledTranslation, toTranslation } from '../bibleText';
 import { syncRemindersFromSettings, type ReminderSyncResult } from '../notifications';
 import { deviceId, deviceKind } from '../device';
 import { createSupabaseRemote } from '../remote/supabaseRemote';
-import { mergeSettings, syncedPart } from '../settingsSync';
+import { mergeSettings, syncedPart, SYNCED_FIELDS } from '../settingsSync';
 import type { RemoteSettingsApi } from '../../src/services/remote';
 import { usePremiumStore } from './premiumStore';
 import {
@@ -69,6 +69,13 @@ import { GUEST_USER } from '../../src/domain/userId';
 /** 로그인하지 않은 사용자의 user_id. 화면에서도 "게스트인가"를 이 값으로 판정한다 */
 export const GUEST = GUEST_USER;
 const remote = isSupabaseConfigured ? createSupabaseRemote() : null;
+
+/**
+ * 동기화가 도는 동안 또 요청이 들어왔는가. 끝난 뒤 한 번만 더 돈다 (sync 참조).
+ * 되풀이로 빠지지 않는 까닭: 한 번 더 도는 그 회차에는 올릴 것도 받을 것도 남지 않아
+ * 아무도 다시 요청하지 않는다.
+ */
+let syncAgain = false;
 const now = () => new Date().toISOString();
 
 /** 이 설정이 바뀌면 OS 알림 스케줄을 다시 예약해야 한다 */
@@ -114,13 +121,18 @@ interface ReadingStore {
   clearDeviceKicked: () => void;
   clearNewPass: () => void;
   /**
-   * 설정 저장. `askPermission`을 false로 주면 알림 권한 팝업을 띄우지 않는다 —
-   * 동기화가 다른 기기의 설정을 내려 적을 때 쓴다. 사람이 그 화면에서 알림을 켠 것이
-   * 아니라 서버에서 온 값이라, 그 순간 권한을 묻는 팝업이 뜨면 영문을 알 수 없다.
+   * 설정 저장. 계정을 따라다니는 값이 바뀌면 곧바로 서버에 올린다 — 목표를 바꾼 사람이
+   * 동기화 버튼을 따로 눌러야 다른 기기에 닿는다면, 누르지 않은 사람에게는 기능이 없는
+   * 것과 같다. 버튼은 그대로 둔다(올라가지 못한 변경을 손으로 밀어 넣는 길).
+   *
+   * `askPermission`을 false로 주면 알림 권한 팝업을 띄우지 않고, `autoSync`를 false로
+   * 주면 올리지 않는다 — 둘 다 동기화가 **서버에서 받은** 설정을 내려 적을 때 쓴다.
+   * 사람이 그 화면에서 알림을 켠 것이 아니므로 팝업이 뜨면 영문을 알 수 없고,
+   * 방금 받은 값을 그대로 되돌려 보내는 왕복도 할 일이 없다.
    */
   updateSettings: (
     patch: Partial<AppSettings>,
-    options?: { askPermission?: boolean },
+    options?: { askPermission?: boolean; autoSync?: boolean },
   ) => Promise<void>;
   /**
    * 통독 목표(범위·기간) 저장. 읽기 순서와 역본을 함께 넘기면 한 번의 쓰기로 묶는다 —
@@ -418,7 +430,7 @@ async function syncSettings(
   api: RemoteSettingsApi,
 ): Promise<void> {
   const { patch, push } = mergeSettings(get().settings, await api.pullUserSettings(userId));
-  if (patch !== null) await get().updateSettings(patch, { askPermission: false });
+  if (patch !== null) await get().updateSettings(patch, { askPermission: false, autoSync: false });
   if (!push) return;
   // 올리는 값은 적용 뒤의 설정이다 — patch를 적었다면 그쪽이 최신이다
   const settings = get().settings;
@@ -545,6 +557,15 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
       const ask = options.askPermission !== false && patch.reminderOn === true;
       await get().syncReminders({ requestPermission: ask });
     }
+    /*
+      계정을 따라다니는 값이 바뀌었을 때만 올린다. 말(locale)이나 온보딩 완료처럼 기기에
+      남는 값까지 올리면, 내용은 그대로인데 서버의 시각만 밀려 다른 기기가 받을 것도 없는
+      동기화를 하게 된다. 실패는 삼킨다 - 오프라인이어도 설정은 이미 기기에 저장됐고,
+      다음 동기화(앱 시작·장 읽기·동기화 버튼)가 밀린 변경을 가져간다.
+    */
+    if (options.autoSync !== false && SYNCED_FIELDS.some((key) => key in patch)) {
+      if (remote && get().userId !== GUEST) void get().sync();
+    }
   },
 
   syncReminders: async (options = {}) => {
@@ -653,8 +674,17 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   sync: async () => {
     const { userId, syncing } = get();
     if (!remote || userId === GUEST) return;
-    // 이미 돌고 있으면 겹치지 않는다 — 두 동기화가 서로의 커서·상태를 덮어쓴다
-    if (syncing) return;
+    /*
+      이미 돌고 있으면 겹치지 않는다 — 두 동기화가 서로의 커서·상태를 덮어쓴다.
+      대신 "한 번 더"를 적어 두고 끝난 뒤에 돈다. 그냥 돌아서면 돌고 있는 동안 고친 설정이
+      조용히 빠진다: 목표를 바꾸면 곧바로 동기화가 걸리는데, 그 직전 장을 하나 읽어 이미
+      동기화가 돌고 있었다면 그 목표는 다음에 무언가를 할 때까지 서버에 닿지 않는다.
+      몇 번을 겹쳐 부르든 한 번만 더 돈다(한 칸짜리 대기표).
+    */
+    if (syncing) {
+      syncAgain = true;
+      return;
+    }
     set({ syncing: true });
     try {
       await runSync(getDriver(), remote, userId, now());
@@ -663,6 +693,10 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
       // 오프라인/네트워크 오류는 무시 (로컬 우선)
     }
     set({ syncing: false, ...loadFor(get().userId, get().version) });
+    if (syncAgain) {
+      syncAgain = false;
+      void get().sync();
+    }
   },
 
   signIn: async (email, password) => {
