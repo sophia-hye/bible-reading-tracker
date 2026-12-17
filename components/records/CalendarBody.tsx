@@ -184,7 +184,10 @@ export function CalendarBody() {
 
 const makeStyles = (c: Colors) =>
   StyleSheet.create({
-    content: { padding: 20, paddingBottom: 48 },
+    // 위 여백은 8 - 기록 탭 머리와 칩 줄 사이와 같은 값이다. 좌우 20을 그대로
+    // 쓰려고 padding 하나로 두었더니 칩 줄 아래만 20이 되어 혼자 넓었다
+    // (이 본문은 app/(tabs)/records.tsx에서만 쓴다).
+    content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 48 },
     sub: { fontSize: 13, color: c.muted },
     monthRow: {
       flexDirection: 'row',
