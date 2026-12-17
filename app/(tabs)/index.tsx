@@ -231,12 +231,20 @@ export default function HomeScreen() {
           <Text style={styles.streakHint}>{t('home.keepGoing')}</Text>
         </View>
 
-        <Pressable style={styles.missionRow} onPress={() => router.push('/mission')}>
-          <Text style={styles.missionLabel}>{t('home.nextMission')}</Text>
-          <Text style={styles.missionValue}>
-            {missionTarget != null ? t('home.missionGoal', { n: missionTarget }) : t('home.setGoal')} ›
-          </Text>
-        </Pressable>
+        {/*
+          다음 미션은 목표를 다 읽은 날에만 내민다.
+          늘 띄워 두면 1독도 끝내지 않은 사람에게 날마다 "다음은 3독"이 보인다 — 오늘 읽을
+          분량 옆에서 그것은 격려가 아니라 짐이다. 다 읽은 자리에서야 다음 목표가 할 말이 된다.
+          평소에 바꾸고 싶으면 더보기 > 회독 목표로 갈 수 있다(app/(tabs)/more.tsx).
+        */}
+        {goalStats.done ? (
+          <Pressable style={styles.missionRow} onPress={() => router.push('/mission')}>
+            <Text style={styles.missionLabel}>{t('home.nextMission')}</Text>
+            <Text style={styles.missionValue}>
+              {missionTarget != null ? t('home.missionGoal', { n: missionTarget }) : t('home.setGoal')} ›
+            </Text>
+          </Pressable>
+        ) : null}
 
         {/* 이번 주 */}
         <Text style={styles.section}>{t('home.thisWeek')}</Text>
