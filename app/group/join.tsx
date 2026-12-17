@@ -14,6 +14,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../../lib/i18n';
 import { useCommunityStore } from '../../lib/store/communityStore';
+import { GUEST, useReadingStore } from '../../lib/store/readingStore';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import { INVITE_LENGTH, isInviteCode, normalizeInviteCode } from '../../src/domain/inviteCode';
 import { useStyles, useColors, type Colors } from '../../lib/theme';
 
@@ -23,10 +25,14 @@ export default function JoinGroupScreen() {
   const router = useRouter();
   const t = useT();
   const params = useLocalSearchParams<{ code?: string }>();
+  const userId = useReadingStore((s) => s.userId);
   const { busy, error, joinGroup, clearError } = useCommunityStore();
 
   const [code, setCode] = useState(normalizeInviteCode(params.code ?? ''));
   const [nickname, setNickname] = useState('');
+  // 초대 링크는 로그인하지 않은 사람에게도 열린다. 그대로 두면 서버가 거절할 때까지 가서
+  // 날것의 오류를 본다. 로그인 창은 이 화면 위에 떠서 돌아오면 코드가 그대로 남아 있다
+  const signedIn = userId !== GUEST && isSupabaseConfigured;
 
   const codeOk = isInviteCode(code);
   const ready = codeOk && nickname.trim().length > 0;
@@ -49,48 +55,63 @@ export default function JoinGroupScreen() {
         <View style={{ width: 26 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.label}>{t('comm.codeLabel')}</Text>
-        <TextInput
-          style={[styles.input, styles.code]}
-          placeholder={t('comm.codePlaceholder')}
-          placeholderTextColor={c.faint}
-          value={code}
-          onChangeText={(text) => setCode(normalizeInviteCode(text))}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          maxLength={INVITE_LENGTH}
-        />
-        {showCodeWarning && <Text style={styles.warn}>{t('comm.codeInvalid')}</Text>}
-
-        <Text style={styles.label}>{t('comm.nicknameLabel')}</Text>
-        <TextInput
-          style={styles.input}
-          placeholder={t('comm.nicknamePlaceholder')}
-          placeholderTextColor={c.faint}
-          value={nickname}
-          onChangeText={setNickname}
-          maxLength={20}
-        />
-
-        {error !== null && (
-          <Pressable onPress={clearError} accessibilityRole="button">
-            <Text style={styles.error}>{t(error)}</Text>
-          </Pressable>
-        )}
-
-        <Pressable
-          style={[styles.primary, (!ready || busy) && styles.primaryOff]}
-          onPress={() => void submit()}
-          disabled={!ready || busy}
-        >
-          {busy ? (
-            <ActivityIndicator color={c.onAccent} />
-          ) : (
-            <Text style={styles.primaryText}>{t('comm.joinButton')}</Text>
+      {!signedIn ? (
+        <View style={styles.gate}>
+          <Ionicons name="people-outline" size={48} color={c.dim} />
+          <Text style={styles.gateTitle}>{t('comm.gateTitle')}</Text>
+          <Text style={styles.gateSub}>
+            {isSupabaseConfigured ? t('comm.gateSignedOut') : t('comm.gateNoServer')}
+          </Text>
+          {isSupabaseConfigured && (
+            <Pressable style={styles.gateBtn} onPress={() => router.push('/auth')}>
+              <Text style={styles.gateBtnText}>{t('more.login')}</Text>
+            </Pressable>
           )}
-        </Pressable>
-      </ScrollView>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text style={styles.label}>{t('comm.codeLabel')}</Text>
+          <TextInput
+            style={[styles.input, styles.code]}
+            placeholder={t('comm.codePlaceholder')}
+            placeholderTextColor={c.faint}
+            value={code}
+            onChangeText={(text) => setCode(normalizeInviteCode(text))}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={INVITE_LENGTH}
+          />
+          {showCodeWarning && <Text style={styles.warn}>{t('comm.codeInvalid')}</Text>}
+
+          <Text style={styles.label}>{t('comm.nicknameLabel')}</Text>
+          <TextInput
+            style={styles.input}
+            placeholder={t('comm.nicknamePlaceholder')}
+            placeholderTextColor={c.faint}
+            value={nickname}
+            onChangeText={setNickname}
+            maxLength={20}
+          />
+
+          {error !== null && (
+            <Pressable onPress={clearError} accessibilityRole="button">
+              <Text style={styles.error}>{t(error)}</Text>
+            </Pressable>
+          )}
+
+          <Pressable
+            style={[styles.primary, (!ready || busy) && styles.primaryOff]}
+            onPress={() => void submit()}
+            disabled={!ready || busy}
+          >
+            {busy ? (
+              <ActivityIndicator color={c.onAccent} />
+            ) : (
+              <Text style={styles.primaryText}>{t('comm.joinButton')}</Text>
+            )}
+          </Pressable>
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
@@ -98,6 +119,17 @@ export default function JoinGroupScreen() {
 const makeStyles = (c: Colors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: c.bg },
+    gate: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 },
+    gateTitle: { fontSize: 17, fontWeight: '700', color: c.text, marginTop: 4 },
+    gateSub: { fontSize: 14, color: c.muted, textAlign: 'center', lineHeight: 21 },
+    gateBtn: {
+      marginTop: 12,
+      backgroundColor: c.accent,
+      borderRadius: 12,
+      paddingHorizontal: 28,
+      paddingVertical: 14,
+    },
+    gateBtnText: { color: c.bg, fontSize: 15, fontWeight: '700' },
     header: {
       flexDirection: 'row',
       alignItems: 'center',

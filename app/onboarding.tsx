@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,6 +36,7 @@ import {
   type GoalScopeKind,
 } from '../src/domain/goal';
 import { formatTime, weekdayLabels } from '../src/domain/clockText';
+import { INVITE_LENGTH, isInviteCode, normalizeInviteCode } from '../src/domain/inviteCode';
 import type { ReadingOrder } from '../src/domain/readingOrder';
 import { UI_LOCALES, UI_LOCALE_NAMES } from '../src/domain/uiLocale';
 import { LAST_OT_ORDER } from '../src/types/bible';
@@ -174,6 +176,9 @@ export default function Onboarding() {
   const titleFade = useRef(new Animated.Value(0)).current;
   const reduceMotion = useReduceMotion();
   const userId = useReadingStore((s) => s.userId);
+  // 교회에서 코드를 받아 깐 사람이 많다. 온보딩을 마치고 커뮤니티 탭을 찾아 들어가게 두지 않는다.
+  // 게스트에게는 묻지 않는다 - 그룹은 로그인해야 들어갈 수 있어서 넣어도 막다른 길이다
+  const [inviteCode, setInviteCode] = useState('');
 
   const goalDraft = {
     kind: goalKind,
@@ -261,6 +266,11 @@ export default function Onboarding() {
         ...goalToSettings(goalDraft),
       });
       router.replace('/');
+      // 코드를 넣었으면 참여 화면으로 이어 준다. 닉네임은 거기서 고른다 - 남들에게 보이는
+      // 이름이라 제 화면에서 고르는 편이 낫고, 칸을 두 곳에 두지 않아도 된다
+      if (isInviteCode(inviteCode)) {
+        router.push({ pathname: '/group/join', params: { code: inviteCode } });
+      }
     } catch {
       // 알림 예약까지 포함된 저장이라 실패할 수 있다. 조용히 멈추면 버튼이 죽은 것처럼 보인다.
       Alert.alert(t('onb.saveFailed'));
@@ -648,10 +658,30 @@ export default function Onboarding() {
             );
           })}
         </View>
+
+        {userId !== GUEST && (
+          <View style={styles.inviteBox}>
+            <Text style={styles.inviteLabel}>{t('onb.inviteLabel')}</Text>
+            <Text style={styles.inviteSub}>{t('onb.inviteSub')}</Text>
+            <TextInput
+              style={styles.inviteInput}
+              placeholder={t('comm.codePlaceholder')}
+              placeholderTextColor={c.faint}
+              value={inviteCode}
+              onChangeText={(text) => setInviteCode(normalizeInviteCode(text))}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={INVITE_LENGTH}
+              accessibilityLabel={t('onb.inviteLabel')}
+            />
+          </View>
+        )}
       </ScrollView>
       <View style={styles.footer}>
         <Pressable style={styles.primary} onPress={finish}>
-          <Text style={styles.primaryText}>{t('onb.startReading')}</Text>
+          <Text style={styles.primaryText}>
+            {isInviteCode(inviteCode) ? t('onb.startAndJoin') : t('onb.startReading')}
+          </Text>
         </Pressable>
         <Pressable onPress={finish} accessibilityRole="button">
           <Text style={styles.ghost}>{t('onb.later')}</Text>
@@ -664,6 +694,21 @@ export default function Onboarding() {
 const makeStyles = (c: Colors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: c.bg },
+    inviteBox: { marginTop: 28, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 20 },
+    inviteLabel: { fontSize: 14, fontWeight: '600', color: c.textSoft },
+    inviteSub: { fontSize: 13, color: c.muted, marginTop: 6, lineHeight: 19 },
+    inviteInput: {
+      marginTop: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 18,
+      letterSpacing: 4,
+      color: c.text,
+      backgroundColor: c.surface,
+    },
     body: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 },
     footer: {
       paddingHorizontal: 24,
