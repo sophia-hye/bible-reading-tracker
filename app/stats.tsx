@@ -11,7 +11,7 @@ import { useReadingStore } from '../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
 import { defaultMissionTarget, depthByChapter } from '../src/domain/cycle';
 import { cyclesByBook, nextCycleProgress } from '../src/domain/cycleDepth';
-import { bookProgress, progressSummary } from '../src/domain/progress';
+import { allBookProgress, progressSummary } from '../src/domain/progress';
 
 function StatRow({ label, value }: { label: string; value: string | number }) {
   return (
@@ -44,10 +44,14 @@ export default function StatsScreen() {
       .sort((a, b) => b.cycles - a.cycles || a.book.order - b.book.order);
   }, [depth, canBookCycles]);
 
-  const completedBooks = BIBLE_BOOKS.filter((b) => {
-    const bp = bookProgress(entries, cycle, b.order, b.chapterCount);
-    return bp.total > 0 && bp.read === bp.total;
-  }).length;
+  // 권마다 세면 읽은 기록 전체를 66번 훑는다. 한 번만 훑고 다 읽은 권을 센다.
+  const completedBooks = useMemo(() => {
+    let n = 0;
+    for (const bp of allBookProgress(entries, cycle, BIBLE_BOOKS).values()) {
+      if (bp.total > 0 && bp.read >= bp.total) n += 1;
+    }
+    return n;
+  }, [entries, cycle]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
