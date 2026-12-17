@@ -19,14 +19,26 @@ import { GUEST, useReadingStore } from '../../lib/store/readingStore';
 import { useColors, useStyles, type Colors } from '../../lib/theme';
 import { deleteQtEntry, getQtEntry, saveQtEntry, setQtShared } from '../../src/db/qtRepo';
 import { formatDay } from '../../src/domain/clockText';
-import { QT_BODY_MAX, VERSE_REF_MAX, isQtDate } from '../../src/domain/qt';
+import {
+  QT_BODY_MAX,
+  QT_SECTION_MAX,
+  QT_SUMMARY_MAX,
+  QT_TITLE_MAX,
+  VERSE_REF_MAX,
+  isQtDate,
+  isQtEmpty,
+  normalizeQtFields,
+} from '../../src/domain/qt';
 
 /**
  * QT 한 편을 쓰고 고치는 자리 (FR-30).
  *
- * 하루에 한 편이라 날짜가 곧 주소다 — 같은 날로 다시 들어오면 그 글을 이어 쓴다.
+ * 여섯 칸이다 - 말씀 구절 / 제목 / 요약 / 묵상 / 적용하기 / 기도하기. 교회에서 쓰는 양식
+ * 그대로고, **어느 칸도 필수가 아니다**: 제목만 적어 두고 나가도 남는다(src/domain/qt.ts).
  *
- * 나누기는 저장과 따로 둔다. 쓰는 순간 그룹에 올라가면 "일단 적어 두고 다듬는" 일을 못 한다 —
+ * 하루에 한 편이라 날짜가 곧 주소다 - 같은 날로 다시 들어오면 그 글을 이어 쓴다.
+ *
+ * 나누기는 저장과 따로 둔다. 쓰는 순간 그룹에 올라가면 "일단 적어 두고 다듬는" 일을 못 한다 -
  * 혼자 쓰는 것이 먼저라는 결정(계획 2.56)이 화면에서도 그대로 보여야 한다.
  */
 export default function QtEditScreen() {
@@ -46,16 +58,22 @@ export default function QtEditScreen() {
 
   const saved = useMemo(() => getQtEntry(getDriver(), userId, qtOn), [userId, qtOn]);
   const [verseRef, setVerseRef] = useState(saved?.verseRef ?? '');
+  const [title, setTitle] = useState(saved?.title ?? '');
+  const [summary, setSummary] = useState(saved?.summary ?? '');
   const [body, setBody] = useState(saved?.body ?? '');
+  const [application, setApplication] = useState(saved?.application ?? '');
+  const [prayer, setPrayer] = useState(saved?.prayer ?? '');
   const [sharedGroupId, setSharedGroupId] = useState(saved?.sharedGroupId ?? '');
   const [busy, setBusy] = useState(false);
 
-  const canSave = body.trim().length > 0 && !busy;
+  const fields = { verseRef, title, summary, body, application, prayer };
+  // 한 칸이라도 적혔으면 저장할 것이 있다 - 묵상만 보지 않는다
+  const canSave = !isQtEmpty(normalizeQtFields(fields)) && !busy;
 
   const save = useCallback((): boolean => {
     try {
-      saveQtEntry(getDriver(), { userId, qtOn, verseRef, body, now: new Date().toISOString() });
-      // 올리지 못해도 글은 이미 기기에 있다 — 동기화 실패로 쓰기를 막지 않는다
+      saveQtEntry(getDriver(), { ...fields, userId, qtOn, now: new Date().toISOString() });
+      // 올리지 못해도 글은 이미 기기에 있다 - 동기화 실패로 쓰기를 막지 않는다
       void sync();
       return true;
     } catch (error) {
@@ -63,7 +81,8 @@ export default function QtEditScreen() {
       Alert.alert(t('qt.saveFailed'));
       return false;
     }
-  }, [userId, qtOn, verseRef, body, sync, t]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, qtOn, verseRef, title, summary, body, application, prayer, sync, t]);
 
   const onSave = () => {
     if (!canSave) return;
@@ -93,12 +112,12 @@ export default function QtEditScreen() {
   const shareTo = async (groupId: string): Promise<void> => {
     setBusy(true);
     try {
-      const ok = await shareQt(groupId, body, verseRef, qtOn);
+      const ok = await shareQt(groupId, fields, qtOn);
       if (!ok) {
         Alert.alert(t('qt.shareFailed'));
         return;
       }
-      // 올라간 뒤에 적는다 — 실패했는데 나눴다고 적어 두면 화면과 그룹이 어긋난다
+      // 올라간 뒤에 적는다 - 실패했는데 나눴다고 적어 두면 화면과 그룹이 어긋난다
       setQtShared(getDriver(), { userId, qtOn, groupId, now: new Date().toISOString() });
       setSharedGroupId(groupId);
       void sync();
@@ -117,7 +136,7 @@ export default function QtEditScreen() {
       Alert.alert(t('qt.shareNoGroup'));
       return;
     }
-    // 나누려면 글이 서버에 있어야 하는 게 아니라 글 자체가 있어야 한다 — 먼저 저장해 둔다
+    // 나누려면 글이 서버에 있어야 하는 게 아니라 글 자체가 있어야 한다 - 먼저 저장해 둔다
     if (!save()) return;
     Alert.alert(t('qt.shareTitle'), t('qt.shareBody'), [
       { text: t('common.cancel'), style: 'cancel' },
@@ -146,31 +165,60 @@ export default function QtEditScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.day}>{formatDay(new Date(`${qtOn}T12:00:00Z`), locale)}</Text>
 
-        <Text style={styles.label}>{t('qt.verseLabel')}</Text>
-        <TextInput
-          style={styles.verse}
+        <Field
+          label={t('qt.verseLabel')}
+          hint={t('qt.verseHint')}
           value={verseRef}
-          onChangeText={setVerseRef}
+          onChange={setVerseRef}
           placeholder={t('qt.versePlaceholder')}
-          placeholderTextColor={c.faint}
-          maxLength={VERSE_REF_MAX}
-          accessibilityLabel={t('qt.verseLabel')}
+          max={VERSE_REF_MAX}
         />
-
-        <Text style={styles.label}>{t('qt.bodyLabel')}</Text>
-        <TextInput
-          style={styles.body}
+        <Field
+          label={t('qt.titleLabel')}
+          hint={t('qt.titleHint')}
+          value={title}
+          onChange={setTitle}
+          placeholder={t('qt.titlePlaceholder')}
+          max={QT_TITLE_MAX}
+        />
+        <Field
+          label={t('qt.summaryLabel')}
+          hint={t('qt.summaryHint')}
+          value={summary}
+          onChange={setSummary}
+          placeholder={t('qt.summaryPlaceholder')}
+          max={QT_SUMMARY_MAX}
+          minHeight={90}
+        />
+        <Field
+          label={t('qt.bodyLabel')}
+          hint={t('qt.bodyHint')}
           value={body}
-          onChangeText={setBody}
+          onChange={setBody}
           placeholder={t('qt.bodyPlaceholder')}
-          placeholderTextColor={c.faint}
-          maxLength={QT_BODY_MAX}
-          multiline
-          textAlignVertical="top"
-          accessibilityLabel={t('qt.bodyLabel')}
+          max={QT_BODY_MAX}
+          minHeight={190}
+        />
+        <Field
+          label={t('qt.applicationLabel')}
+          hint={t('qt.applicationHint')}
+          value={application}
+          onChange={setApplication}
+          placeholder={t('qt.applicationPlaceholder')}
+          max={QT_SECTION_MAX}
+          minHeight={120}
+        />
+        <Field
+          label={t('qt.prayerLabel')}
+          hint={t('qt.prayerHint')}
+          value={prayer}
+          onChange={setPrayer}
+          placeholder={t('qt.prayerPlaceholder')}
+          max={QT_SECTION_MAX}
+          minHeight={120}
         />
 
-        {/* 나누기는 글이 있어야 보인다 — 빈 글을 나눌 수는 없다 */}
+        {/* 나누려면 묵상이 있어야 한다 - 그룹에 올리는 글은 읽을 거리가 있어야 한다 */}
         {body.trim().length > 0 && (
           <Pressable
             style={styles.shareBtn}
@@ -204,6 +252,45 @@ export default function QtEditScreen() {
   );
 }
 
+interface FieldProps {
+  label: string;
+  /** 칸 아래 작은 글씨 - 무엇을 적는 자리인지 한 줄로 */
+  hint: string;
+  value: string;
+  onChange: (next: string) => void;
+  placeholder: string;
+  max: number;
+  /** 주면 여러 줄 칸이 된다 */
+  minHeight?: number;
+}
+
+/**
+ * 칸 하나. 여섯 번 똑같이 적는 대신 모양을 한 군데 둔다 -
+ * 한 칸의 여백이나 테두리를 고치면 여섯 칸이 함께 바뀐다.
+ */
+function Field({ label, hint, value, onChange, placeholder, max, minHeight }: FieldProps) {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
+  const multiline = minHeight !== undefined;
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.hint}>{hint}</Text>
+      <TextInput
+        style={[styles.input, multiline ? { minHeight } : null]}
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor={c.faint}
+        maxLength={max}
+        multiline={multiline}
+        textAlignVertical={multiline ? 'top' : 'center'}
+        accessibilityLabel={label}
+      />
+    </View>
+  );
+}
+
 function utcToday(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -221,21 +308,12 @@ const makeStyles = (c: Colors) =>
     title: { fontSize: 20, fontWeight: '700', color: c.text },
     save: { fontSize: 15, fontWeight: '700', color: c.accent },
     saveOff: { color: c.dim },
-    content: { padding: 20, paddingBottom: 60, gap: 8 },
-    day: { fontSize: 13, color: c.muted, marginBottom: 4 },
-    label: { marginTop: 8, fontSize: 13, fontWeight: '700', color: c.textBody },
-    verse: {
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 10,
-      backgroundColor: c.surface,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      fontSize: 15,
-      color: c.text,
-    },
-    body: {
-      minHeight: 220,
+    content: { padding: 20, paddingBottom: 60 },
+    day: { fontSize: 13, color: c.muted, marginBottom: 8 },
+    field: { marginTop: 14 },
+    label: { fontSize: 14, fontWeight: '700', color: c.textBody },
+    hint: { marginTop: 2, marginBottom: 7, fontSize: 12, color: c.muted },
+    input: {
       borderWidth: 1,
       borderColor: c.border,
       borderRadius: 10,
@@ -247,7 +325,7 @@ const makeStyles = (c: Colors) =>
       color: c.text,
     },
     shareBtn: {
-      marginTop: 16,
+      marginTop: 22,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
@@ -260,6 +338,6 @@ const makeStyles = (c: Colors) =>
     },
     shareText: { fontSize: 15, fontWeight: '700', color: c.accent },
     deleteBtn: { marginTop: 24, alignItems: 'center', paddingVertical: 12 },
-    // 이 앱에는 빨강 토큰이 없다 — 지우기도 accent로 쓴다 (app/account.tsx의 danger와 같다)
+    // 이 앱에는 빨강 토큰이 없다 - 지우기도 accent로 쓴다 (app/account.tsx의 danger와 같다)
     deleteText: { fontSize: 14, color: c.accent },
   });

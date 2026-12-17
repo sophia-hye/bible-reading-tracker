@@ -6,6 +6,11 @@
 // 혼자 쓰는 것이 먼저고 그룹 공유는 선택이다(계획 2.56). 그래서 QT는 그룹을 모른다 —
 // 나눌 때 비로소 brt_post에 kind='qt'로 올라간다. 이 파일에는 그룹이 나오지 않는다.
 //
+// 여섯 칸으로 쓴다 — 말씀 구절 / 제목 / 요약 / 묵상 / 적용하기 / 기도하기 (2026-12-17).
+// 교회에서 쓰는 QT 양식 그대로다. 한 칸짜리 자유 글로 두면 "오늘 뭘 적지"에서 멈추는데,
+// 칸이 물어보면 적게 된다. 다만 **어느 칸도 필수가 아니다**: 제목만 적어 두고 나가도 남고,
+// 여섯 칸이 모두 비어야 지운 것으로 본다(isQtEmpty). 양식이 숙제가 되면 안 쓰게 된다.
+//
 // 하루에 한 편이다. 자연 키가 (user_id, qt_on) 하나라서 메모·하이라이트와 똑같은 동기화
 // 규칙(LWW + dirty 보호)을 그대로 쓴다. 하루에 둘을 쓰고 싶은 사람은 그날 글을 이어 쓴다 —
 // 편을 나누려면 키에 순번이 필요하고, 그러면 머지 규칙이 통째로 달라진다.
@@ -21,6 +26,32 @@ export const QT_BODY_MAX = 5000;
 
 /** 말씀 구절 표기의 길이 상한 — 한 줄로 보여 주는 값이다 */
 export const VERSE_REF_MAX = 80;
+
+/** 제목의 길이 상한 — 목록 한 줄에 들어가야 한다 */
+export const QT_TITLE_MAX = 80;
+
+/** 요약의 길이 상한 — 본문이 무슨 이야기인지 한두 문장 */
+export const QT_SUMMARY_MAX = 500;
+
+/** 적용하기·기도하기의 길이 상한 — 묵상보다는 짧지만 여러 줄로 적는다 */
+export const QT_SECTION_MAX = 2000;
+
+/**
+ * QT 한 편을 이루는 여섯 칸.
+ *
+ * `body`가 묵상이다. 칸 이름을 `meditation`으로 바꾸지 않은 이유는 저장 쪽 칸 이름이
+ * `body`이기 때문이다(qt_entry·brt_qt, 0017에서 이미 적용됐다). 이름 하나를 맞추자고
+ * 살아 있는 칸을 옮기는 마이그레이션을 더하지 않는다.
+ */
+export interface QtFields {
+  verseRef: string;
+  title: string;
+  summary: string;
+  /** 묵상 — QT의 본문 */
+  body: string;
+  application: string;
+  prayer: string;
+}
 
 /**
  * 저장할 QT 본문. 빈 글은 null — 호출부는 그것을 "지움"으로 읽는다.
@@ -67,17 +98,76 @@ export function isQtDate(value: string): boolean {
 }
 
 /**
- * 목록 한 줄의 머리글. 구절을 적었으면 구절이, 없으면 본문 앞머리가 제목 노릇을 한다.
+ * 한 줄로 쓰는 칸(제목 등)을 다듬는다. 줄바꿈을 공백으로 눕히고 상한에서 자른다.
+ */
+export function normalizeQtLine(raw: string, max: number): string {
+  if (typeof raw !== 'string') return '';
+  const flat = raw
+    .replace(/\u0000/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return flat.length > max ? flat.slice(0, max) : flat;
+}
+
+/**
+ * 여러 줄로 쓰는 칸(적용하기·기도하기)을 다듬는다. 줄바꿈은 지킨다.
+ * 빈 글은 빈 문자열이다 — 이 칸들은 없어도 QT가 지워지지 않는다.
+ */
+function normalizeQtBlock(raw: string, max: number): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.replace(/\u0000/g, '').trim();
+  return cleaned.length > max ? cleaned.slice(0, max) : cleaned;
+}
+
+/**
+ * 여섯 칸을 한꺼번에 다듬는다. 없는 칸은 빈 값으로 채운다 —
+ * 네 칸이 생기기 전(0017)에 쓴 기록에는 제목·요약·적용·기도가 없다.
+ */
+export function normalizeQtFields(raw: Partial<QtFields>): QtFields {
+  return {
+    verseRef: normalizeVerseRef(raw.verseRef ?? ''),
+    title: normalizeQtLine(raw.title ?? '', QT_TITLE_MAX),
+    summary: normalizeQtBlock(raw.summary ?? '', QT_SUMMARY_MAX),
+    body: normalizeQtBody(raw.body ?? '') ?? '',
+    application: normalizeQtBlock(raw.application ?? '', QT_SECTION_MAX),
+    prayer: normalizeQtBlock(raw.prayer ?? '', QT_SECTION_MAX),
+  };
+}
+
+/**
+ * 빈 QT인가 — 여섯 칸이 모두 비었을 때만 그렇다. 호출부는 그것을 "지움"으로 읽는다.
  *
- * 둘 다 비면 빈 문자열을 준다 — "제목 없음"을 여기서 정하지 않는다. 그 말은 화면의
+ * 묵상 한 칸만 보지 않는 이유: 구절과 제목만 적어 두고 저녁에 이어 쓰려던 사람의 글이
+ * 저장하는 순간 지워진다. 어느 칸이든 적혀 있으면 사람이 남긴 것이다.
+ */
+export function isQtEmpty(fields: QtFields): boolean {
+  return (
+    fields.verseRef === '' &&
+    fields.title === '' &&
+    fields.summary === '' &&
+    fields.body === '' &&
+    fields.application === '' &&
+    fields.prayer === ''
+  );
+}
+
+/**
+ * 목록 한 줄의 머리글. 제목 → 구절 → 적힌 글의 앞머리 차례로 고른다.
+ *
+ * 다 비면 빈 문자열을 준다 — "제목 없음"을 여기서 정하지 않는다. 그 말은 화면의
  * 것이고(말이 바뀌면 i18n에서 바뀐다), 도메인이 보여 줄 글자를 들고 있을 이유가 없다.
  */
-export function qtHeading(entry: { verseRef: string; body: string }, max: number): string {
-  const ref = normalizeVerseRef(entry.verseRef);
+export function qtHeading(entry: Partial<QtFields>, max: number): string {
+  const title = normalizeQtLine(entry.title ?? '', QT_TITLE_MAX);
+  if (title.length > 0) return title;
+  const ref = normalizeVerseRef(entry.verseRef ?? '');
   if (ref.length > 0) return ref;
-  const flat = typeof entry.body === 'string' ? entry.body.replace(/\s+/g, ' ').trim() : '';
-  if (flat.length === 0) return '';
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+  // 묵상이 비어 있어도 적용이나 기도는 적혔을 수 있다 — 적힌 글을 보여 준다
+  for (const text of [entry.body, entry.summary, entry.application, entry.prayer]) {
+    const flat = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '';
+    if (flat.length > 0) return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+  }
+  return '';
 }
 
 /** 최근 날짜가 앞에 오도록. 받은 배열은 건드리지 않는다 */

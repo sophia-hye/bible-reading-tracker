@@ -25,6 +25,7 @@ import {
   RemotePullPage,
   RemoteSettingsApi,
   RemoteUserSettings,
+  SharedQtFields,
 } from '../../src/services/remote';
 import { getSupabase } from '../supabase';
 
@@ -76,7 +77,12 @@ interface QtEntryRow extends ServerRow {
   user_id: string;
   qt_on: string;
   verse_ref: string;
+  title: string | null;
+  summary: string | null;
+  /** 묵상 — 까닭은 src/domain/qt.ts의 QtFields에 적어 두었다 */
   body: string;
+  application: string | null;
+  prayer: string | null;
   shared_group_id: string | null;
   deleted: boolean;
 }
@@ -123,7 +129,11 @@ function toQtEntryRow(r: RemoteQtEntry): QtEntryRow {
     user_id: r.userId,
     qt_on: r.qtOn,
     verse_ref: r.verseRef,
+    title: r.title,
+    summary: r.summary,
     body: r.body,
+    application: r.application,
+    prayer: r.prayer,
     // 빈 문자열 대신 null로 보낸다 — 서버에서 "안 나눔"은 값이 없는 것이지 빈 글자가 아니다
     shared_group_id: r.sharedGroupId === '' ? null : r.sharedGroupId,
     deleted: r.deleted,
@@ -437,11 +447,15 @@ export function createSupabaseRemote(): RemoteApi &
       return data;
     },
 
-    async shareQt(groupId: string, body: string, verseRef: string, qtOn: string): Promise<string> {
+    async shareQt(groupId: string, fields: SharedQtFields, qtOn: string): Promise<string> {
       const { data, error } = await client().rpc('brt_share_qt', {
         p_group: groupId,
-        p_body: body,
-        p_verse_ref: verseRef,
+        p_body: fields.body,
+        p_verse_ref: fields.verseRef,
+        p_title: fields.title,
+        p_summary: fields.summary,
+        p_application: fields.application,
+        p_prayer: fields.prayer,
         p_qt_on: qtOn,
       });
       if (error) throw new Error(`shareQt failed: ${error.message}`);
@@ -549,7 +563,12 @@ export function createSupabaseRemote(): RemoteApi &
           userId: row.user_id,
           qtOn: row.qt_on,
           verseRef: row.verse_ref,
+          // 0018 전에 올라간 행은 네 칸이 null이다 — 빈 값으로 읽는다
+          title: row.title ?? '',
+          summary: row.summary ?? '',
           body: row.body,
+          application: row.application ?? '',
+          prayer: row.prayer ?? '',
           sharedGroupId: row.shared_group_id ?? '',
           deleted: row.deleted,
           updatedAt: row.updated_at,

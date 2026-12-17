@@ -22,6 +22,7 @@ import {
   type PrayerLife,
 } from '../../src/domain/post';
 import { buildReadingStat } from '../../src/domain/readingStat';
+import type { SharedQtFields } from '../../src/services/remote';
 import { currentStreak } from '../../src/domain/streak';
 import { createSupabaseRemote } from '../remote/supabaseRemote';
 import { isSupabaseConfigured } from '../supabase';
@@ -73,8 +74,11 @@ interface CommunityStore {
    *
    * 글 자체는 로컬 qt_entry에 남고 사본만 그룹으로 간다 — 그룹을 나가도 내 묵상은
    * 내게 남는다는 뜻이다 (src/domain/qt.ts).
+   *
+   * 나누려면 묵상이 적혀 있어야 한다. 혼자 쓸 때는 제목만 적어 두어도 남지만, 그룹에
+   * 올리는 글은 읽을 거리가 있어야 한다 — 서버의 brt_post도 빈 본문을 받지 않는다.
    */
-  shareQt: (groupId: string, body: string, verseRef: string, qtOn: string) => Promise<boolean>;
+  shareQt: (groupId: string, fields: SharedQtFields, qtOn: string) => Promise<boolean>;
   /** 중보를 켜고 끈다 — 숫자는 바로 움직이고 서버 답으로 맞춘다 */
   pray: (groupId: string, postId: string, on: boolean) => Promise<boolean>;
   answerPost: (groupId: string, postId: string, answered: boolean) => Promise<boolean>;
@@ -300,20 +304,20 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
     }
   },
 
-  async shareQt(groupId: string, body: string, verseRef: string, qtOn: string): Promise<boolean> {
+  async shareQt(groupId: string, fields: SharedQtFields, qtOn: string): Promise<boolean> {
     if (remote === null || !signedIn()) {
       set({ error: 'comm.errSignedOut' });
       return false;
     }
-    const text = body.trim();
-    if (text === '') {
-      set({ error: 'comm.errEmptyBody' });
+    const body = fields.body.trim();
+    if (body === '') {
+      set({ error: 'qt.shareNeedsBody' });
       return false;
     }
 
     set({ busy: true, error: null });
     try {
-      await remote.shareQt(groupId, text, verseRef, qtOn);
+      await remote.shareQt(groupId, { ...fields, body }, qtOn);
       return true;
     } catch (error) {
       set({ error: failed(error) });

@@ -15,6 +15,20 @@ import { qtHeading } from '../../src/domain/qt';
 const HEADING_MAX = 40;
 
 /**
+ * 머리글 아래 두 줄. 적힌 칸 가운데 앞선 것을 보여 주되,
+ * 머리글이 이미 그 글이면 같은 말을 두 번 쓰지 않는다.
+ *
+ * 묵상만 보지 않는 이유: 제목과 기도만 적은 날에도 목록이 비어 보이면 안 된다.
+ */
+function qtExcerpt(entry: QtEntry, heading: string): string {
+  for (const text of [entry.body, entry.summary, entry.application, entry.prayer]) {
+    const flat = text.replace(/\s+/g, ' ').trim();
+    if (flat !== '' && !heading.startsWith(flat.slice(0, 12))) return flat;
+  }
+  return '';
+}
+
+/**
  * QT — 날마다 쓰는 묵상 한 편 (FR-30).
  *
  * 혼자 쓰는 것이 먼저다. 그룹이 없어도 쓰고, 나누고 싶을 때만 나눈다. 전에는 커뮤니티
@@ -76,6 +90,7 @@ export default function QtScreen() {
           contentContainerStyle={styles.list}
           renderItem={({ item }) => {
             const heading = qtHeading(item, HEADING_MAX);
+            const excerpt = qtExcerpt(item, heading);
             return (
               <Pressable style={styles.row} onPress={() => open(item.qtOn)}>
                 <View style={styles.rowTop}>
@@ -91,9 +106,11 @@ export default function QtScreen() {
                 <Text style={styles.heading} numberOfLines={1}>
                   {heading === '' ? t('qt.untitled') : heading}
                 </Text>
-                <Text style={styles.excerpt} numberOfLines={2}>
-                  {item.body.replace(/\s+/g, ' ').trim()}
-                </Text>
+                {excerpt !== '' && (
+                  <Text style={styles.excerpt} numberOfLines={2}>
+                    {excerpt}
+                  </Text>
+                )}
               </Pressable>
             );
           }}

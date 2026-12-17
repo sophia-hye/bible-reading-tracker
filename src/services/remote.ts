@@ -23,6 +23,22 @@ import type {
  * 읽음 기록 페이로드의 각 행은 역본(version)을 지니고 간다 — 서버의 자연 키에도 역본이
  * 들어간다. 메모·하이라이트는 반대로 역본도 회차도 키에 없다 (src/domain/note.ts).
  */
+/**
+ * 그룹에 나누는 QT의 칸들 — 날짜와 그룹은 따로 받는다.
+ *
+ * QtFields를 그대로 쓰지 않는 이유: 나눌 때는 sharedGroupId가 필요 없고, 개인 표의
+ * 모양이 바뀌어도 나누는 창구가 따라 바뀌면 안 된다.
+ */
+export interface SharedQtFields {
+  verseRef: string;
+  title: string;
+  summary: string;
+  /** 묵상 */
+  body: string;
+  application: string;
+  prayer: string;
+}
+
 export interface RemoteApi {
   /** 로컬 변경을 서버로 업서트(서버도 멱등·LWW) */
   pushReadingLogs(rows: RemoteReadingLog[]): Promise<void>;
@@ -141,7 +157,7 @@ export interface RemoteCommunityApi {
    * createPost와 따로 둔 이유는 0017_qt.sql에 적어 두었다 — QT에는 만료일이 없고 길이
    * 상한도 다르다. 같은 날 다시 나누면 앞 글을 고친다(하루 한 편, src/domain/qt.ts).
    */
-  shareQt(groupId: string, body: string, verseRef: string, qtOn: string): Promise<string>;
+  shareQt(groupId: string, fields: SharedQtFields, qtOn: string): Promise<string>;
   /** 중보를 켜고 끈다. 돌려주는 값은 서버가 다시 센 중보 수 */
   pray(postId: string, on: boolean): Promise<number>;
   /** 응답됨을 켜고 끈다. 올린 사람만 할 수 있다 */

@@ -6,18 +6,18 @@
 //
 // 읽기·쓰기는 qtRepo에 있다.
 
-import { isQtDate, normalizeQtBody, normalizeVerseRef } from '../domain/qt';
+import { type QtFields, isQtDate, isQtEmpty, normalizeQtFields } from '../domain/qt';
 import { SqliteDriver } from './driver';
 import { qtEntryKey } from './qtRepo';
 import { DirtyRow, MergeResult, SyncedRow } from './syncTypes';
 
-/** 서버에 오가는 QT 한 편 */
-export interface RemoteQtEntry {
+/**
+ * 서버에 오가는 QT 한 편 — 여섯 칸 모두.
+ * 지운 글은 여섯 칸이 빈 문자열이다: 지웠다는 사실만 남기고 내용은 버린다.
+ */
+export interface RemoteQtEntry extends QtFields {
   userId: string;
   qtOn: string;
-  verseRef: string;
-  /** 지운 글은 빈 문자열 — 지웠다는 사실만 남기고 내용은 버린다 */
-  body: string;
   /** 비어 있으면 혼자 쓴 글 */
   sharedGroupId: string;
   deleted: boolean;
@@ -29,7 +29,11 @@ interface QtSyncRow {
   user_id: string;
   qt_on: string;
   verse_ref: string;
+  title: string;
+  summary: string;
   body: string;
+  application: string;
+  prayer: string;
   shared_group_id: string;
   updated_at: string;
   deleted: number;
@@ -48,8 +52,17 @@ export function getDirtyQtEntries(
       row: {
         userId: r.user_id,
         qtOn: r.qt_on,
-        verseRef: r.deleted === 1 ? '' : r.verse_ref,
-        body: r.deleted === 1 ? '' : r.body,
+        // 지운 글은 여섯 칸을 모두 비워 보낸다 — 지운 사실만 가면 된다
+        ...(r.deleted === 1
+          ? { verseRef: '', title: '', summary: '', body: '', application: '', prayer: '' }
+          : {
+              verseRef: r.verse_ref,
+              title: r.title,
+              summary: r.summary,
+              body: r.body,
+              application: r.application,
+              prayer: r.prayer,
+            }),
         sharedGroupId: r.shared_group_id,
         deleted: r.deleted === 1,
         updatedAt: r.updated_at,
@@ -72,11 +85,16 @@ export function markQtEntriesSynced(driver: SqliteDriver, rows: readonly SyncedR
 
 const QT_MERGE_SQL = `
 INSERT INTO qt_entry
-  (id, user_id, qt_on, verse_ref, body, shared_group_id, updated_at, deleted, dirty)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+  (id, user_id, qt_on, verse_ref, title, summary, body, application, prayer,
+   shared_group_id, updated_at, deleted, dirty)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
 ON CONFLICT (user_id, qt_on) DO UPDATE SET
   verse_ref = excluded.verse_ref,
+  title = excluded.title,
+  summary = excluded.summary,
   body = excluded.body,
+  application = excluded.application,
+  prayer = excluded.prayer,
   shared_group_id = excluded.shared_group_id,
   updated_at = excluded.updated_at,
   deleted = excluded.deleted,
@@ -91,7 +109,7 @@ ON CONFLICT (user_id, qt_on) DO UPDATE SET
  * - 더 최신이면 적용. 시각이 같으면 **글이 있는 쪽**이 이긴다 —
  *   사람이 쓴 글을 잃는 쪽이 지운 상태를 하루 늦게 받는 쪽보다 아프다
  *
- * 본문·구절은 로컬 규칙으로 다시 다듬는다: 빈 글은 "지움"이고 상한을 넘는 글은 자른다 —
+ * 여섯 칸을 로컬 규칙으로 다시 다듬는다: 모두 비면 "지움"이고 상한을 넘는 글은 자른다 —
  * 서버를 믿고 그대로 넣으면 상한이 로컬에만 있는 셈이 된다.
  *
  * 달력에 없는 날짜는 받지 않는다. 그런 행을 넣으면 목록 정렬 끝에 영영 남는다.
@@ -103,17 +121,32 @@ export function mergeRemoteQtEntry(driver: SqliteDriver, remote: RemoteQtEntry):
     remote.userId,
     remote.qtOn,
   ]);
-  const body = remote.deleted ? null : normalizeQtBody(remote.body);
+  const fields = normalizeQtFields(remote);
+  // 서버가 지웠다고 했거나 여섯 칸이 모두 비었으면 지운 것이다
+  const gone = remote.deleted || isQtEmpty(fields);
+  const blank: QtFields = {
+    verseRef: '',
+    title: '',
+    summary: '',
+    body: '',
+    application: '',
+    prayer: '',
+  };
+  const kept = gone ? blank : fields;
   const apply = (): void => {
     driver.run(QT_MERGE_SQL, [
       qtEntryKey(remote.userId, remote.qtOn),
       remote.userId,
       remote.qtOn,
-      body === null ? '' : normalizeVerseRef(remote.verseRef),
-      body ?? '',
+      kept.verseRef,
+      kept.title,
+      kept.summary,
+      kept.body,
+      kept.application,
+      kept.prayer,
       typeof remote.sharedGroupId === 'string' ? remote.sharedGroupId : '',
       remote.updatedAt,
-      body === null ? 1 : 0,
+      gone ? 1 : 0,
     ]);
   };
 
@@ -126,7 +159,7 @@ export function mergeRemoteQtEntry(driver: SqliteDriver, remote: RemoteQtEntry):
     apply();
     return 'updated';
   }
-  if (remote.updatedAt === local.updated_at && local.deleted === 1 && body !== null) {
+  if (remote.updatedAt === local.updated_at && local.deleted === 1 && !gone) {
     apply();
     return 'updated';
   }

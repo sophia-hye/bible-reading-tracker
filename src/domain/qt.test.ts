@@ -2,7 +2,10 @@ import {
   QT_BODY_MAX,
   VERSE_REF_MAX,
   isQtDate,
+  isQtEmpty,
   normalizeQtBody,
+  normalizeQtFields,
+  normalizeQtLine,
   normalizeVerseRef,
   qtHeading,
   sortQtDesc,
@@ -62,22 +65,6 @@ describe('isQtDate', () => {
   });
 });
 
-describe('qtHeading', () => {
-  it('구절을 적었으면 구절이 제목이다', () => {
-    expect(qtHeading({ verseRef: '시편 23:1', body: '여호와는 나의 목자시니' }, 20)).toBe(
-      '시편 23:1',
-    );
-  });
-
-  it('구절이 없으면 본문 앞머리를 쓴다', () => {
-    expect(qtHeading({ verseRef: '', body: '오늘은 감사한 하루였다' }, 7)).toBe('오늘은 감사한…');
-  });
-
-  it('둘 다 비면 빈 문자열이다 — 호출부가 "제목 없음"을 고른다', () => {
-    expect(qtHeading({ verseRef: '', body: '' }, 20)).toBe('');
-  });
-});
-
 describe('sortQtDesc', () => {
   it('최근 날짜가 앞에 온다', () => {
     const rows = [{ qtOn: '2026-12-01' }, { qtOn: '2026-12-17' }, { qtOn: '2026-12-09' }];
@@ -92,5 +79,102 @@ describe('sortQtDesc', () => {
     const rows = [{ qtOn: '2026-12-01' }, { qtOn: '2026-12-17' }];
     sortQtDesc(rows);
     expect(rows.map((r) => r.qtOn)).toEqual(['2026-12-01', '2026-12-17']);
+  });
+});
+
+describe('normalizeQtLine (제목처럼 한 줄로 쓰는 칸)', () => {
+  it('줄바꿈을 공백으로 눕힌다', () => {
+    expect(normalizeQtLine('첫\n줄', 50)).toBe('첫 줄');
+  });
+
+  it('상한을 넘으면 자른다', () => {
+    expect(normalizeQtLine('가'.repeat(100), 10)).toHaveLength(10);
+  });
+
+  it('문자열이 아니면 빈 값이다', () => {
+    expect(normalizeQtLine(undefined as unknown as string, 10)).toBe('');
+  });
+});
+
+describe('normalizeQtFields', () => {
+  const full = {
+    verseRef: ' 시편 23:1 ',
+    title: ' 나의 목자 ',
+    summary: ' 다윗이 하나님을 목자로 고백한다 ',
+    body: ' 부족함이 없다는 말이 오늘 걸렸다 ',
+    application: ' 오늘 하루는 불평을 세지 않기로 한다 ',
+    prayer: ' 목자 되신 주님, 오늘도 저를 이끌어 주세요 ',
+  };
+
+  it('여섯 칸을 모두 다듬는다', () => {
+    expect(normalizeQtFields(full)).toEqual({
+      verseRef: '시편 23:1',
+      title: '나의 목자',
+      summary: '다윗이 하나님을 목자로 고백한다',
+      body: '부족함이 없다는 말이 오늘 걸렸다',
+      application: '오늘 하루는 불평을 세지 않기로 한다',
+      prayer: '목자 되신 주님, 오늘도 저를 이끌어 주세요',
+    });
+  });
+
+  it('없는 칸은 빈 값으로 채운다 — 옛 기록에는 네 칸이 없다', () => {
+    expect(normalizeQtFields({ body: '묵상만 있음' })).toEqual({
+      verseRef: '',
+      title: '',
+      summary: '',
+      body: '묵상만 있음',
+      application: '',
+      prayer: '',
+    });
+  });
+
+  it('묵상·적용·기도는 줄바꿈을 지킨다 — 여러 문단으로 적는 글이다', () => {
+    const got = normalizeQtFields({
+      body: '한 줄\n\n두 줄',
+      application: '하나\n둘',
+      prayer: '셋\n넷',
+    });
+    expect(got.body).toBe('한 줄\n\n두 줄');
+    expect(got.application).toBe('하나\n둘');
+    expect(got.prayer).toBe('셋\n넷');
+  });
+});
+
+describe('isQtEmpty', () => {
+  it('여섯 칸이 모두 비었으면 빈 QT다', () => {
+    expect(isQtEmpty(normalizeQtFields({}))).toBe(true);
+    expect(isQtEmpty(normalizeQtFields({ body: '  \n ' }))).toBe(true);
+  });
+
+  it('한 칸이라도 적혔으면 빈 QT가 아니다 — 제목만 적어 두고 나가도 남는다', () => {
+    expect(isQtEmpty(normalizeQtFields({ title: '나의 목자' }))).toBe(false);
+    expect(isQtEmpty(normalizeQtFields({ prayer: '주님' }))).toBe(false);
+    expect(isQtEmpty(normalizeQtFields({ verseRef: '시편 23:1' }))).toBe(false);
+  });
+});
+
+describe('qtHeading — 여섯 칸', () => {
+  it('제목이 있으면 제목이다', () => {
+    const got = qtHeading(
+      normalizeQtFields({ title: '나의 목자', verseRef: '시편 23:1', body: '본문' }),
+      20,
+    );
+    expect(got).toBe('나의 목자');
+  });
+
+  it('제목이 없으면 구절을 쓴다', () => {
+    expect(qtHeading(normalizeQtFields({ verseRef: '시편 23:1', body: '본문' }), 20)).toBe(
+      '시편 23:1',
+    );
+  });
+
+  it('제목도 구절도 없으면 묵상 앞머리를 쓴다', () => {
+    expect(qtHeading(normalizeQtFields({ body: '오늘은 감사한 하루였다' }), 7)).toBe('오늘은 감사한…');
+  });
+
+  it('묵상이 비었으면 적용이라도 쓴다 — 어느 칸이든 적힌 글을 보여 준다', () => {
+    expect(qtHeading(normalizeQtFields({ application: '불평을 세지 않기' }), 20)).toBe(
+      '불평을 세지 않기',
+    );
   });
 });

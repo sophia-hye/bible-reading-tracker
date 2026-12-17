@@ -7,7 +7,7 @@ import { BibleVersion } from '../types/bible';
 import { SqliteDriver, withTransaction } from './driver';
 
 /** 올릴 때마다 migrate()에 그 단계를 더한다. PRAGMA user_version에 적힌다. */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /** 역본을 모르는 기록(1.0.x 이전 설치본)에 붙는 표시 — claimLegacyVersion이 걷어낸다 */
 export const UNKNOWN_VERSION = '';
@@ -72,6 +72,9 @@ CREATE TABLE IF NOT EXISTS chapter_note (
 /**
  * QT 한 편 (FR-30).
  *
+ * 여섯 칸으로 쓴다 - 말씀 구절 / 제목 / 요약 / 묵상(body) / 적용하기 / 기도하기.
+ * body가 묵상인 까닭은 src/domain/qt.ts의 QtFields에 적어 두었다.
+ *
  * 하루에 한 편이라 자연 키가 (user_id, qt_on) 하나다 - 메모·하이라이트와 똑같은 동기화
  * 규칙(LWW + dirty 보호)을 그대로 쓴다. 왜 하루 한 편인지는 src/domain/qt.ts에 적어 두었다.
  *
@@ -85,7 +88,11 @@ CREATE TABLE IF NOT EXISTS qt_entry (
   user_id TEXT NOT NULL,
   qt_on TEXT NOT NULL,
   verse_ref TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL,
+  application TEXT NOT NULL DEFAULT '',
+  prayer TEXT NOT NULL DEFAULT '',
   shared_group_id TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0,
@@ -216,12 +223,34 @@ function migrateToV2(driver: SqliteDriver): void {
     {
       table: 'reading_log',
       ddl: READING_LOG_DDL,
-      columns: ['id', 'user_id', 'cycle', 'book_order', 'chapter', 'read', 'read_at', 'source', 'updated_at', 'dirty'],
+      columns: [
+        'id',
+        'user_id',
+        'cycle',
+        'book_order',
+        'chapter',
+        'read',
+        'read_at',
+        'source',
+        'updated_at',
+        'dirty',
+      ],
     },
     {
       table: 'verse_log',
       ddl: VERSE_LOG_DDL,
-      columns: ['id', 'user_id', 'cycle', 'book_order', 'chapter', 'verse', 'read', 'read_at', 'updated_at', 'dirty'],
+      columns: [
+        'id',
+        'user_id',
+        'cycle',
+        'book_order',
+        'chapter',
+        'verse',
+        'read',
+        'read_at',
+        'updated_at',
+        'dirty',
+      ],
     },
     {
       table: 'reading_cycle',
@@ -256,7 +285,8 @@ function migrateToV4(driver: SqliteDriver): void {
   const table = 'chapter_note';
   const old = `${table}_v3`;
   const leftover = tableExists(driver, old);
-  if (!leftover && (!tableExists(driver, table) || columnsOf(driver, table).includes('verse'))) return;
+  if (!leftover && (!tableExists(driver, table) || columnsOf(driver, table).includes('verse')))
+    return;
   if (!leftover) driver.exec(`ALTER TABLE ${table} RENAME TO ${old}`);
   driver.exec(CHAPTER_NOTE_DDL);
   // dirty는 그대로 옮긴다 — 이미 서버와 맞춰 둔 행을 다시 올리게 만들지 않는다
@@ -270,6 +300,25 @@ function migrateToV4(driver: SqliteDriver): void {
   driver.exec(`DROP TABLE ${old}`);
 }
 
+/**
+ * QT에 네 칸을 더한다 — 제목·요약·적용하기·기도하기 (2026-12-17).
+ *
+ * 표를 다시 만들지 않고 ALTER로 더한다: CREATE TABLE IF NOT EXISTS는 **이미 있는 표에
+ * 칸을 더해 주지 않는다**. v5를 거쳐 간 기기(이 세션에서 쓴 개발 기기)는 다섯 칸짜리
+ * qt_entry를 들고 있고, 그대로 두면 새 칸을 쓰는 질의가 전부 터진다.
+ *
+ * 이미 칸이 있으면 아무것도 하지 않는다 — 여러 번 돌려도 같다.
+ */
+function migrateToV6(driver: SqliteDriver): void {
+  if (!tableExists(driver, 'qt_entry')) return; // 아래 SCHEMA_SQL이 여섯 칸으로 만든다
+  const have = columnsOf(driver, 'qt_entry');
+  for (const column of ['title', 'summary', 'application', 'prayer']) {
+    if (!have.includes(column)) {
+      driver.exec(`ALTER TABLE qt_entry ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
+    }
+  }
+}
+
 export function initSchema(driver: SqliteDriver): void {
   // 이전은 한 트랜잭션으로 — 중간에 실패하면 옛 모양 그대로 되돌아간다.
   // (단계별 이어가기도 그대로 둔다: 프로세스가 통째로 죽으면 트랜잭션조차 남지 않는다.)
@@ -277,8 +326,10 @@ export function initSchema(driver: SqliteDriver): void {
   // v3: 메모·하이라이트 표 추가 — 새 표뿐이라 CREATE TABLE IF NOT EXISTS로 끝난다.
   // v4: 메모 키에 절을 넣는 이전(옮길 데이터가 있다).
   // v5: QT 표 추가 — 새 표뿐이라 CREATE TABLE IF NOT EXISTS로 끝난다(v3과 같다).
+  // v6: QT에 네 칸 추가 — 이미 있는 표에는 ALTER가 필요하다(옮길 데이터는 없다).
   if (schemaVersion(driver) < 2) withTransaction(driver, () => migrateToV2(driver));
   if (schemaVersion(driver) < 4) withTransaction(driver, () => migrateToV4(driver));
+  if (schemaVersion(driver) < 6) withTransaction(driver, () => migrateToV6(driver));
   driver.exec(SCHEMA_SQL);
   driver.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }
@@ -300,12 +351,16 @@ function idExpression(columns: string[]): string {
 export function claimLegacyVersion(driver: SqliteDriver, version: BibleVersion): number {
   const tables: Array<{ table: string; idColumns: string[] | null }> = [
     { table: 'reading_log', idColumns: ['user_id', 'version', 'cycle', 'book_order', 'chapter'] },
-    { table: 'verse_log', idColumns: ['user_id', 'version', 'cycle', 'book_order', 'chapter', 'verse'] },
+    {
+      table: 'verse_log',
+      idColumns: ['user_id', 'version', 'cycle', 'book_order', 'chapter', 'verse'],
+    },
     { table: 'reading_cycle', idColumns: null },
   ];
   const pendingIn = (table: string): number =>
-    driver.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE version = ?`, [UNKNOWN_VERSION])
-      ?.n ?? 0;
+    driver.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE version = ?`, [
+      UNKNOWN_VERSION,
+    ])?.n ?? 0;
 
   let claimed = 0;
   for (const { table, idColumns } of tables) {

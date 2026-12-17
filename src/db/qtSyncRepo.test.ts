@@ -29,7 +29,11 @@ describe('getDirtyQtEntries', () => {
       userId: ME,
       qtOn: '2026-12-17',
       verseRef: '시편 23:1',
+      title: '',
+      summary: '',
       body: '오늘의 묵상',
+      application: '',
+      prayer: '',
       sharedGroupId: '',
       deleted: false,
       updatedAt: '2026-12-17T01:00:00.000Z',
@@ -90,7 +94,11 @@ describe('mergeRemoteQtEntry', () => {
     userId: ME,
     qtOn: '2026-12-17',
     verseRef: '요한복음 3:16',
+    title: '',
+    summary: '',
     body: '서버에서 온 글',
+    application: '',
+    prayer: '',
     sharedGroupId: '',
     deleted: false,
     updatedAt: '2026-12-17T05:00:00.000Z',
@@ -144,5 +152,93 @@ describe('mergeRemoteQtEntry', () => {
 
   it('달력에 없는 날짜는 받지 않는다', () => {
     expect(mergeRemoteQtEntry(driver, remote({ qtOn: '2026-02-30' }))).toBe('skipped');
+  });
+});
+
+describe('mergeRemoteQtEntry — 여섯 칸', () => {
+  let driver: SqliteDriver & { close(): void };
+
+  beforeEach(() => {
+    driver = createNodeSqliteDriver();
+    initSchema(driver);
+  });
+
+  afterEach(() => driver.close());
+
+  const six = {
+    userId: ME,
+    qtOn: '2026-12-17',
+    verseRef: '시편 23:1',
+    title: '나의 목자',
+    summary: '다윗의 고백',
+    body: '부족함이 없다',
+    application: '불평을 세지 않기',
+    prayer: '이끌어 주세요',
+    sharedGroupId: '',
+    deleted: false,
+    updatedAt: '2026-12-17T05:00:00.000Z',
+  };
+
+  it('여섯 칸을 모두 받는다', () => {
+    expect(mergeRemoteQtEntry(driver, six)).toBe('inserted');
+    expect(getQtEntry(driver, ME, '2026-12-17')).toMatchObject({
+      verseRef: '시편 23:1',
+      title: '나의 목자',
+      summary: '다윗의 고백',
+      body: '부족함이 없다',
+      application: '불평을 세지 않기',
+      prayer: '이끌어 주세요',
+    });
+  });
+
+  it('네 칸이 없는 옛 서버 행도 받는다 — 0018 전에 올라간 글', () => {
+    const old = {
+      userId: ME,
+      qtOn: '2026-12-16',
+      verseRef: '시편 1:1',
+      body: '네 칸이 없던 시절',
+      sharedGroupId: '',
+      deleted: false,
+      updatedAt: '2026-12-16T05:00:00.000Z',
+    } as unknown as Parameters<typeof mergeRemoteQtEntry>[1];
+    expect(mergeRemoteQtEntry(driver, old)).toBe('inserted');
+    expect(getQtEntry(driver, ME, '2026-12-16')).toMatchObject({
+      body: '네 칸이 없던 시절',
+      title: '',
+      prayer: '',
+    });
+  });
+
+  it('여섯 칸이 모두 빈 행은 지운 것으로 본다', () => {
+    mergeRemoteQtEntry(driver, six);
+    expect(
+      mergeRemoteQtEntry(driver, {
+        ...six,
+        verseRef: '',
+        title: '',
+        summary: '',
+        body: '',
+        application: '',
+        prayer: '',
+        updatedAt: '2026-12-17T06:00:00.000Z',
+      }),
+    ).toBe('updated');
+    expect(getQtEntry(driver, ME, '2026-12-17')).toBeNull();
+  });
+
+  it('지운 글은 여섯 칸을 모두 버리고 올린다', () => {
+    mergeRemoteQtEntry(driver, six);
+    deleteQtEntry(driver, { userId: ME, qtOn: '2026-12-17', now: '2026-12-17T07:00:00.000Z' });
+    const dirty = getDirtyQtEntries(driver, ME);
+    expect(dirty).toHaveLength(1);
+    expect(dirty[0]!.row).toMatchObject({
+      deleted: true,
+      verseRef: '',
+      title: '',
+      summary: '',
+      body: '',
+      application: '',
+      prayer: '',
+    });
   });
 });

@@ -345,3 +345,67 @@ describe('메모에 절을 들여오는 이전 (v4)', () => {
     expect(driver.all('SELECT * FROM chapter_note')).toHaveLength(0);
   });
 });
+
+/**
+ * v5 설치본의 QT 표 — 네 칸(제목·요약·적용하기·기도하기)이 없다.
+ *
+ * CREATE TABLE IF NOT EXISTS는 이미 있는 표에 칸을 더해 주지 않는다. v5를 거쳐 간 기기가
+ * 다섯 칸짜리 표를 그대로 들고 있으면 새 칸을 쓰는 질의가 전부 터진다.
+ */
+const V5_QT_SQL = `
+CREATE TABLE qt_entry (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  qt_on TEXT NOT NULL,
+  verse_ref TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  shared_group_id TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (user_id, qt_on)
+);
+`;
+
+describe('v5 → v6 (QT에 네 칸)', () => {
+  let legacy: SqliteDriver & { close(): void };
+
+  beforeEach(() => {
+    legacy = createNodeSqliteDriver();
+    legacy.exec(V5_QT_SQL);
+    legacy.exec('PRAGMA user_version = 5');
+    legacy.run(
+      `INSERT INTO qt_entry (id, user_id, qt_on, verse_ref, body, shared_group_id, updated_at, deleted, dirty)
+       VALUES ('me:2026-12-17', 'me', '2026-12-17', '시편 23:1', '다섯 칸 시절에 쓴 묵상', '', 'T1', 0, 0)`,
+    );
+  });
+
+  afterEach(() => legacy.close());
+
+  it('칸을 더한다', () => {
+    initSchema(legacy);
+    const columns = legacy.all<{ name: string }>('PRAGMA table_info(qt_entry)').map((c) => c.name);
+    expect(columns).toEqual(
+      expect.arrayContaining(['title', 'summary', 'application', 'prayer']),
+    );
+    expect(schemaVersion(legacy)).toBe(SCHEMA_VERSION);
+  });
+
+  it('쓰여 있던 묵상이 그대로 남는다', () => {
+    initSchema(legacy);
+    const row = legacy.get<{ body: string; title: string; dirty: number }>(
+      'SELECT body, title, dirty FROM qt_entry WHERE user_id = ?',
+      ['me'],
+    );
+    // 새 칸은 빈 값, 이미 맞춰 둔 행은 다시 올리지 않는다(dirty=0 유지)
+    expect(row).toEqual({ body: '다섯 칸 시절에 쓴 묵상', title: '', dirty: 0 });
+  });
+
+  it('두 번 돌려도 같다', () => {
+    initSchema(legacy);
+    expect(() => initSchema(legacy)).not.toThrow();
+    expect(
+      legacy.all('PRAGMA table_info(qt_entry)').filter((c) => (c as { name: string }).name === 'title'),
+    ).toHaveLength(1);
+  });
+});
