@@ -378,9 +378,11 @@ const KO: Dict = {
   'comm.rankingLabel': '순위',
   'comm.rankingOn': '순위 보기',
   'comm.rankingOff': '순위 안 보기',
-  'comm.rankingOnHint': '구성원을 이번 달 읽은 장 수로 줄 세워 보여 줘요.',
+  'comm.rankingOnHint': '구성원을 이번 달 읽은 장 수로 줄 세워 보여 줘요. 서로의 장 수가 보여요.',
   'comm.rankingOffHint':
-    '줄 세우지 않아요. 읽은 장 수는 멤버 목록에 그대로 보여요 — 가리는 게 아니라 순위를 매기지 않는 거예요. 만든 뒤에는 바꿀 수 없어요.',
+    '몇 장 읽었는지는 서로 보이지 않고, 오늘 읽었는지만 보여요. 그룹 전체의 진행은 함께 봐요. 만든 뒤에는 바꿀 수 없어요.',
+  'comm.readToday': '오늘 읽었어요',
+  'comm.readNotYet': '오늘은 아직',
   'comm.createButton': '이 그룹 만들기',
   'comm.createdTitle': '그룹을 만들었어요',
   'comm.createdBody': '초대 코드 {code}를 전해 주세요.',
@@ -457,10 +459,9 @@ const KO: Dict = {
   'chal.psalms': '시편·잠언 한 달',
   'lead.title': '리더보드',
   'lead.caption': '이번 달 읽은 장',
-  'lead.offTitle': '이 그룹은 순위를 쓰지 않아요',
-  'lead.offBody':
-    '만들 때 순위를 안 보기로 정한 그룹이에요. 각자 읽은 장 수는 커뮤니티의 멤버 목록에서 볼 수 있어요.',
-  'lead.note': '경쟁이 아니라 격려를 위해 비교해요. 설정에서 언제든 비공개로 바꿀 수 있어요.',
+  'lead.todayCaption': '오늘 읽었는지',
+  'lead.todayNote': '이 그룹은 순위를 쓰지 않아요. 몇 장 읽었는지는 서로 보이지 않아요.',
+  'lead.note': '경쟁이 아니라 격려를 위해 비교해요. 순위를 쓸지는 그룹을 만들 때 정해요.',
   'lead.me': '(나)',
   'lead.chapters': '{n}장',
   // reminder
@@ -989,9 +990,12 @@ const EN: Dict = {
   'comm.rankingLabel': 'Ranking',
   'comm.rankingOn': 'Show ranking',
   'comm.rankingOff': 'No ranking',
-  'comm.rankingOnHint': 'Members are ranked by chapters read this month.',
+  'comm.rankingOnHint':
+    "Members are ranked by chapters read this month, and see each other's counts.",
   'comm.rankingOffHint':
-    'No ranking. Chapters read still show in the member list — this turns off the ranking, it does not hide the numbers. You cannot change this later.',
+    'Chapter counts stay private between members; only whether someone read today is shown. The group total is still shared. You cannot change this later.',
+  'comm.readToday': 'Read today',
+  'comm.readNotYet': 'Not yet today',
   'comm.createButton': 'Create this group',
   'comm.createdTitle': 'Your group is ready',
   'comm.createdBody': 'Share the invite code {code}.',
@@ -1068,11 +1072,10 @@ const EN: Dict = {
   'chal.psalms': 'Psalms and Proverbs in a month',
   'lead.title': 'Leaderboard',
   'lead.caption': 'Chapters read this month',
-  'lead.offTitle': 'This group does not use ranking',
-  'lead.offBody':
-    "The group was created with ranking turned off. You can still see each member's chapters in the member list on Community.",
+  'lead.todayCaption': 'Read today',
+  'lead.todayNote': 'This group does not use ranking. Chapter counts are not shared.',
   'lead.note':
-    'This is for encouragement, not competition. You can go private in settings any time.',
+    'This is for encouragement, not competition. Whether a group ranks is chosen when it is created.',
   'lead.me': '(you)',
   'lead.chapters': '{n} chapters',
   // reminder

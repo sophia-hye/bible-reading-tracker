@@ -20,7 +20,7 @@ import { usePremiumStore } from '../../lib/store/premiumStore';
 import { useReadingStore } from '../../lib/store/readingStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { formatInviteCode, inviteUrl } from '../../src/domain/inviteCode';
-import { groupMemberProgress, groupProgress } from '../../src/domain/groupProgress';
+import { groupMemberProgress } from '../../src/domain/groupProgress';
 import { useStyles, useColors, type Colors } from '../../lib/theme';
 
 function Avatar({ name }: { name: string }) {
@@ -83,8 +83,12 @@ export default function CommunityScreen() {
   const active = groups.find((g) => g.id === activeId) ?? null;
   const roster = active === null ? [] : (members[active.id] ?? []);
   const rows = active === null ? [] : groupMemberProgress(roster, active.goalChapters);
-  const totals = active === null ? null : groupProgress(roster, active.goalChapters);
-  const pct = totals === null ? 0 : Math.round(totals.percent * 100);
+  // 합계는 서버가 센 것을 쓴다. 순위를 쓰지 않는 그룹에서는 구성원 장 수가 오지 않으므로
+  // 앱에서 다시 더할 수 없다 — 같은 셈을 두 곳에 두지 않는 편이 낫기도 하다
+  const totals =
+    active === null ? null : { read: active.readChapters, total: active.totalChapters };
+  const pct =
+    totals === null || totals.total <= 0 ? 0 : Math.round((totals.read / totals.total) * 100);
 
   const invite = () => {
     if (active === null) return;
@@ -199,15 +203,25 @@ export default function CommunityScreen() {
                       {m.nickname}
                       {m.role === 'owner' ? ` · ${t('comm.owner')}` : ''}
                     </Text>
-                    <Text style={styles.memberPct}>{Math.round(m.percent * 100)}%</Text>
+                    {active.showRanking && (
+                      <Text style={styles.memberPct}>{Math.round(m.percent * 100)}%</Text>
+                    )}
                   </View>
-                  <BookProgressBar percent={m.percent} />
-                  <Text style={styles.memberMeta}>
-                    {t('comm.memberMeta', {
-                      n: m.chapters.toLocaleString(),
-                      streak: m.streak,
-                    })}
-                  </Text>
+                  {active.showRanking ? (
+                    <>
+                      <BookProgressBar percent={m.percent} />
+                      <Text style={styles.memberMeta}>
+                        {t('comm.memberMeta', {
+                          n: m.chapters.toLocaleString(),
+                          streak: m.streak,
+                        })}
+                      </Text>
+                    </>
+                  ) : (
+                    <Text style={[styles.memberMeta, m.readToday && styles.memberRead]}>
+                      {m.readToday ? t('comm.readToday') : t('comm.readNotYet')}
+                    </Text>
+                  )}
                 </View>
               </View>
             ))}
@@ -250,16 +264,13 @@ export default function CommunityScreen() {
               href: '/prayer',
             },
             { icon: 'leaf-outline' as const, label: t('comm.qt'), href: '/qt' },
-          ]
-            // 순위를 안 쓰는 그룹에서는 리더보드로 가는 줄을 두지 않는다
-            .filter((l) => l.href !== '/leaderboard' || active === null || active.showRanking)
-            .map((l) => (
-              <Pressable key={l.href} style={styles.linkRow} onPress={() => router.push(l.href)}>
-                <Ionicons name={l.icon} size={20} color={c.muted} style={{ width: 28 }} />
-                <Text style={styles.linkText}>{l.label}</Text>
-                <Ionicons name="chevron-forward" size={16} color={c.dim} />
-              </Pressable>
-            ))}
+          ].map((l) => (
+            <Pressable key={l.href} style={styles.linkRow} onPress={() => router.push(l.href)}>
+              <Ionicons name={l.icon} size={20} color={c.muted} style={{ width: 28 }} />
+              <Text style={styles.linkText}>{l.label}</Text>
+              <Ionicons name="chevron-forward" size={16} color={c.dim} />
+            </Pressable>
+          ))}
         </View>
 
         {active !== null && (
@@ -410,6 +421,7 @@ const makeStyles = (c: Colors) =>
     memberName: { fontSize: 14, color: c.textSoft, fontWeight: '600' },
     memberPct: { fontSize: 13, color: c.muted },
     memberMeta: { fontSize: 11, color: c.faint, marginTop: 4 },
+    memberRead: { color: c.accent, fontWeight: '700' },
     hint: { fontSize: 12, color: c.faint, marginTop: 2, lineHeight: 18 },
     invite: {
       marginTop: 18,

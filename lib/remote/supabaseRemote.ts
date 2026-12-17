@@ -200,6 +200,7 @@ interface MemberRow {
   chapters_total: number;
   chapters_month: number;
   streak: number;
+  read_today: boolean;
 }
 
 interface ChallengeRow {
@@ -268,6 +269,8 @@ function toMemberStat(row: MemberRow): GroupMemberStat {
     chaptersTotal: row.chapters_total,
     chaptersMonth: row.chapters_month,
     streak: row.streak,
+    // 옛 서버가 안 주면 모른다는 뜻이다 — 읽은 것으로 꾸미지 않는다
+    readToday: row.read_today === true,
   };
 }
 
@@ -306,6 +309,7 @@ export function createSupabaseRemote(): RemoteApi &
           chapters_month: stat.chaptersMonth,
           month: stat.month,
           streak: stat.streak,
+          last_read_on: stat.lastReadOn === '' ? null : stat.lastReadOn,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'user_id' },

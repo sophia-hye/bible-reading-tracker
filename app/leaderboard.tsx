@@ -27,7 +27,8 @@ export default function LeaderboardScreen() {
   );
 
   const active = groups.find((g) => g.id === activeId) ?? null;
-  const rows = active === null ? [] : leaderboard(members[active.id] ?? []);
+  const roster = active === null ? [] : (members[active.id] ?? []);
+  const rows = leaderboard(roster);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -80,11 +81,35 @@ export default function LeaderboardScreen() {
           </>
         )}
 
+        {/* 순위를 쓰지 않는 그룹 — 줄을 세우지 않고 오늘 읽었는지만 보여 준다.
+            장 수는 서버가 주지 않는다(0015) */}
         {active !== null && !active.showRanking && (
-          <View style={styles.offBox}>
-            <Text style={styles.offTitle}>{t('lead.offTitle')}</Text>
-            <Text style={styles.offBody}>{t('lead.offBody')}</Text>
-          </View>
+          <>
+            <Text style={styles.caption}>{t('lead.todayCaption')}</Text>
+            {roster.map((m) => {
+              const me = m.userId === userId;
+              return (
+                <View key={m.userId} style={[styles.row, me && styles.rowMe]}>
+                  <Ionicons
+                    name={m.readToday ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={20}
+                    color={m.readToday ? c.accent : c.dim}
+                    style={styles.mark}
+                  />
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarText}>{m.nickname.slice(0, 1)}</Text>
+                  </View>
+                  <Text style={[styles.name, me && styles.nameMe]}>
+                    {me ? `${m.nickname} ${t('lead.me')}` : m.nickname}
+                  </Text>
+                  <Text style={[styles.ch, me && styles.nameMe]}>
+                    {m.readToday ? t('comm.readToday') : t('comm.readNotYet')}
+                  </Text>
+                </View>
+              );
+            })}
+            <Text style={styles.note}>{t('lead.todayNote')}</Text>
+          </>
         )}
 
         {active !== null && active.showRanking && (
@@ -188,9 +213,7 @@ const makeStyles = (c: Colors) =>
       marginBottom: 8,
     },
     rowMe: { backgroundColor: c.textSoft },
-    offBox: { backgroundColor: c.surface, borderRadius: 16, padding: 18 },
-    offTitle: { fontSize: 15, fontWeight: '700', color: c.textSoft },
-    offBody: { fontSize: 14, color: c.muted, marginTop: 8, lineHeight: 21 },
+    mark: { width: 20, marginRight: 2 },
     rank: { width: 20, fontSize: 14, fontWeight: '700', color: c.muted },
     rankMe: { color: c.onAccent },
     avatar: {
