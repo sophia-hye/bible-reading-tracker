@@ -27,6 +27,7 @@ import {
   RemoteUserSettings,
   SharedQtFields,
 } from '../../src/services/remote';
+import type { SharedQt } from '../../src/domain/sharedQt';
 import { getSupabase } from '../supabase';
 
 interface ServerRow {
@@ -73,6 +74,37 @@ interface VerseHighlightRow extends NoteKeyRow {
  * 좁히지 못해 통째로 거부한다 — 그래서 실제로 쓰는 표들의 합집합으로 못박는다.
  */
 /** QT 한 편이 오가는 모양 — 역본도 회차도 없고 날짜 하나가 키다 (src/domain/qt.ts) */
+/** brt_group_qt가 돌려주는 행 - 나눈 QT는 사본이라 dirty·deleted가 없다 */
+interface SharedQtRow {
+  id: string;
+  author_id: string;
+  author_nickname: string | null;
+  verse_ref: string;
+  title: string;
+  summary: string;
+  body: string;
+  application: string;
+  prayer: string;
+  qt_on: string | null;
+  created_at: string;
+}
+
+function toSharedQt(row: SharedQtRow): SharedQt {
+  return {
+    id: row.id,
+    authorId: row.author_id,
+    authorNickname: row.author_nickname,
+    qtOn: row.qt_on,
+    verseRef: row.verse_ref,
+    title: row.title,
+    summary: row.summary,
+    body: row.body,
+    application: row.application,
+    prayer: row.prayer,
+    createdAt: row.created_at,
+  };
+}
+
 interface QtEntryRow extends ServerRow {
   user_id: string;
   qt_on: string;
@@ -461,6 +493,12 @@ export function createSupabaseRemote(): RemoteApi &
       if (error) throw new Error(`shareQt failed: ${error.message}`);
       if (typeof data !== 'string') throw new Error('shareQt failed: no post id');
       return data;
+    },
+
+    async groupQt(groupId: string): Promise<SharedQt[]> {
+      const { data, error } = await client().rpc('brt_group_qt', { p_group: groupId });
+      if (error) throw new Error(`groupQt failed: ${error.message}`);
+      return ((data ?? []) as SharedQtRow[]).map(toSharedQt);
     },
 
     /** 돌려주는 값은 서버가 다시 센 중보 수다 — 화면의 낙관적 숫자를 여기로 맞춘다 */

@@ -116,13 +116,15 @@ const makeStyles = (c: Colors) =>
     segmentText: { fontSize: 13, fontWeight: '600', color: c.muted },
     segmentTextOn: { color: c.text },
     chips: { paddingHorizontal: 20, paddingBottom: 10, gap: 6 },
+    // 알약 모양(borderRadius 999)을 버렸다 - 높이가 글자에 가까워지면 알약이 동그래 보인다.
+    // 낮고 모서리만 둥근 꼬리표로 둔다
     chip: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      paddingVertical: 5,
-      paddingHorizontal: 10,
-      borderRadius: 999,
+      paddingVertical: 3,
+      paddingHorizontal: 9,
+      borderRadius: 7,
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,

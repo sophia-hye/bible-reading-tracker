@@ -341,6 +341,12 @@ export default function CommunityScreen() {
               label: t('comm.prayers'),
               href: '/prayer',
             },
+            // 내 QT는 탭에 있고, 여기는 그룹이 나눈 QT다 (app/group-qt.tsx)
+            {
+              icon: 'leaf-outline' as const,
+              label: t('comm.qtShared'),
+              href: '/group-qt',
+            },
           ].map((l) => (
             <Pressable key={l.href} style={styles.linkRow} onPress={() => router.push(l.href)}>
               <Ionicons name={l.icon} size={20} color={c.muted} style={{ width: 28 }} />

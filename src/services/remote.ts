@@ -8,6 +8,7 @@ import type { DeviceSlot } from '../domain/deviceKind';
 import type { PremiumGrant } from '../domain/premiumGrant';
 import type { GroupMemberStat } from '../domain/groupProgress';
 import type { PostSummary } from '../domain/post';
+import type { SharedQt } from '../domain/sharedQt';
 import type { ReadingStat } from '../domain/readingStat';
 import type {
   ChallengeSummary,
@@ -158,6 +159,13 @@ export interface RemoteCommunityApi {
    * 상한도 다르다. 같은 날 다시 나누면 앞 글을 고친다(하루 한 편, src/domain/qt.ts).
    */
   shareQt(groupId: string, fields: SharedQtFields, qtOn: string): Promise<string>;
+  /**
+   * 그룹에 올라온 QT를 읽는다. 최근 묵상 날짜 차례.
+   *
+   * 중보 수를 세지 않고 만료일도 보지 않는다 - 묵상은 기도를 부탁하는 글이 아니고
+   * 사라질 글도 아니다(0017_qt.sql의 brt_group_qt).
+   */
+  groupQt(groupId: string): Promise<SharedQt[]>;
   /** 중보를 켜고 끈다. 돌려주는 값은 서버가 다시 센 중보 수 */
   pray(postId: string, on: boolean): Promise<number>;
   /** 응답됨을 켜고 끈다. 올린 사람만 할 수 있다 */

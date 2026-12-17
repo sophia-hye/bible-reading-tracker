@@ -23,6 +23,7 @@ import {
 } from '../../src/domain/post';
 import { buildReadingStat } from '../../src/domain/readingStat';
 import type { SharedQtFields } from '../../src/services/remote';
+import type { SharedQt } from '../../src/domain/sharedQt';
 import { currentStreak } from '../../src/domain/streak';
 import { createSupabaseRemote } from '../remote/supabaseRemote';
 import { isSupabaseConfigured } from '../supabase';
@@ -52,6 +53,8 @@ interface CommunityStore {
   challenges: Record<string, ChallengeSummary[]>;
   /** 그룹별 기도제목. 만료된 글은 서버가 빼고 준다 (FR-33) */
   posts: Record<string, PostSummary[]>;
+  /** 그룹에 올라온 QT. 그룹 고를 때 함께 읽지 않는다 - 그 화면에 들어갈 때 읽는다 */
+  qt: Record<string, SharedQt[]>;
   /** 내 요약을 올리고 그룹들을 다시 읽는다 */
   load: () => Promise<void>;
   selectGroup: (groupId: string) => Promise<void>;
@@ -79,6 +82,8 @@ interface CommunityStore {
    * 올리는 글은 읽을 거리가 있어야 한다 — 서버의 brt_post도 빈 본문을 받지 않는다.
    */
   shareQt: (groupId: string, fields: SharedQtFields, qtOn: string) => Promise<boolean>;
+  /** 그룹에 올라온 QT를 다시 읽는다. 실패하면 error만 남기고 목록은 그대로 둔다 */
+  loadGroupQt: (groupId: string) => Promise<void>;
   /** 중보를 켜고 끈다 — 숫자는 바로 움직이고 서버 답으로 맞춘다 */
   pray: (groupId: string, postId: string, on: boolean) => Promise<boolean>;
   answerPost: (groupId: string, postId: string, answered: boolean) => Promise<boolean>;
@@ -122,6 +127,7 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
   members: {},
   challenges: {},
   posts: {},
+  qt: {},
 
   async load(): Promise<void> {
     if (remote === null || !signedIn()) {
@@ -324,6 +330,22 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
       return false;
     } finally {
       set({ busy: false });
+    }
+  },
+
+  async loadGroupQt(groupId: string): Promise<void> {
+    if (remote === null || !signedIn()) return;
+    const mine = generation;
+    set({ loading: true });
+    try {
+      const rows = await remote.groupQt(groupId);
+      // 읽는 동안 계정이 바뀌었으면 버린다 - 남의 그룹 글을 화면에 남기지 않는다
+      if (generation !== mine) return;
+      set({ qt: { ...get().qt, [groupId]: rows }, error: null });
+    } catch (error) {
+      if (generation === mine) set({ error: failed(error) });
+    } finally {
+      if (generation === mine) set({ loading: false });
     }
   },
 
