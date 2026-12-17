@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
   type NativeScrollEvent,
@@ -34,6 +35,7 @@ import {
 import { countVerseReads } from '../../../src/db/readingRepo';
 import { isChapterComplete } from '../../../src/domain/chapterCompletion';
 import { effectiveGoal, goalBooks } from '../../../src/domain/goal';
+import { filterBooks } from '../../../src/domain/bookSearch';
 import { neighborBooks, readingSequence } from '../../../src/domain/readingOrder';
 import { commonColor, versesBetween } from '../../../src/domain/verseSelect';
 import type { HighlightColor } from '../../../src/domain/note';
@@ -103,6 +105,15 @@ export default function ReaderScreen() {
   // 책/장 선택 모달
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerBook, setPickerBook] = useState<number | null>(null);
+  /** 책 고르기 칸에 친 말 */
+  const [bookQuery, setBookQuery] = useState('');
+  /** 절 고르기 창 */
+  const [verseOpen, setVerseOpen] = useState(false);
+  /**
+   * 옮겨 갈 절. 같은 절을 다시 골라도 본문이 움직이도록 누를 때마다 token을 올린다 -
+   * 값만 보면 "3절"에서 "3절"로는 바뀐 것이 없어 아무 일도 일어나지 않는다.
+   */
+  const [jump, setJump] = useState<{ verse: number; token: number } | null>(null);
 
   const pager = useRef<FlatList<number>>(null);
   /** 다 읽음을 누른 뒤 넘기기까지 기다리는 중인 타이머 */
@@ -356,7 +367,14 @@ export default function ReaderScreen() {
 
   const openPicker = () => {
     setPickerBook(bookOrder);
+    setBookQuery('');
     setPickerOpen(true);
+  };
+
+  /** 고른 절로 본문을 옮긴다 */
+  const pickVerse = (verse: number) => {
+    setVerseOpen(false);
+    setJump((prev) => ({ verse, token: (prev?.token ?? 0) + 1 }));
   };
   const pickChapter = (n: number) => {
     setPickerOpen(false);
@@ -372,6 +390,7 @@ export default function ReaderScreen() {
   };
 
   const pickerBookObj = BIBLE_BOOKS.find((b) => b.order === pickerBook);
+  const filtered = filterBooks(BIBLE_BOOKS, bookQuery);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -398,6 +417,15 @@ export default function ReaderScreen() {
               size={22}
               color={notes[WHOLE_CHAPTER] === undefined ? '#8A8780' : '#B91C1C'}
             />
+          </Pressable>
+          {/* 제목은 책·장, 이 단추는 절 - 길게 읽다가 찾던 구절로 바로 가게 한다 */}
+          <Pressable
+            onPress={() => setVerseOpen(true)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={t('reader.verseSelect')}
+          >
+            <Ionicons name="list-outline" size={22} color="#8A8780" />
           </Pressable>
           <Pressable onPress={() => setFontIdx((i) => (i + 1) % FONT_SIZES.length)} hitSlop={10}>
             <Text style={styles.aa}>Aa</Text>
@@ -499,6 +527,8 @@ export default function ReaderScreen() {
             onCounts={handleCounts}
             onBumpNext={() => goToChapter(item + 1)}
             refreshKey={refreshKey}
+            jumpToVerse={item === chapter ? jump?.verse ?? null : null}
+            jumpToken={jump?.token ?? 0}
           />
           )
         }
@@ -568,14 +598,32 @@ export default function ReaderScreen() {
           </View>
 
           {pickerBook == null ? (
-            <ScrollView contentContainerStyle={{ paddingVertical: 8 }}>
-              {BIBLE_BOOKS.map((b) => (
-                <Pressable key={b.order} style={styles.bookRow} onPress={() => setPickerBook(b.order)}>
-                  <Text style={styles.bookName}>{bookName(b, locale)}</Text>
-                  <Text style={styles.bookMeta}>{ch(b.chapterCount)}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+            <>
+              {/* 66권을 쓸어내리지 않아도 되게. 한글·영문·약어 어느 쪽으로 쳐도 걸린다 */}
+              <TextInput
+                style={styles.filter}
+                value={bookQuery}
+                onChangeText={setBookQuery}
+                placeholder={t('reader.bookFilter')}
+                placeholderTextColor="#A8A49C"
+                autoCorrect={false}
+                autoCapitalize="none"
+                clearButtonMode="while-editing"
+                accessibilityLabel={t('reader.bookFilter')}
+              />
+              <ScrollView contentContainerStyle={{ paddingVertical: 8 }} keyboardShouldPersistTaps="handled">
+                {filtered.length === 0 ? (
+                  <Text style={styles.empty}>{t('reader.noBook')}</Text>
+                ) : (
+                  filtered.map((b) => (
+                    <Pressable key={b.order} style={styles.bookRow} onPress={() => setPickerBook(b.order)}>
+                      <Text style={styles.bookName}>{bookName(b, locale)}</Text>
+                      <Text style={styles.bookMeta}>{ch(b.chapterCount)}</Text>
+                    </Pressable>
+                  ))
+                )}
+              </ScrollView>
+            </>
           ) : (
             <ScrollView contentContainerStyle={styles.chGrid}>
               {Array.from({ length: pickerBookObj?.chapterCount ?? 0 }, (_v, i) => i + 1).map((n) => (
@@ -585,6 +633,32 @@ export default function ReaderScreen() {
               ))}
             </ScrollView>
           )}
+        </SafeAreaView>
+      </Modal>
+
+      {/*
+        절 고르기. 책·장은 제목에서 고르고 절은 여기서 고른다 - 세 단계를 한 창에 쌓으면
+        늘 쓰는 "책 바꾸기"까지 한 단계씩 길어진다.
+        보이는 절 수로 센다(역본에 따라 기준 절 수보다 많을 수 있다).
+      */}
+      <Modal visible={verseOpen} animationType="slide" onRequestClose={() => setVerseOpen(false)}>
+        <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+          <View style={styles.pickerHead}>
+            <View style={{ width: 24 }} />
+            <Text style={styles.pickerTitle}>
+              {bookName(book, locale)} {ch(chapter)} · {t('reader.verseSelect')}
+            </Text>
+            <Pressable onPress={() => setVerseOpen(false)} hitSlop={10}>
+              <Ionicons name="close" size={24} color="#222" />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.chGrid}>
+            {Array.from({ length: shownCount }, (_v, i) => i + 1).map((n) => (
+              <Pressable key={n} style={styles.chCell} onPress={() => pickVerse(n)}>
+                <Text style={styles.chText}>{n}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
         </SafeAreaView>
       </Modal>
     </SafeAreaView>
@@ -616,6 +690,17 @@ const styles = StyleSheet.create({
   doneTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   doneText: { fontSize: 13, color: '#55524C', fontWeight: '700' },
   doneTextOn: { color: '#FFFFFF' },
+  filter: {
+    marginHorizontal: 16,
+    marginTop: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#F1EFEA',
+    fontSize: 15,
+    color: '#111',
+  },
+  empty: { textAlign: 'center', paddingVertical: 28, fontSize: 14, color: '#8A8780' },
   cross: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 },
   crossKicker: { fontSize: 12, letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase' },
   crossName: { fontSize: 22, fontWeight: '700', color: '#111' },

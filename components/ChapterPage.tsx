@@ -65,6 +65,10 @@ export interface ChapterPageProps {
   readonly onBumpNext: () => void;
   /** 부모가 메모·색·장 체크를 쓴 뒤 올린다. 바뀌면 이 장도 다시 읽는다 */
   readonly refreshKey: number;
+  /** 이 절로 본문을 옮긴다 */
+  readonly jumpToVerse?: number | null;
+  /** 같은 절을 다시 고를 수 있게, 부를 때마다 달라지는 표 */
+  readonly jumpToken?: number;
 }
 
 export function ChapterPage({
@@ -89,6 +93,8 @@ export function ChapterPage({
   onCounts,
   onBumpNext,
   refreshKey,
+  jumpToVerse = null,
+  jumpToken = 0,
 }: ChapterPageProps) {
   const t = useT();
   const [verses, setVerses] = useState<VerseLine[]>([]);
@@ -104,6 +110,31 @@ export function ChapterPage({
    * 화면에 그려진 값이므로 state가 아니라 ref다 - 다시 그릴 일이 없다.
    */
   const bands = useRef<Map<number, VerseBand>>(new Map());
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  /**
+   * 아직 자리를 재지 않은 절로 가라는 부탁. 본문이 늦게 오거나 한참 아래쪽 절이면 그 줄이
+   * 그려지기 전이라 어디로 갈지 알 수 없다 - 그 줄이 자리를 알려줄 때 간다(onLayout).
+   */
+  const pendingJump = useRef<number | null>(null);
+
+  /** 고른 절로 본문을 옮긴다. 자리를 아직 모르면 적어 두고 그 줄을 기다린다 */
+  const jumpTo = useCallback((verse: number) => {
+    const band = bands.current.get(verse);
+    if (band === undefined) {
+      pendingJump.current = verse;
+      return;
+    }
+    pendingJump.current = null;
+    // 윗여백을 조금 남긴다 - 찾아간 절이 화면 맨 위에 붙으면 앞 흐름이 보이지 않는다
+    scroller.current?.scrollTo({ y: Math.max(0, band.top - 16), animated: true });
+  }, []);
+
+  useEffect(() => {
+    // 보이지 않는 쪽은 옮기지 않는다 - 세 장이 동시에 떠 있다
+    if (!active || jumpToVerse === null) return;
+    jumpTo(jumpToVerse);
+    // verses.length를 함께 본다: 본문이 늦게 오면 그때 다시 시도한다
+  }, [active, jumpToVerse, jumpToken, verses.length, jumpTo]);
   // 길게 눌러 고르기가 시작되었는가. 그 전에는 손짓을 스크롤과 좌우 넘김에 양보한다
   const armed = useRef(false);
   const dragFrom = useRef<number | null>(null);
@@ -273,6 +304,7 @@ export function ChapterPage({
 
   return (
     <ScrollView
+      ref={scroller}
       style={{ width }}
       contentContainerStyle={styles.content}
       onScrollEndDrag={onEndDrag}
@@ -296,6 +328,11 @@ export function ChapterPage({
                 onLayout={(event) => {
                   const { y, height } = event.nativeEvent.layout;
                   bands.current.set(v.verse, { verse: v.verse, top: y, bottom: y + height });
+                  // 기다리던 절이 방금 자리를 알려 주었다
+                  if (pendingJump.current === v.verse) {
+                    pendingJump.current = null;
+                    scroller.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+                  }
                 }}
               >
                 <Pressable
