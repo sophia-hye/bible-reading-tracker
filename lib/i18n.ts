@@ -363,6 +363,9 @@ const KO: Dict = {
   'comm.leaveTitle': '이 그룹을 떠날까요?',
   'comm.leaveBody': '다시 들어오려면 초대 코드가 필요해요. 내 읽은 기록은 그대로 남습니다.',
   'comm.leaveConfirm': '떠나기',
+  'comm.leavePrayers':
+    '올리신 기도제목 {n}개는 그룹에 그대로 남아요. 지우고 싶으면 떠나기 전에 지워 주세요.',
+  'comm.leaveSeePrayers': '기도제목 보기',
   'comm.memberMeta': '{n}장 · 이어 읽기 {streak}일',
   'comm.sinceJoined': '그룹에 들어온 뒤 읽은 장이에요.',
   'comm.newTitle': '그룹 만들기',
@@ -962,6 +965,9 @@ const EN: Dict = {
   'comm.leaveBody':
     'You will need an invite code to come back. Your own reading record stays as it is.',
   'comm.leaveConfirm': 'Leave',
+  'comm.leavePrayers':
+    'Your {n} prayer request(s) will stay in the group. To remove them, delete them before you leave.',
+  'comm.leaveSeePrayers': 'View prayer requests',
   'comm.memberMeta': '{n} chapters · {streak}-day streak',
   'comm.sinceJoined': 'Counted from the day each person joined.',
   'comm.newTitle': 'Start a group',

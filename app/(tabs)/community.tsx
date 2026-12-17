@@ -41,7 +41,7 @@ export default function CommunityScreen() {
   const canCreate = usePremiumStore((s) => s.can('groupCreate'));
   const t = useT();
   const locale = useLocale();
-  const { ready, loading, error, groups, activeId, members, load, selectGroup, leaveGroup } =
+  const { ready, loading, error, groups, activeId, members, posts, load, selectGroup, leaveGroup } =
     useCommunityStore();
 
   // 화면에 들어올 때마다 서버에 묻는다 — 그룹 숫자는 남들과 함께 보는 것이라
@@ -100,12 +100,22 @@ export default function CommunityScreen() {
 
   const confirmLeave = () => {
     if (active === null) return;
-    Alert.alert(t('comm.leaveTitle'), t('comm.leaveBody'), [
-      { text: t('common.cancel'), style: 'cancel' },
+    const group = active;
+    // 나가도 내 기도제목은 남는다. 모르고 나가지 않도록 알려 주고, 지울 길도 같이 준다
+    const mine = (posts[group.id] ?? []).filter((p) => p.authorId === userId).length;
+    const body =
+      mine === 0
+        ? t('comm.leaveBody')
+        : `${t('comm.leaveBody')}\n\n${t('comm.leavePrayers', { n: mine })}`;
+    Alert.alert(t('comm.leaveTitle'), body, [
+      { text: t('common.cancel'), style: 'cancel' as const },
+      ...(mine === 0
+        ? []
+        : [{ text: t('comm.leaveSeePrayers'), onPress: () => router.push('/prayer') }]),
       {
         text: t('comm.leaveConfirm'),
-        style: 'destructive',
-        onPress: () => void leaveGroup(active.id),
+        style: 'destructive' as const,
+        onPress: () => void leaveGroup(group.id),
       },
     ]);
   };
