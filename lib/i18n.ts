@@ -142,7 +142,7 @@ const KO: Dict = {
   'more.goal': '통독 목표',
   'more.checkUnit': '체크 단위',
   'more.premium': '프리미엄',
-  'more.notes': '내 메모',
+  'more.notes': '메모·하이라이트',
   'more.yearReport': '연말 리포트',
   'more.search': '본문 찾기',
   'more.mission': '회독 목표',
@@ -448,8 +448,9 @@ const KO: Dict = {
   'badge.fallback': '새 배지',
   'badge.share': '이 순간 공유',
   'badge.keepReading': '계속 읽기',
-  'notes.title': '내 메모',
-  'notes.empty': '아직 적어 둔 메모가 없어요. 본문 화면 오른쪽 위 메모 버튼으로 적을 수 있습니다.',
+  'notes.title': '메모·하이라이트',
+  'notes.highlightCount': '하이라이트 {n}개',
+  'notes.empty': '아직 적어 두거나 색칠해 둔 곳이 없어요. 본문 화면에서 메모를 적고, 절을 길게 눌러 색칠할 수 있습니다.',
   'notes.count': '메모 {n}개',
 
   // 홈 위젯 (FR-25) — 위젯은 번역표를 들출 수 없어 앱이 만들어 넘긴다
@@ -671,7 +672,7 @@ const EN: Dict = {
   'more.goal': 'Reading goal',
   'more.checkUnit': 'Check unit',
   'more.premium': 'Premium',
-  'more.notes': 'My notes',
+  'more.notes': 'Notes & highlights',
   'more.yearReport': 'Year in review',
   'more.search': 'Search the text',
   'more.mission': 'Reading goal',
@@ -973,8 +974,9 @@ const EN: Dict = {
   'badge.fallback': 'New badge',
   'badge.share': 'Share this moment',
   'badge.keepReading': 'Keep reading',
-  'notes.title': 'My notes',
-  'notes.empty': 'No notes yet. Use the note button at the top right of a chapter.',
+  'notes.title': 'Notes & highlights',
+  'notes.highlightCount': '{n} highlights',
+  'notes.empty': 'Nothing noted or highlighted yet. Add notes from a chapter, and long-press a verse to highlight it.',
   'notes.count': '{n} notes',
 
   // 홈 위젯 (FR-25)
