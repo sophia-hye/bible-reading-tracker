@@ -1,7 +1,7 @@
 // 본문 찾기 — 순수 함수 (Domain).
 // 어느 역본의 어느 책을 훑을지는 부르는 쪽이 정한다. 여기서는 받은 글에서 찾기만 한다.
 
-import type { BundledVerse } from '../types/bundledBible';
+import type { BundledVerse } from "../types/bundledBible";
 
 /** 찾기 결과 한 줄 */
 export interface VerseHit {
@@ -19,7 +19,7 @@ export const MIN_QUERY = 2;
 
 /** 찾을 말을 다듬는다 — 앞뒤 공백을 떼고, 사이의 여러 공백은 하나로, 소문자로 */
 export function normalizeQuery(query: string): string {
-  return query.trim().replace(/\s+/g, ' ').toLowerCase();
+  return query.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 /** 찾아 볼 만한 말인가 */
@@ -45,7 +45,7 @@ export function searchChapters(
 ): VerseHit[] {
   const hits: VerseHit[] = [];
   const wanted = needle.toLowerCase();
-  if (limit <= 0 || wanted === '') return hits;
+  if (limit <= 0 || wanted === "") return hits;
   for (let i = 0; i < chapters.length; i += 1) {
     for (const [verse, text] of chapters[i] ?? []) {
       if (!text.toLowerCase().includes(wanted)) continue;
@@ -63,11 +63,13 @@ export function searchChapters(
  * 찾는 말이 없으면(목록을 다시 그리는 사이 말이 바뀐 경우) 앞부분을 보여 준다.
  */
 export function makeSnippet(text: string, needle: string, radius = 24): string {
-  const at = needle === '' ? -1 : text.toLowerCase().indexOf(needle.toLowerCase());
-  if (at === -1) return text.length <= radius * 2 ? text : `${text.slice(0, radius * 2)}…`;
+  const at =
+    needle === "" ? -1 : text.toLowerCase().indexOf(needle.toLowerCase());
+  if (at === -1)
+    return text.length <= radius * 2 ? text : `${text.slice(0, radius * 2)}…`;
 
   const from = Math.max(0, at - radius);
   const to = Math.min(text.length, at + needle.length + radius);
   const body = text.slice(from, to);
-  return `${from > 0 ? '…' : ''}${body}${to < text.length ? '…' : ''}`;
+  return `${from > 0 ? "…" : ""}${body}${to < text.length ? "…" : ""}`;
 }

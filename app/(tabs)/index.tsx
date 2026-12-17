@@ -200,7 +200,7 @@ export default function HomeScreen() {
           <Pressable
             style={styles.cardBtn}
             onPress={() =>
-              rec ? router.push(`/reader/${rec.bookOrder}/${rec.startChapter}`) : router.push('/tracker')
+              rec ? router.push(`/reader/${rec.bookOrder}/${rec.startChapter}`) : router.push('/records')
             }
             accessibilityRole="button"
           >

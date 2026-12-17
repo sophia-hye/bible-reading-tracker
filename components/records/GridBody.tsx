@@ -1,6 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Pressable,
@@ -9,18 +9,17 @@ import {
   Text,
   View,
   type LayoutChangeEvent,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { BookDotRow, type RangeStart } from '../../components/BookDotRow';
-import { labelFor } from '../../lib/bibleText';
-import { useLocale, useT } from '../../lib/i18n';
-import type { CheckUnit } from '../../lib/settings';
-import { usePremiumStore } from '../../lib/store/premiumStore';
-import { goalFromSettings } from '../../lib/settings';
-import { GUEST, useReadingStore } from '../../lib/store/readingStore';
-import { BIBLE_BOOKS } from '../../src/data/bibleData';
-import { goalBookOrders } from '../../src/domain/goal';
-import { focusGenre, locksOutsideGoal } from '../../src/domain/trackerFocus';
+} from "react-native";
+import { BookDotRow, type RangeStart } from "../BookDotRow";
+import { labelFor } from "../../lib/bibleText";
+import { useLocale, useT } from "../../lib/i18n";
+import type { CheckUnit } from "../../lib/settings";
+import { usePremiumStore } from "../../lib/store/premiumStore";
+import { goalFromSettings } from "../../lib/settings";
+import { GUEST, useReadingStore } from "../../lib/store/readingStore";
+import { BIBLE_BOOKS } from "../../src/data/bibleData";
+import { goalBookOrders } from "../../src/domain/goal";
+import { focusGenre, locksOutsideGoal } from "../../src/domain/trackerFocus";
 
 const GENRES = BIBLE_BOOKS.reduce<string[]>((acc, b) => {
   if (!acc.includes(b.genre)) acc.push(b.genre);
@@ -29,22 +28,31 @@ const GENRES = BIBLE_BOOKS.reduce<string[]>((acc, b) => {
 
 function countRead(mask: string): number {
   let read = 0;
-  for (const flag of mask) if (flag === '1') read += 1;
+  for (const flag of mask) if (flag === "1") read += 1;
   return read;
 }
 
-export default function TrackerScreen() {
+/**
+ * 66권을 장·절로 체크하는 격자 — '기록' 탭의 두 보기 가운데 하나 (app/(tabs)/records.tsx).
+ *
+ * 제목과 보기 전환은 탭이 들고 있다. 단위 선택과 범위 모드는 이 보기에만 딸린 것이라
+ * 여기 남는다.
+ */
+export function GridBody() {
   const t = useT();
   const router = useRouter();
   const locale = useLocale();
-  const { cycle, isRead, readKeys, settings, version, setCheckUnit } = useReadingStore();
+  const { cycle, isRead, readKeys, settings, version, setCheckUnit } =
+    useReadingStore();
   // 로그아웃하면 화면이 게스트 영역으로 바뀌어 격자가 텅 빈다. 기록은 계정 아래 그대로
   // 있는데 빈 격자는 아무 말도 하지 않아, 사람은 기록을 잃은 것으로 본다
-  const signedOut = useReadingStore((s) => s.userId === GUEST && s.otherAccountData);
-  const canVerseUnit = usePremiumStore((s) => s.can('verseUnit'));
+  const signedOut = useReadingStore(
+    (s) => s.userId === GUEST && s.otherAccountData,
+  );
+  const canVerseUnit = usePremiumStore((s) => s.can("verseUnit"));
   // 절 단위는 프리미엄이다(FR-42·49). 고른 값을 덮어쓰지 않고 판정만 덮어 — 구독하면
   // 예전에 고른 단위가 그대로 돌아온다.
-  const byChapter = settings.checkUnit === 'chapter' || !canVerseUnit;
+  const byChapter = settings.checkUnit === "chapter" || !canVerseUnit;
   // 범위 선택 모드 — 끌지 않고 두 번 눌러 범위를 적용한다(화면을 떠나면 꺼진다)
   const [rangeMode, setRangeMode] = useState(false);
   // 잡아 둔 시작 점은 트래커 전체에서 하나다 — 책마다 따로 쥐면 다른 책에 남은 점이
@@ -60,9 +68,9 @@ export default function TrackerScreen() {
   const masks = useMemo(() => {
     const map = new Map<number, string>();
     for (const book of BIBLE_BOOKS) {
-      let mask = '';
+      let mask = "";
       for (let chapter = 1; chapter <= book.chapterCount; chapter += 1) {
-        mask += isRead(book.order, chapter) ? '1' : '0';
+        mask += isRead(book.order, chapter) ? "1" : "0";
       }
       map.set(book.order, mask);
     }
@@ -100,15 +108,21 @@ export default function TrackerScreen() {
    * (effect로 지우는 방법은 쓰지 않는다 — 재는 일과 effect의 순서가 정해져 있지 않다).
    */
   const measureKey = useCallback(
-    (genre: string): string => `${byChapter ? 'chapter' : 'verse'}:${genre}`,
+    (genre: string): string => `${byChapter ? "chapter" : "verse"}:${genre}`,
     [byChapter],
   );
 
   const scrollToFocus = useCallback((): boolean => {
-    const target = scope.focus === null ? undefined : sectionY.current.get(measureKey(scope.focus));
+    const target =
+      scope.focus === null
+        ? undefined
+        : sectionY.current.get(measureKey(scope.focus));
     if (target === undefined) return false;
     // 섹션 제목이 잘리지 않도록 조금 위에서 멈춘다
-    scroller.current?.scrollTo({ y: Math.max(0, target - 12), animated: false });
+    scroller.current?.scrollTo({
+      y: Math.max(0, target - 12),
+      animated: false,
+    });
     return true;
   }, [scope.focus, measureKey]);
 
@@ -135,15 +149,18 @@ export default function TrackerScreen() {
   );
 
   const notifyLocked = useCallback(() => {
-    Alert.alert(t('tracker.lockedTitle'), t('tracker.lockedBody'), [
-      { text: t('tracker.lockedStay'), style: 'cancel' },
-      { text: t('tracker.lockedChangeGoal'), onPress: () => router.push('/goal') },
+    Alert.alert(t("tracker.lockedTitle"), t("tracker.lockedBody"), [
+      { text: t("tracker.lockedStay"), style: "cancel" },
+      {
+        text: t("tracker.lockedChangeGoal"),
+        onPress: () => router.push("/goal"),
+      },
     ]);
   }, [t, router]);
 
   const changeUnit = (unit: CheckUnit) => {
-    if (unit === 'verse' && !canVerseUnit) {
-      router.push({ pathname: '/premium', params: { reason: 'verseUnit' } });
+    if (unit === "verse" && !canVerseUnit) {
+      router.push({ pathname: "/premium", params: { reason: "verseUnit" } });
       return;
     }
     // 절 단위에서는 점을 눌러 절 그리드로 들어간다 — 잡아 둔 범위는 뜻을 잃는다
@@ -151,11 +168,11 @@ export default function TrackerScreen() {
     // 단위가 바뀌면 줄 높이가 달라져 지금 보고 있는 자리가 흐트러진다. 목표 섹션으로
     // 다시 올린다 — 시편을 세다가 장 단위로 바꿨는데 창세기가 보이면 안 된다
     pendingFocus.current = true;
-    setCheckUnit(unit).catch(() => Alert.alert(t('common.saveFailed')));
+    setCheckUnit(unit).catch(() => Alert.alert(t("common.saveFailed")));
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <>
       {/*
         단위 선택은 화면에 **고정**이다. 스크롤 속에 두었더니 목표 섹션으로 자동 스크롤되는
         순간 화면 밖으로 밀려, 지금 장을 세는지 절을 세는지 알 수 없고 절 단위라는 것이
@@ -163,36 +180,36 @@ export default function TrackerScreen() {
       */}
       <View style={styles.head}>
         <View style={styles.headTop}>
-          <Text style={styles.h1}>{t('tracker.title')}</Text>
           <View style={styles.segment}>
             <Pressable
               style={[styles.segmentBtn, !byChapter && styles.segmentBtnOn]}
-              onPress={() => changeUnit('verse')}
+              onPress={() => changeUnit("verse")}
               accessibilityRole="tab"
               accessibilityState={{ selected: !byChapter }}
             >
-              <Text style={[styles.segmentText, !byChapter && styles.segmentTextOn]}>{t('tracker.unitVerse')}</Text>
+              <Text
+                style={[styles.segmentText, !byChapter && styles.segmentTextOn]}
+              >
+                {t("tracker.unitVerse")}
+              </Text>
               {/* 절 단위가 프리미엄이라는 것을 버튼이 말한다 — 눌러 보기 전에 알 수 있게 */}
-              {!canVerseUnit && <Ionicons name="lock-closed" size={11} color="#B91C1C" />}
+              {!canVerseUnit && (
+                <Ionicons name="lock-closed" size={11} color="#B91C1C" />
+              )}
             </Pressable>
             <Pressable
               style={[styles.segmentBtn, byChapter && styles.segmentBtnOn]}
-              onPress={() => changeUnit('chapter')}
+              onPress={() => changeUnit("chapter")}
               accessibilityRole="tab"
               accessibilityState={{ selected: byChapter }}
             >
-              <Text style={[styles.segmentText, byChapter && styles.segmentTextOn]}>{t('tracker.unitChapter')}</Text>
+              <Text
+                style={[styles.segmentText, byChapter && styles.segmentTextOn]}
+              >
+                {t("tracker.unitChapter")}
+              </Text>
             </Pressable>
           </View>
-        </View>
-        <View style={styles.headBottom}>
-          {/* 회차와 역본 — 읽음 기록은 역본별이라 어느 진도를 보고 있는지 밝힌다 */}
-          <Text style={styles.sub} numberOfLines={1}>
-            {t(byChapter ? 'tracker.unitNowChapter' : 'tracker.unitNowVerse', {
-              n: cycle,
-              version: labelFor(version),
-            })}
-          </Text>
           {byChapter ? (
             <Pressable
               style={[styles.rangeBtn, rangeMode && styles.rangeBtnOn]}
@@ -200,48 +217,72 @@ export default function TrackerScreen() {
               accessibilityRole="switch"
               accessibilityState={{ checked: rangeMode }}
             >
-              <Text style={[styles.rangeBtnText, rangeMode && styles.rangeBtnTextOn]}>
-                {t('tracker.rangeMode')}
+              <Text
+                style={[
+                  styles.rangeBtnText,
+                  rangeMode && styles.rangeBtnTextOn,
+                ]}
+              >
+                {t("tracker.rangeMode")}
               </Text>
             </Pressable>
           ) : null}
         </View>
+        {/* 회차와 역본 — 읽음 기록은 역본별이라 어느 진도를 보고 있는지 밝힌다 */}
+        <Text style={styles.sub} numberOfLines={1}>
+          {t(byChapter ? "tracker.unitNowChapter" : "tracker.unitNowVerse", {
+            n: cycle,
+            version: labelFor(version),
+          })}
+        </Text>
       </View>
 
       <ScrollView ref={scroller} contentContainerStyle={styles.content}>
         {signedOut ? (
           <Pressable
             style={styles.recall}
-            onPress={() => router.push('/auth')}
+            onPress={() => router.push("/auth")}
             accessibilityRole="button"
-            accessibilityLabel={`${t('tracker.recallBody')} · ${t('auth.signIn')}`}
+            accessibilityLabel={`${t("tracker.recallBody")} · ${t("auth.signIn")}`}
           >
             <Ionicons name="cloud-outline" size={18} color="#8A8780" />
             <Text style={styles.recallText}>
-              {t('tracker.recallBody')} <Text style={styles.recallLink}>{t('auth.signIn')}</Text>
+              {t("tracker.recallBody")}{" "}
+              <Text style={styles.recallLink}>{t("auth.signIn")}</Text>
             </Text>
           </Pressable>
         ) : null}
 
         <Text style={styles.hint}>
-          {byChapter ? t(rangeMode ? 'tracker.rangeHint' : 'tracker.dragHint') : t('tracker.verseHint')}
+          {byChapter
+            ? t(rangeMode ? "tracker.rangeHint" : "tracker.dragHint")
+            : t("tracker.verseHint")}
         </Text>
 
         {GENRES.map((genre) => {
           const books = BIBLE_BOOKS.filter((b) => b.genre === genre);
           const total = books.reduce((sum, b) => sum + b.chapterCount, 0);
-          const read = books.reduce((sum, b) => sum + countRead(masks.get(b.order) ?? ''), 0);
+          const read = books.reduce(
+            (sum, b) => sum + countRead(masks.get(b.order) ?? ""),
+            0,
+          );
           const hasGoalBook = books.some((b) => scope.inGoal.has(b.order));
           // 열쇠에 단위가 들어가 단위를 바꾸면 섹션이 새로 붙는다 — 새로 붙은 것은 반드시
           // 제 자리를 재므로(onLayout), 목표 섹션이 맨 위라 y가 그대로인 경우에도 올려야 할
           // 차례가 영영 오지 않는 일이 없다
           return (
-            <View key={measureKey(genre)} style={styles.genre} onLayout={onSectionLayout(genre)}>
+            <View
+              key={measureKey(genre)}
+              style={styles.genre}
+              onLayout={onSectionLayout(genre)}
+            >
               <View style={styles.genreHead}>
                 <View style={styles.genreTitleBox}>
                   <Text style={styles.genreTitle}>{genre}</Text>
                   {scope.locks && hasGoalBook && (
-                    <Text style={styles.goalBadge}>{t('tracker.goalBadge')}</Text>
+                    <Text style={styles.goalBadge}>
+                      {t("tracker.goalBadge")}
+                    </Text>
                   )}
                 </View>
                 <Text style={styles.genreCount}>
@@ -253,7 +294,7 @@ export default function TrackerScreen() {
                 <BookDotRow
                   key={book.order}
                   book={book}
-                  readMask={masks.get(book.order) ?? ''}
+                  readMask={masks.get(book.order) ?? ""}
                   byChapter={byChapter}
                   rangeMode={rangeMode}
                   pending={range?.book === book.order ? range.position : null}
@@ -267,74 +308,92 @@ export default function TrackerScreen() {
           );
         })}
       </ScrollView>
-    </SafeAreaView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   head: {
     paddingHorizontal: 20,
-    paddingTop: 8,
+    paddingTop: 4,
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#EFEDE7',
+    borderBottomColor: "#EFEDE7",
     gap: 8,
   },
-  headTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  headBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
+  headTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
   content: { padding: 20, paddingBottom: 48 },
-  h1: { fontSize: 24, fontWeight: '700', color: '#111' },
-  sub: { flex: 1, fontSize: 13, color: '#8A8780' },
-  segment: { flexDirection: 'row', backgroundColor: '#EEECE6', borderRadius: 10, padding: 3 },
+  sub: { fontSize: 13, color: "#8A8780" },
+  segment: {
+    flexDirection: "row",
+    backgroundColor: "#EEECE6",
+    borderRadius: 10,
+    padding: 3,
+  },
   segmentBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 4,
     paddingVertical: 7,
     paddingHorizontal: 14,
     borderRadius: 8,
   },
-  segmentBtnOn: { backgroundColor: '#FFF' },
-  segmentText: { fontSize: 13, fontWeight: '600', color: '#8A8780' },
-  segmentTextOn: { color: '#111' },
-  hint: { fontSize: 12, color: '#A8A59E', marginBottom: 4, lineHeight: 18 },
+  segmentBtnOn: { backgroundColor: "#FFF" },
+  segmentText: { fontSize: 13, fontWeight: "600", color: "#8A8780" },
+  segmentTextOn: { color: "#111" },
+  hint: { fontSize: 12, color: "#A8A59E", marginBottom: 4, lineHeight: 18 },
   // 경고가 아니라 안내다 - 붉은색을 쓰면 뭔가 잘못된 줄 안다
   recall: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 10,
-    backgroundColor: '#F1EFE9',
+    backgroundColor: "#F1EFE9",
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     marginBottom: 12,
   },
-  recallText: { flex: 1, fontSize: 13, lineHeight: 19, color: '#55524C' },
-  recallLink: { color: '#B23B3B', fontWeight: '700' },
+  recallText: { flex: 1, fontSize: 13, lineHeight: 19, color: "#55524C" },
+  recallLink: { color: "#B23B3B", fontWeight: "700" },
   rangeBtn: {
-    alignSelf: 'flex-start',
+    alignSelf: "flex-start",
     paddingVertical: 7,
     paddingHorizontal: 14,
     borderRadius: 999,
-    backgroundColor: '#EEECE6',
+    backgroundColor: "#EEECE6",
   },
-  rangeBtnOn: { backgroundColor: '#111' },
-  rangeBtnText: { fontSize: 13, fontWeight: '600', color: '#8A8780' },
-  rangeBtnTextOn: { color: '#FFF' },
+  rangeBtnOn: { backgroundColor: "#111" },
+  rangeBtnText: { fontSize: 13, fontWeight: "600", color: "#8A8780" },
+  rangeBtnTextOn: { color: "#FFF" },
   genre: { marginBottom: 26 },
-  genreHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 },
-  genreTitleBox: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  genreHead: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    marginBottom: 6,
+  },
+  genreTitleBox: { flexDirection: "row", alignItems: "center", gap: 8 },
   goalBadge: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#B91C1C',
-    backgroundColor: '#FDECEC',
+    fontWeight: "700",
+    color: "#B91C1C",
+    backgroundColor: "#FDECEC",
     borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
-  genreTitle: { fontSize: 13, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase' },
-  genreCount: { fontSize: 12, color: '#A8A59E' },
+  genreTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 1,
+    color: "#8A8780",
+    textTransform: "uppercase",
+  },
+  genreCount: { fontSize: 12, color: "#A8A59E" },
 });
