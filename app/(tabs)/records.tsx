@@ -117,22 +117,26 @@ const makeStyles = (c: Colors) =>
     segmentText: { fontSize: 13, fontWeight: '600', color: c.muted },
     segmentTextOn: { color: c.text },
     chips: { paddingHorizontal: 20, paddingBottom: 10, gap: 6 },
-    // 글자와 아이콘의 lineHeight를 15로 못 박아 두었기에(아래) 여백이 곧 높이다:
-    // 15 + 2 + 2 = 19. 박기 전에는 여백을 줄여도 높이가 꿈쩍하지 않았다 - Ionicons도
-    // 글자 상자여서 제 글꼴 줄높이를 들고 오는데, alignItems: 'center'인 줄의 높이는
-    // **가장 높은 자식**을 따르기 때문이다. 그래서 둘 다 조여야 여백이 말을 듣는다.
+    // 높이는 height로 정한다. 세로 여백(paddingVertical)으로는 움직이지 않았다 -
+    // 가로 ScrollView 안의 자식은 세로로 늘어나(stretch) 제 여백보다 줄의 높이를 따른다.
+    // height를 박으면 그 줄의 높이 자체가 정해지므로 말을 듣는다.
+    //
+    // 21 = 글자 15 + 테두리 1+1 + 위아래 2+2. 글자와 아이콘의 lineHeight를 15로
+    // 맞춰 두었기에(아래) 이 셈이 맞는다. 맞추기 전에는 Ionicons가 제 글꼴 줄높이를
+    // 들고 와서 칩이 그만큼 두꺼웠다.
     chip: {
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'center',
       gap: 4,
-      paddingVertical: 2,
+      height: 21,
       paddingHorizontal: 11,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,
     },
-    // 아이콘 상자도 조인다 - 이걸 빼면 여백을 아무리 정해도 칩 높이가 따라오지 않는다
+    // 아이콘 상자도 조인다 - 이걸 빼면 글자보다 높아져서 칩 속이 아래로 쏠린다
     chipIcon: { lineHeight: 15 },
     chipText: { fontSize: 12, lineHeight: 15, fontWeight: '600', color: c.muted },
   });
