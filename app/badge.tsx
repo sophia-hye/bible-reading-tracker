@@ -1,19 +1,35 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { showCelebrationAd } from '../lib/ads/ads';
+import { celebrationOrigin } from '../lib/ads/celebrationOrigin';
+import { useLocale, useT } from '../lib/i18n';
+import { useShowsAds } from '../lib/store/premiumStore';
 import { useReadingStore } from '../lib/store/readingStore';
-import { BADGES } from '../src/domain/achievements';
+import { BADGES, badgeText } from '../src/domain/achievements';
 
 export default function BadgeModal() {
   const router = useRouter();
+  const t = useT();
+  const locale = useLocale();
   const newBadge = useReadingStore((s) => s.newBadge);
   const clearBadge = useReadingStore((s) => s.clearBadge);
   const def = BADGES.find((b) => b.key === newBadge);
+  // 권한 판정이 끝나기 전에는 광고를 띄우지 않는다 — 기기를 바꾼 프리미엄 사용자가
+  // 복원되기 전에 광고를 보는 일이 없게
+  const showsAds = useShowsAds();
+  // 빠르게 두 번 누르면 close가 같은 틱에 두 번 돌아 전면광고가 겹친다(AdMob 과다 노출)
+  const closing = useRef(false);
 
   const close = () => {
+    if (closing.current) return;
+    closing.current = true;
     clearBadge();
     router.back();
+    // 축하를 다 읽고 나간 뒤에 띄운다 — 하루 상한과 쿨다운은 정책 모듈이 지킨다(FR-47).
+    // 앱 로드·종료 시점이 아니므로 AdMob 정책에 걸리지 않는다.
+    void showCelebrationAd({ placement: celebrationOrigin(), showsAds });
   };
 
   return (
@@ -22,14 +38,14 @@ export default function BadgeModal() {
         <View style={styles.star}>
           <Ionicons name="star" size={34} color="#FFF" />
         </View>
-        <Text style={styles.kicker}>배지 획득</Text>
-        <Text style={styles.title}>{def?.name ?? '새 배지'}</Text>
-        <Text style={styles.desc}>{def?.desc ?? ''}</Text>
+        <Text style={styles.kicker}>{t('badge.kicker')}</Text>
+        <Text style={styles.title}>{def ? badgeText(def.name, locale) : t('badge.fallback')}</Text>
+        <Text style={styles.desc}>{def ? badgeText(def.desc, locale) : ''}</Text>
         <Pressable style={styles.primary} onPress={close}>
-          <Text style={styles.primaryText}>이 순간 공유</Text>
+          <Text style={styles.primaryText}>{t('badge.share')}</Text>
         </Pressable>
         <Pressable onPress={close}>
-          <Text style={styles.ghost}>계속 읽기</Text>
+          <Text style={styles.ghost}>{t('badge.keepReading')}</Text>
         </Pressable>
       </View>
     </View>

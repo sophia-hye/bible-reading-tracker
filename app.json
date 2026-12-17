@@ -1,23 +1,116 @@
 {
   "expo": {
-    "name": "Bible Reading Tracker",
+    "name": "한장한절",
     "slug": "bible-reading-tracker",
     "scheme": "bibletracker",
     "version": "0.9.0",
+    "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "plugins": [
       "expo-router",
       "expo-sqlite",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      [
+        "expo-notifications",
+        {
+          "color": "#B91C1C"
+        }
+      ],
+      "expo-font",
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3994575137849403~5895183170",
+          "iosAppId": "ca-app-pub-3994575137849403~6278326555",
+          "delayAppMeasurementInit": true,
+          "optimizeInitialization": true,
+          "optimizeAdLoading": true
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "ReadingProgress",
+              "displayName": "성경 통독",
+              "description": "오늘까지 읽은 진도와 연속 기록",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              },
+              "android": {
+                "targetCellWidth": 2,
+                "targetCellHeight": 2,
+                "resizeMode": "none"
+              }
+            }
+          ]
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FAF9F6",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180
+        }
+      ],
+      "expo-status-bar"
     ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.dolfstory.hanjanghanjeol",
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png",
+        "tinted": "./assets/icon-tinted.png"
+      },
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
-    "android": {},
+    "android": {
+      "package": "com.dolfstory.hanjanghanjeol",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#FAF9F6"
+      }
+    },
     "web": {
-      "bundler": "metro"
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "admob": {
+        "ios": {
+          "interstitial": "ca-app-pub-3994575137849403/3169093276",
+          "native": "ca-app-pub-3994575137849403/2159263931"
+        },
+        "android": {
+          "interstitial": "ca-app-pub-3994575137849403/1804040713",
+          "native": "ca-app-pub-3994575137849403/2239154980"
+        }
+      },
+      "legal": {
+        "termsUrl": "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
+        "privacyUrl": ""
+      },
+      "eas": {
+        "projectId": "4e3db435-661b-4c70-992d-f0e21b10bee7"
+      }
+    },
+    "owner": "sophia-hye",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/4e3db435-661b-4c70-992d-f0e21b10bee7"
     }
   }
 }

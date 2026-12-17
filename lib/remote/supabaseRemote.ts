@@ -2,23 +2,72 @@
 // 의존하지 않고 RemoteApi 인터페이스만 사용 → 백엔드 교체 가능.
 
 import { RemoteReadingLog } from '../../src/db/readingRepo';
-import { RemoteApi } from '../../src/services/remote';
+import { RemoteChapterNote, RemoteVerseHighlight } from '../../src/db/noteSyncRepo';
+import type { DeviceSlot } from '../../src/domain/deviceKind';
+import type { PremiumGrant } from '../../src/domain/premiumGrant';
+import type { GroupMemberStat } from '../../src/domain/groupProgress';
+import type { ReadingStat } from '../../src/domain/readingStat';
+import type {
+  ChallengeSummary,
+  CreateChallengeInput,
+  CreateGroupInput,
+  GroupSummary,
+} from '../../src/domain/group';
+import { isBibleVersion } from '../../src/types/bible';
+import {
+  RemoteAccountApi,
+  RemoteApi,
+  RemoteCommunityApi,
+  RemoteDeviceApi,
+  RemotePremiumApi,
+  RemotePullPage,
+} from '../../src/services/remote';
 import { getSupabase } from '../supabase';
 
-interface ReadingLogRow {
+interface ServerRow {
+  updated_at: string;
+}
+
+interface ReadingLogRow extends ServerRow {
   user_id: string;
+  version: string;
   cycle: number;
   book_order: number;
   chapter: number;
   read: boolean;
   read_at: string | null;
   source: string;
-  updated_at: string;
 }
 
-function toRow(r: RemoteReadingLog): ReadingLogRow {
+// 메모와 하이라이트가 함께 쓰는 좌표 — 역본도 회차도 없다 (src/domain/note.ts)
+interface NoteKeyRow extends ServerRow {
+  user_id: string;
+  book_order: number;
+  chapter: number;
+  deleted: boolean;
+}
+
+interface ChapterNoteRow extends NoteKeyRow {
+  /** 0이면 장 전체 메모 (FR-65) */
+  verse: number;
+  body: string;
+}
+
+interface VerseHighlightRow extends NoteKeyRow {
+  verse: number;
+  color: string;
+}
+
+/**
+ * upsert에 넘길 수 있는 행. 제네릭으로 두면 supabase-js의 upsert 타입이 열 이름을
+ * 좁히지 못해 통째로 거부한다 — 그래서 실제로 쓰는 표들의 합집합으로 못박는다.
+ */
+type PushRow = ReadingLogRow | ChapterNoteRow | VerseHighlightRow;
+
+function toReadingLogRow(r: RemoteReadingLog): ReadingLogRow {
   return {
     user_id: r.userId,
+    version: r.version,
     cycle: r.cycle,
     book_order: r.bookOrder,
     chapter: r.chapter,
@@ -29,9 +78,17 @@ function toRow(r: RemoteReadingLog): ReadingLogRow {
   };
 }
 
-function fromRow(row: ReadingLogRow): RemoteReadingLog {
+/**
+ * 서버 행 → 도메인 행. 아는 역본이 아니면 null을 돌려 그 행을 버린다.
+ * 서버의 version은 TEXT라 '모르는 역본'('') 행과 미래 버전 앱이 올린 역본이 섞여 있을 수 있다.
+ * 그런 행을 개역한글로 바꿔 읽으면 안 읽은 장이 읽음으로 들어오므로 건너뛴다 —
+ * 그 역본을 아는 앱 버전이 제대로 내려받는다.
+ */
+function fromReadingLogRow(row: ReadingLogRow): RemoteReadingLog | null {
+  if (!isBibleVersion(row.version)) return null;
   return {
     userId: row.user_id,
+    version: row.version,
     cycle: row.cycle,
     bookOrder: row.book_order,
     chapter: row.chapter,
@@ -42,26 +99,373 @@ function fromRow(row: ReadingLogRow): RemoteReadingLog {
   };
 }
 
-export function createSupabaseRemote(): RemoteApi {
+function toChapterNoteRow(r: RemoteChapterNote): ChapterNoteRow {
   return {
-    async pushReadingLogs(rows: RemoteReadingLog[]): Promise<void> {
-      if (rows.length === 0) return;
-      const supabase = getSupabase();
-      if (!supabase) throw new Error('Supabase not configured');
-      const { error } = await supabase
-        .from('brt_reading_log')
-        .upsert(rows.map(toRow), { onConflict: 'user_id,cycle,book_order,chapter' });
-      if (error) throw new Error(`pushReadingLogs failed: ${error.message}`);
+    user_id: r.userId,
+    book_order: r.bookOrder,
+    chapter: r.chapter,
+    verse: r.verse,
+    body: r.body,
+    deleted: r.deleted,
+    updated_at: r.updatedAt,
+  };
+}
+
+function toVerseHighlightRow(r: RemoteVerseHighlight): VerseHighlightRow {
+  return {
+    user_id: r.userId,
+    book_order: r.bookOrder,
+    chapter: r.chapter,
+    verse: r.verse,
+    color: r.color,
+    deleted: r.deleted,
+    updated_at: r.updatedAt,
+  };
+}
+
+function client() {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase not configured');
+  return supabase;
+}
+
+async function pushRows(
+  table: string,
+  onConflict: string,
+  rows: readonly PushRow[],
+  label: string,
+): Promise<void> {
+  if (rows.length === 0) return;
+  const { error } = await client()
+    .from(table)
+    .upsert([...rows], { onConflict });
+  if (error) throw new Error(`${label} failed: ${error.message}`);
+}
+
+/**
+ * "내 행 중 since 이후 바뀐 것"을 긁어 도메인 행으로 바꾼다.
+ *
+ * 커서(maxUpdatedAt)는 **버린 행까지 세어** 전진시킨다 — map이 null을 돌린 행이 가장 늦은
+ * 행이면 커서가 그 자리에 멈춰 매번 같은 이력을 다시 받는다.
+ */
+async function pullRows<Row extends ServerRow, T>(
+  table: string,
+  userId: string,
+  since: string | null,
+  map: (row: Row) => T | null,
+  label: string,
+): Promise<RemotePullPage<T>> {
+  let query = client().from(table).select('*').eq('user_id', userId);
+  if (since !== null) query = query.gt('updated_at', since);
+  const { data, error } = await query;
+  if (error) throw new Error(`${label} failed: ${error.message}`);
+  const fetched = data as Row[];
+  let maxUpdatedAt: string | null = null;
+  for (const row of fetched) {
+    if (maxUpdatedAt === null || row.updated_at > maxUpdatedAt) maxUpdatedAt = row.updated_at;
+  }
+  const rows = fetched.map(map).filter((r): r is T => r !== null);
+  return { rows, maxUpdatedAt };
+}
+
+interface GroupRow {
+  id: string;
+  name: string;
+  invite_code: string;
+  goal_kind: string;
+  goal_chapters: number;
+  goal_days: number | null;
+  started_on: string;
+  role: string;
+  nickname: string;
+  member_count: number;
+  read_chapters: number;
+  total_chapters: number;
+}
+
+interface MemberRow {
+  user_id: string;
+  nickname: string;
+  role: string;
+  start_chapters: number;
+  chapters_total: number;
+  chapters_month: number;
+  streak: number;
+}
+
+interface ChallengeRow {
+  id: string;
+  title: string;
+  preset: string;
+  target_chapters: number;
+  days: number;
+  started_on: string;
+  member_count: number;
+  joined: boolean;
+  start_chapters: number;
+}
+
+function toGroupSummary(row: GroupRow): GroupSummary {
+  return {
+    id: row.id,
+    name: row.name,
+    inviteCode: row.invite_code,
+    goalKind: row.goal_kind,
+    goalChapters: row.goal_chapters,
+    goalDays: row.goal_days,
+    startedOn: row.started_on,
+    role: row.role,
+    nickname: row.nickname,
+    memberCount: row.member_count,
+    readChapters: row.read_chapters,
+    totalChapters: row.total_chapters,
+  };
+}
+
+function toMemberStat(row: MemberRow): GroupMemberStat {
+  return {
+    userId: row.user_id,
+    nickname: row.nickname,
+    role: row.role,
+    startChapters: row.start_chapters,
+    chaptersTotal: row.chapters_total,
+    chaptersMonth: row.chapters_month,
+    streak: row.streak,
+  };
+}
+
+function toChallengeSummary(row: ChallengeRow): ChallengeSummary {
+  return {
+    id: row.id,
+    title: row.title,
+    preset: row.preset,
+    targetChapters: row.target_chapters,
+    days: row.days,
+    startedOn: row.started_on,
+    memberCount: row.member_count,
+    joined: row.joined,
+    startChapters: row.start_chapters,
+  };
+}
+
+export function createSupabaseRemote(): RemoteApi &
+  RemoteAccountApi &
+  RemoteDeviceApi &
+  RemotePremiumApi &
+  RemoteCommunityApi {
+  return {
+    /**
+     * 내 요약을 올린다(FR-69). 본인 행만 쓸 수 있으므로(RLS) 대상을 따로 넘기지
+     * 않는다 — user_id는 토큰에서 온다.
+     */
+    async pushReadingStat(stat: ReadingStat): Promise<void> {
+      const user = (await client().auth.getUser()).data.user;
+      if (user === null) throw new Error('not authenticated');
+      const { error } = await client()
+        .from('brt_reading_stat')
+        .upsert(
+          {
+            user_id: user.id,
+            chapters_total: stat.chaptersTotal,
+            chapters_month: stat.chaptersMonth,
+            month: stat.month,
+            streak: stat.streak,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id' },
+        );
+      if (error) throw new Error(`pushReadingStat failed: ${error.message}`);
     },
 
-    async pullReadingLogs(userId: string, since: string | null): Promise<RemoteReadingLog[]> {
-      const supabase = getSupabase();
-      if (!supabase) throw new Error('Supabase not configured');
-      let query = supabase.from('brt_reading_log').select('*').eq('user_id', userId);
-      if (since !== null) query = query.gt('updated_at', since);
-      const { data, error } = await query;
-      if (error) throw new Error(`pullReadingLogs failed: ${error.message}`);
-      return (data as ReadingLogRow[]).map(fromRow);
+    async myGroups(): Promise<GroupSummary[]> {
+      const { data, error } = await client().rpc('brt_my_groups');
+      if (error) throw new Error(`myGroups failed: ${error.message}`);
+      return ((data ?? []) as GroupRow[]).map(toGroupSummary);
+    },
+
+    async groupMembers(groupId: string): Promise<GroupMemberStat[]> {
+      const { data, error } = await client().rpc('brt_group_members', { p_group: groupId });
+      if (error) throw new Error(`groupMembers failed: ${error.message}`);
+      return ((data ?? []) as MemberRow[]).map(toMemberStat);
+    },
+
+    async createGroup(input: CreateGroupInput): Promise<string> {
+      const { data, error } = await client().rpc('brt_create_group', {
+        p_name: input.name,
+        p_nickname: input.nickname,
+        p_goal_kind: input.goalKind,
+        p_goal_chapters: input.goalChapters,
+        p_goal_days: input.goalDays,
+      });
+      if (error) throw new Error(`createGroup failed: ${error.message}`);
+      if (typeof data !== 'string') throw new Error('createGroup failed: no group id');
+      return data;
+    },
+
+    async joinGroup(code: string, nickname: string): Promise<string> {
+      const { data, error } = await client().rpc('brt_join_group', {
+        p_code: code,
+        p_nickname: nickname,
+      });
+      if (error) throw new Error(`joinGroup failed: ${error.message}`);
+      if (typeof data !== 'string') throw new Error('joinGroup failed: no group id');
+      return data;
+    },
+
+    async leaveGroup(groupId: string): Promise<void> {
+      const { error } = await client().rpc('brt_leave_group', { p_group: groupId });
+      if (error) throw new Error(`leaveGroup failed: ${error.message}`);
+    },
+
+    async groupChallenges(groupId: string): Promise<ChallengeSummary[]> {
+      const { data, error } = await client().rpc('brt_group_challenges', { p_group: groupId });
+      if (error) throw new Error(`groupChallenges failed: ${error.message}`);
+      return ((data ?? []) as ChallengeRow[]).map(toChallengeSummary);
+    },
+
+    async createChallenge(input: CreateChallengeInput): Promise<string> {
+      const { data, error } = await client().rpc('brt_create_challenge', {
+        p_group: input.groupId,
+        p_title: input.title,
+        p_preset: input.preset,
+        p_target_chapters: input.targetChapters,
+        p_days: input.days,
+      });
+      if (error) throw new Error(`createChallenge failed: ${error.message}`);
+      if (typeof data !== 'string') throw new Error('createChallenge failed: no challenge id');
+      return data;
+    },
+
+    async joinChallenge(challengeId: string): Promise<void> {
+      const { error } = await client().rpc('brt_join_challenge', { p_challenge: challengeId });
+      if (error) throw new Error(`joinChallenge failed: ${error.message}`);
+    },
+
+    /**
+     * 결제 없이 준 프리미엄(supabase/migrations/0007_premium_grant.sql).
+     * 본인 행만 보이므로(RLS) 대상을 따로 거르지 않는다. 행이 없으면 부여가 없는 것이다.
+     */
+    async premiumGrant(): Promise<PremiumGrant | null> {
+      // 로그인하지 않았으면 묻지 않는다. anon에게는 이 표를 읽을 권한이 아예 없어서
+      // (0007_premium_grant.sql) 호출하면 permission denied가 돌아온다 - 뜻은 "부여가
+      // 없다"와 같은데 오류로 올라와, 앱을 켤 때마다 경고가 찍히고 진짜 문제를 가린다
+      const { data: session } = await client().auth.getSession();
+      if (session.session === null) return null;
+      const { data, error } = await client()
+        .from('brt_premium_grant')
+        .select('until')
+        .maybeSingle<{ until: string | null }>();
+      if (error) throw new Error(`premiumGrant failed: ${error.message}`);
+      return data === null ? null : { until: data.until };
+    },
+
+    /**
+     * 이 기기를 등록한다(supabase/migrations/0005_device_limit.sql). 대상은 넘기지
+     * 않는다 — 서버 함수가 토큰의 auth.uid()만 본다.
+     */
+    async claimDevice(id: string, kind: DeviceSlot): Promise<string | null> {
+      const { data, error } = await client().rpc('brt_claim_device', {
+        p_device: id,
+        p_kind: kind,
+      });
+      if (error) throw new Error(`claimDevice failed: ${error.message}`);
+      return typeof data === 'string' && data.length > 0 ? data : null;
+    },
+
+    /**
+     * 서버에 등록된 기기. 본인 행만 보이므로(RLS) 대상을 따로 거르지 않는다.
+     * 프로필 행이 아직 없으면 등록도 없다 — 그때는 null이다.
+     */
+    async registeredDevice(kind: DeviceSlot): Promise<string | null> {
+      const { data, error } = await client()
+        .from('brt_device')
+        .select('device_id')
+        .eq('kind', kind)
+        .maybeSingle();
+      if (error) throw new Error(`registeredDevice failed: ${error.message}`);
+      const id: unknown = data?.device_id;
+      return typeof id === 'string' && id.length > 0 ? id : null;
+    },
+
+    /**
+     * 계정 삭제. 대상은 넘기지 않는다 — 서버 함수가 토큰의 auth.uid()만 본다
+     * (supabase/migrations/0004_delete_account.sql).
+     *
+     * 이 마이그레이션을 적용하지 않은 프로젝트에서는 함수가 없다는 오류가 돌아오고,
+     * 호출부는 그 오류를 그대로 사용자에게 보여 준다 — 지운 척하지 않는다.
+     */
+    async deleteAccount(): Promise<void> {
+      const { error } = await client().rpc('brt_delete_account');
+      if (error) throw new Error(`deleteAccount failed: ${error.message}`);
+    },
+
+    async pushReadingLogs(rows: RemoteReadingLog[]): Promise<void> {
+      await pushRows(
+        'brt_reading_log',
+        'user_id,version,cycle,book_order,chapter',
+        rows.map(toReadingLogRow),
+        'pushReadingLogs',
+      );
+    },
+
+    async pullReadingLogs(userId, since): Promise<RemotePullPage<RemoteReadingLog>> {
+      return pullRows('brt_reading_log', userId, since, fromReadingLogRow, 'pullReadingLogs');
+    },
+
+    async pushChapterNotes(rows: RemoteChapterNote[]): Promise<void> {
+      await pushRows(
+        'brt_chapter_note',
+        'user_id,book_order,chapter,verse',
+        rows.map(toChapterNoteRow),
+        'pushChapterNotes',
+      );
+    },
+
+    async pullChapterNotes(userId, since): Promise<RemotePullPage<RemoteChapterNote>> {
+      return pullRows<ChapterNoteRow, RemoteChapterNote>(
+        'brt_chapter_note',
+        userId,
+        since,
+        (row) => ({
+          userId: row.user_id,
+          bookOrder: row.book_order,
+          chapter: row.chapter,
+          verse: row.verse,
+          body: row.body,
+          deleted: row.deleted,
+          updatedAt: row.updated_at,
+        }),
+        'pullChapterNotes',
+      );
+    },
+
+    async pushVerseHighlights(rows: RemoteVerseHighlight[]): Promise<void> {
+      await pushRows(
+        'brt_verse_highlight',
+        'user_id,book_order,chapter,verse',
+        rows.map(toVerseHighlightRow),
+        'pushVerseHighlights',
+      );
+    },
+
+    // 색은 걸러내지 않는다 — 팔레트 밖 색도 그대로 보관하고 화면에 넣을 때 건너뛴다
+    // (src/db/noteSyncRepo.ts의 RemoteVerseHighlight 주석)
+    async pullVerseHighlights(userId, since): Promise<RemotePullPage<RemoteVerseHighlight>> {
+      return pullRows<VerseHighlightRow, RemoteVerseHighlight>(
+        'brt_verse_highlight',
+        userId,
+        since,
+        (row) => ({
+          userId: row.user_id,
+          bookOrder: row.book_order,
+          chapter: row.chapter,
+          verse: row.verse,
+          color: row.color,
+          deleted: row.deleted,
+          updatedAt: row.updated_at,
+        }),
+        'pullVerseHighlights',
+      );
     },
   };
 }

@@ -1,14 +1,13 @@
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useRef } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { showCelebrationAd } from '../lib/ads/ads';
+import { useShowsAds } from '../lib/store/premiumStore';
+import { useLocale, useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
+import { formatDay } from '../src/domain/clockText';
 import { TOTAL_CHAPTERS } from '../src/types/bible';
-
-function koDate(): string {
-  const d = new Date();
-  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
-}
 
 // Start 화면에서 떨어진 글자가 "산처럼 쌓인" 모습 (Figma 06 Completed)
 interface Glyph { ch: string; x: number; y: number; size: number; rot: number; op: number; red: boolean }
@@ -49,14 +48,27 @@ const MOUNTAIN = buildMountain();
 
 export default function CompletedScreen() {
   const router = useRouter();
+  const showsAds = useShowsAds();
+  const leaving = useRef(false);
+
+  const leave = () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    // 홈으로 보내므로 본문·QT 위에 광고가 겹칠 일이 없다 — 축하 자리로 본다
+    router.replace('/');
+    // 상한·쿨다운은 정책 모듈이 지킨다(FR-47)
+    void showCelebrationAd({ placement: 'celebration', showsAds });
+  };
+  const t = useT();
+  const locale = useLocale();
   const completed = useReadingStore((s) => s.completed);
   const round = completed > 0 ? completed : 1;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.top}>
-        <Text style={styles.kicker}>성경 통독 · {round}독 완료</Text>
-        <Text style={styles.title}>수고하셨습니다.</Text>
+        <Text style={styles.kicker}>{t('done.kicker', { n: round })}</Text>
+        <Text style={styles.title}>{t('done.title')}</Text>
       </View>
 
       <View style={styles.artBox}>
@@ -79,24 +91,26 @@ export default function CompletedScreen() {
       </View>
 
       <View style={styles.bottom}>
-        <Text style={styles.quote}>
-          “내가 선한 싸움을 싸우고{'\n'}나의 달려갈 길을 마치고{'\n'}믿음을 지켰으니”
-        </Text>
-        <Text style={styles.ref}>디모데후서 4:7</Text>
+        <Text style={styles.quote}>{t('done.quote')}</Text>
+        <Text style={styles.ref}>{t('done.ref')}</Text>
         <Text style={styles.meta}>
-          {koDate()} 완료 · {TOTAL_CHAPTERS.toLocaleString()}장 · {round}독째
+          {t('done.meta', {
+            date: formatDay(new Date(), locale),
+            chapters: TOTAL_CHAPTERS.toLocaleString(),
+            n: round,
+          })}
         </Text>
       </View>
 
       <View style={styles.footer}>
         <Pressable
           style={styles.primary}
-          onPress={() => Alert.alert('곧 제공', '완독 공유 카드는 다음 업데이트에서 제공됩니다.')}
+          onPress={() => Alert.alert(t('common.soon'), t('done.shareSoonBody'))}
         >
-          <Text style={styles.primaryText}>완독 공유하기</Text>
+          <Text style={styles.primaryText}>{t('done.share')}</Text>
         </Pressable>
-        <Pressable onPress={() => router.replace('/')}>
-          <Text style={styles.ghost}>다시 시작</Text>
+        <Pressable onPress={leave}>
+          <Text style={styles.ghost}>{t('done.restart')}</Text>
         </Pressable>
       </View>
     </SafeAreaView>

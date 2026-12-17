@@ -1,12 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useT } from '../lib/i18n';
+import { NativeAdSlot } from '../components/NativeAdSlot';
+import { labelFor } from '../lib/bibleText';
+import { bookName, useLocale, useT } from '../lib/i18n';
+import { usePremiumStore } from '../lib/store/premiumStore';
 import { useReadingStore } from '../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../src/data/bibleData';
-import { defaultMissionTarget } from '../src/domain/cycle';
+import { defaultMissionTarget, depthByChapter } from '../src/domain/cycle';
+import { cyclesByBook, nextCycleProgress } from '../src/domain/cycleDepth';
 import { bookProgress, progressSummary } from '../src/domain/progress';
 
 function StatRow({ label, value }: { label: string; value: string | number }) {
@@ -21,9 +25,24 @@ function StatRow({ label, value }: { label: string; value: string | number }) {
 export default function StatsScreen() {
   const router = useRouter();
   const t = useT();
-  const { entries, cycle, completed, settings } = useReadingStore();
+  const locale = useLocale();
+  const { entries, cycle, completed, settings, version } = useReadingStore();
+  const canBookCycles = usePremiumStore((s) => s.can('bookCycles'));
   const summary = progressSummary(entries, cycle);
-  const missionTarget = settings.missionTarget ?? defaultMissionTarget(cycle);
+  const missionTarget = settings.missionTarget ?? defaultMissionTarget(completed + 1);
+
+  // 회독은 장별 깊이에서 센다 — 범위를 바꿔도 같은 자료로 셀 수 있다(FR-58)
+  const depth = useMemo(() => depthByChapter(entries), [entries]);
+  const toward = useMemo(() => nextCycleProgress(depth, BIBLE_BOOKS), [depth]);
+  // 권별은 프리미엄이라 잠겨 있으면 세지도 않는다
+  const byBook = useMemo(() => {
+    if (!canBookCycles) return [];
+    const counts = cyclesByBook(depth, BIBLE_BOOKS);
+    return BIBLE_BOOKS.filter((b) => (counts.get(b.order) ?? 0) > 0)
+      .map((b) => ({ book: b, cycles: counts.get(b.order) ?? 0 }))
+      // 많이 읽은 권부터. 같으면 정경 순을 지킨다
+      .sort((a, b) => b.cycles - a.cycles || a.book.order - b.book.order);
+  }, [depth, canBookCycles]);
 
   const completedBooks = BIBLE_BOOKS.filter((b) => {
     const bp = bookProgress(entries, cycle, b.order, b.chapterCount);
@@ -41,7 +60,7 @@ export default function StatsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.sub}>{t('stats.basis', { n: cycle })}</Text>
+        <Text style={styles.sub}>{t('stats.basis', { version: labelFor(version), n: cycle })}</Text>
 
         <View style={styles.group}>
           <Text style={styles.groupTitle}>{t('stats.progress')}</Text>
@@ -54,10 +73,49 @@ export default function StatsScreen() {
 
         <View style={styles.group}>
           <Text style={styles.groupTitle}>{t('stats.cycleGroup')}</Text>
-          <StatRow label={t('stats.completions')} value={`${completed}`} />
+          {/* 기본 셈법은 성경 전체다 — 1,189장 중 가장 적게 읽은 장이 회독 수를 정한다 */}
+          <StatRow label={t('stats.wholeCycles')} value={t('stats.wholeCyclesValue', { n: completed })} />
+          <StatRow
+            label={t('stats.towardNext', { n: toward.target })}
+            value={`${toward.read} / ${toward.total}`}
+          />
           <StatRow label={t('stats.currentCycle')} value={`${cycle}`} />
           <StatRow label={t('stats.nextMission')} value={missionTarget != null ? `${missionTarget}` : t('home.setGoal')} />
         </View>
+
+        {/* 권별 회독 — 프리미엄(FR-58). 전체 회독은 위에 무료로 남는다 */}
+        <View style={styles.group}>
+          <Text style={styles.groupTitle}>{t('stats.bookCycles')}</Text>
+          {!canBookCycles ? (
+            <Pressable
+              style={styles.lockedRow}
+              onPress={() => router.push({ pathname: '/premium', params: { reason: 'bookCycles' } })}
+              accessibilityRole="button"
+            >
+              <Text style={styles.lockedText}>{t('stats.bookCyclesLocked')}</Text>
+              <Ionicons name="lock-closed-outline" size={16} color="#B91C1C" />
+            </Pressable>
+          ) : byBook.length === 0 ? (
+            <Text style={styles.emptyText}>{t('stats.bookCyclesNone')}</Text>
+          ) : (
+            <>
+              <StatRow
+                label={t('stats.bookCyclesCount', { n: byBook.length })}
+                value={t('stats.wholeCyclesValue', { n: completed })}
+              />
+              {byBook.map(({ book, cycles }) => (
+                <StatRow
+                  key={book.order}
+                  label={bookName(book, locale)}
+                  value={t('stats.bookCycleValue', { n: cycles })}
+                />
+              ))}
+            </>
+          )}
+        </View>
+
+        {/* 무료 사용자에게만 — 통계 화면 하단 네이티브 광고 (FR-47) */}
+        <NativeAdSlot placement="stats" />
       </ScrollView>
     </SafeAreaView>
   );
@@ -74,4 +132,16 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#F2F0EB' },
   label: { fontSize: 15, color: '#444' },
   value: { fontSize: 15, fontWeight: '600', color: '#111' },
+  lockedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#F2F0EB',
+  },
+  lockedText: { fontSize: 15, color: '#B91C1C', flex: 1 },
+  emptyText: { fontSize: 14, color: '#8A8780', lineHeight: 21, padding: 12, paddingTop: 6 },
 });

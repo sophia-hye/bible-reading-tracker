@@ -3,22 +3,24 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useT } from '../lib/i18n';
 
 export default function QtScreen() {
   const router = useRouter();
+  const t = useT();
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color="#222" />
         </Pressable>
-        <Text style={styles.title}>QT 묵상</Text>
+        <Text style={styles.title}>{t('qt.title')}</Text>
         <View style={{ width: 26 }} />
       </View>
       <View style={styles.body}>
         <Ionicons name="leaf-outline" size={48} color="#C4C0B8" />
-        <Text style={styles.h}>곧 제공됩니다</Text>
-        <Text style={styles.sub}>매일 말씀 묵상을 기록하고 공동체와 나누는 QT 기능을 준비하고 있어요.</Text>
+        <Text style={styles.h}>{t('qt.soon')}</Text>
+        <Text style={styles.sub}>{t('qt.soonBody')}</Text>
       </View>
     </SafeAreaView>
   );

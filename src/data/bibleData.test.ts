@@ -14,7 +14,7 @@ describe('bibleData integrity (design §3.2.1)', () => {
     expect(result.ok).toBe(true);
   });
 
-  it('has 66 books / 1189 chapters / 31102 verses', () => {
+  it('has 66 books / 1189 chapters / 31094 verses', () => {
     expect(BIBLE_BOOKS).toHaveLength(TOTAL_BOOKS);
     expect(BIBLE_BOOKS.reduce((s, b) => s + b.chapterCount, 0)).toBe(TOTAL_CHAPTERS);
     expect(BIBLE_BOOKS.reduce((s, b) => s + b.totalVerses, 0)).toBe(TOTAL_VERSES);

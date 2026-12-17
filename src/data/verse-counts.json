@@ -1,10 +1,10 @@
 {
-  "version": "KRV-approx (standard Protestant verse counts)",
-  "source": "bkuhl/bible-verse-counts-per-chapter (KJV-based standard)",
-  "note": "개역한글 기준으로 사용 예정. 표준 개신교(KJV계열) 절 구분 기반이며 개역한글과 일부 장에서 차이 가능 — 대한성서공회 데이터로 추후 검증 필요.",
+  "version": "bundled KRV+WEB (min per chapter)",
+  "source": "scripts/build-bible-text.mjs — src/data/bible/MANIFEST.json 참조",
+  "note": "장 완독 기준은 번들 역본(개역한글·WEB) 중 절 수가 적은 쪽. 어느 역본으로 읽어도 장이 완료되도록 한다.",
   "totalBooks": 66,
   "totalChapters": 1189,
-  "totalVerses": 31102,
+  "totalVerses": 31094,
   "books": [
     {
       "order": 1,
@@ -1479,7 +1479,7 @@
       "testament": "NT",
       "genre": "복음서",
       "chapterCount": 24,
-      "totalVerses": 1151,
+      "totalVerses": 1150,
       "verses": [
         80,
         52,
@@ -1497,7 +1497,7 @@
         35,
         32,
         31,
-        37,
+        36,
         43,
         48,
         47,
@@ -1548,7 +1548,7 @@
       "testament": "NT",
       "genre": "역사서",
       "chapterCount": 28,
-      "totalVerses": 1007,
+      "totalVerses": 1004,
       "verses": [
         26,
         47,
@@ -1557,14 +1557,14 @@
         42,
         15,
         60,
-        40,
+        39,
         43,
         48,
         30,
         25,
         52,
         28,
-        41,
+        40,
         40,
         34,
         28,
@@ -1573,7 +1573,7 @@
         40,
         30,
         35,
-        27,
+        26,
         27,
         32,
         44,
@@ -1588,7 +1588,7 @@
       "testament": "NT",
       "genre": "바울서신",
       "chapterCount": 16,
-      "totalVerses": 433,
+      "totalVerses": 430,
       "verses": [
         32,
         29,
@@ -1605,7 +1605,7 @@
         14,
         23,
         33,
-        27
+        24
       ]
     },
     {
@@ -1644,7 +1644,7 @@
       "testament": "NT",
       "genre": "바울서신",
       "chapterCount": 13,
-      "totalVerses": 257,
+      "totalVerses": 256,
       "verses": [
         24,
         17,
@@ -1658,7 +1658,7 @@
         18,
         33,
         21,
-        14
+        13
       ]
     },
     {

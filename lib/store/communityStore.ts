@@ -1,0 +1,257 @@
+// 함께 읽는 그룹 상태 (FR-69·70·71).
+//
+// 읽음 기록과 달리 그룹 데이터는 **기기에 미러하지 않는다**. 그룹은 남들과 함께
+// 보는 숫자여서 어제의 값을 오프라인에 보여 주는 것이 도움이 되지 않고, 오히려
+// "어제의 등수"를 오늘의 것처럼 보여 주게 된다. 그래서 화면에 들어올 때 서버에
+// 묻고, 못 물으면 못 물었다고 말한다.
+//
+// 오류는 i18n 열쇠로 들고 있는다 — 화면이 지금 말로 옮겨 보여 준다.
+
+import { create } from 'zustand';
+import { communityErrorKey } from '../../src/domain/communityError';
+import type { GroupMemberStat } from '../../src/domain/groupProgress';
+import type {
+  ChallengeSummary,
+  CreateChallengeInput,
+  CreateGroupInput,
+  GroupSummary,
+} from '../../src/domain/group';
+import { buildReadingStat } from '../../src/domain/readingStat';
+import { currentStreak } from '../../src/domain/streak';
+import { createSupabaseRemote } from '../remote/supabaseRemote';
+import { isSupabaseConfigured } from '../supabase';
+import { GUEST, useReadingStore } from './readingStore';
+
+const remote = isSupabaseConfigured ? createSupabaseRemote() : null;
+
+function todayISO(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/** 로그아웃·계정 전환으로 버려야 하는 응답을 가려내는 표식 */
+let generation = 0;
+
+interface CommunityStore {
+  /** 한 번이라도 불러왔다 */
+  ready: boolean;
+  loading: boolean;
+  /** 만들기·참여·떠나기가 진행 중 */
+  busy: boolean;
+  /** 사용자에게 보여 줄 마지막 오류 (i18n 열쇠) */
+  error: string | null;
+  groups: GroupSummary[];
+  /** 지금 보고 있는 그룹 */
+  activeId: string | null;
+  members: Record<string, GroupMemberStat[]>;
+  challenges: Record<string, ChallengeSummary[]>;
+  /** 내 요약을 올리고 그룹들을 다시 읽는다 */
+  load: () => Promise<void>;
+  selectGroup: (groupId: string) => Promise<void>;
+  /** 만든 그룹의 id. 실패하면 null */
+  createGroup: (input: CreateGroupInput) => Promise<string | null>;
+  /** 들어간 그룹의 id. 실패하면 null */
+  joinGroup: (code: string, nickname: string) => Promise<string | null>;
+  leaveGroup: (groupId: string) => Promise<boolean>;
+  createChallenge: (input: CreateChallengeInput) => Promise<boolean>;
+  joinChallenge: (challengeId: string, groupId: string) => Promise<boolean>;
+  clearError: () => void;
+  /** 로그아웃·계정 전환 때 비운다 — 남의 그룹이 화면에 남아 있으면 안 된다 */
+  reset: () => void;
+}
+
+function signedIn(): boolean {
+  return remote !== null && useReadingStore.getState().userId !== GUEST;
+}
+
+/** 지금 기기가 아는 내 숫자 — 남이 보는 것은 이 넷뿐이다 */
+function myStat() {
+  const { dayCounts, readDates } = useReadingStore.getState();
+  const today = todayISO();
+  return buildReadingStat(dayCounts, currentStreak(readDates, today), today);
+}
+
+function failed(error: unknown): string {
+  return communityErrorKey(error instanceof Error ? error.message : String(error));
+}
+
+export const useCommunityStore = create<CommunityStore>((set, get) => ({
+  ready: false,
+  loading: false,
+  busy: false,
+  error: null,
+  groups: [],
+  activeId: null,
+  members: {},
+  challenges: {},
+
+  async load(): Promise<void> {
+    if (remote === null || !signedIn()) {
+      set({ ready: true, groups: [], activeId: null });
+      return;
+    }
+    const mine = generation;
+    set({ loading: true });
+    try {
+      // 요약 먼저 — 올리기 전에 그룹을 읽으면 내 줄만 어제 숫자로 남는다.
+      // 올리지 못해도 그룹은 보여 준다(숫자가 조금 늦을 뿐 화면이 비는 것보다 낫다).
+      try {
+        await remote.pushReadingStat(myStat());
+      } catch (error) {
+        console.warn('요약 올리기 실패:', error);
+      }
+
+      const groups = await remote.myGroups();
+      if (generation !== mine) return;
+
+      const previous = get().activeId;
+      const activeId =
+        previous !== null && groups.some((g) => g.id === previous)
+          ? previous
+          : (groups[0]?.id ?? null);
+      set({ groups, activeId, error: null });
+      if (activeId !== null) await get().selectGroup(activeId);
+    } catch (error) {
+      if (generation === mine) set({ error: failed(error) });
+    } finally {
+      if (generation === mine) set({ loading: false, ready: true });
+    }
+  },
+
+  async selectGroup(groupId: string): Promise<void> {
+    if (remote === null) return;
+    const mine = generation;
+    set({ activeId: groupId });
+    try {
+      const [members, challenges] = await Promise.all([
+        remote.groupMembers(groupId),
+        remote.groupChallenges(groupId),
+      ]);
+      if (generation !== mine) return;
+      set({
+        members: { ...get().members, [groupId]: members },
+        challenges: { ...get().challenges, [groupId]: challenges },
+        error: null,
+      });
+    } catch (error) {
+      if (generation === mine) set({ error: failed(error) });
+    }
+  },
+
+  async createGroup(input: CreateGroupInput): Promise<string | null> {
+    if (remote === null || !signedIn()) {
+      set({ error: 'comm.errSignedOut' });
+      return null;
+    }
+    set({ busy: true, error: null });
+    try {
+      // 기준선은 서버가 내 요약에서 읽는다 — 만들기 전에 올려 두어야 오늘까지 읽은
+      // 장이 그룹 첫날의 달성으로 둔갑하지 않는다
+      await remote.pushReadingStat(myStat());
+      const id = await remote.createGroup(input);
+      await get().load();
+      await get().selectGroup(id);
+      return id;
+    } catch (error) {
+      set({ error: failed(error) });
+      return null;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  async joinGroup(code: string, nickname: string): Promise<string | null> {
+    if (remote === null || !signedIn()) {
+      set({ error: 'comm.errSignedOut' });
+      return null;
+    }
+    set({ busy: true, error: null });
+    try {
+      await remote.pushReadingStat(myStat());
+      const id = await remote.joinGroup(code, nickname);
+      await get().load();
+      await get().selectGroup(id);
+      return id;
+    } catch (error) {
+      set({ error: failed(error) });
+      return null;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  async leaveGroup(groupId: string): Promise<boolean> {
+    if (remote === null) return false;
+    set({ busy: true, error: null });
+    try {
+      await remote.leaveGroup(groupId);
+      const members = { ...get().members };
+      const challenges = { ...get().challenges };
+      delete members[groupId];
+      delete challenges[groupId];
+      set({ members, challenges, activeId: null });
+      await get().load();
+      return true;
+    } catch (error) {
+      set({ error: failed(error) });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  async createChallenge(input: CreateChallengeInput): Promise<boolean> {
+    if (remote === null) return false;
+    set({ busy: true, error: null });
+    try {
+      await remote.pushReadingStat(myStat());
+      await remote.createChallenge(input);
+      await get().selectGroup(input.groupId);
+      return true;
+    } catch (error) {
+      set({ error: failed(error) });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  async joinChallenge(challengeId: string, groupId: string): Promise<boolean> {
+    if (remote === null) return false;
+    set({ busy: true, error: null });
+    try {
+      await remote.pushReadingStat(myStat());
+      await remote.joinChallenge(challengeId);
+      await get().selectGroup(groupId);
+      return true;
+    } catch (error) {
+      set({ error: failed(error) });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  clearError(): void {
+    set({ error: null });
+  },
+
+  reset(): void {
+    generation += 1;
+    set({
+      ready: false,
+      loading: false,
+      busy: false,
+      error: null,
+      groups: [],
+      activeId: null,
+      members: {},
+      challenges: {},
+    });
+  },
+}));
+
+// 계정이 바뀌면 비운다 — 로그아웃한 화면에 남의 그룹이 남아 있으면 안 된다.
+// readingStore가 이 파일을 모르게 두려고 여기서 지켜본다(서로 부르면 고리가 생긴다).
+useReadingStore.subscribe((state, previous) => {
+  if (state.userId !== previous.userId) useCommunityStore.getState().reset();
+});

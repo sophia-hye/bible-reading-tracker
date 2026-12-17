@@ -14,3 +14,24 @@ export interface SqliteDriver {
   /** 단일 행 조회 (없으면 undefined) */
   get<T>(sql: string, params?: SqlValue[]): T | undefined;
 }
+
+/**
+ * 여러 쓰기를 한 트랜잭션으로 묶는다. 실패하면 되돌린다.
+ * 장 단위 체크처럼 절 행을 수십 개 쓰는 경로와 스키마 이전처럼 사용자 기록을 옮기는 경로에서
+ * 중간 상태가 남지 않게 한다. SQLite는 DDL도 트랜잭션에 들어간다.
+ */
+export function withTransaction<T>(driver: SqliteDriver, fn: () => T): T {
+  driver.exec('BEGIN');
+  try {
+    const result = fn();
+    driver.exec('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      driver.exec('ROLLBACK');
+    } catch {
+      // 롤백 자체가 실패해도 원래 원인을 가리지 않는다 (예: 연결이 이미 끊긴 경우)
+    }
+    throw error;
+  }
+}
