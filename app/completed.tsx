@@ -1,11 +1,13 @@
 import { useRouter } from 'expo-router';
-import React, { useRef } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { Alert, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { showCelebrationAd } from '../lib/ads/ads';
 import { useShowsAds } from '../lib/store/premiumStore';
 import { useLocale, useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
+import { useReduceMotion } from '../lib/useReduceMotion';
+import { glyphReveal, pileRanks } from '../src/domain/celebrate';
 import { formatDay } from '../src/domain/clockText';
 import { TOTAL_CHAPTERS } from '../src/types/bible';
 import { useStyles, useColors, type Colors } from '../lib/theme';
@@ -55,6 +57,16 @@ function buildMountain(): Glyph[] {
 
 const MOUNTAIN = buildMountain();
 
+// 산은 바닥부터 쌓인다. 글자도 산도 고정이라 구간은 한 번만 세면 된다.
+const REVEALS = (() => {
+  const ranks = pileRanks(MOUNTAIN.map((g) => g.y));
+  return ranks.map((rank) => glyphReveal(rank, MOUNTAIN.length, 0.3));
+})();
+
+const HEAD_MS = 260;
+const PILE_MS = 1500;
+const FOOT_MS = 280;
+
 export default function CompletedScreen() {
   const styles = useStyles(makeStyles);
   const c = useColors();
@@ -75,33 +87,98 @@ export default function CompletedScreen() {
   const completed = useReadingStore((s) => s.completed);
   const round = completed > 0 ? completed : 1;
 
+  // 제목이 들고, 산이 바닥부터 쌓이고, 아래 글이 든다 (FR-28의 회독 완료 축하 연출).
+  // 글자마다 Animated.Value를 두지 않는다 - 시계 하나를 80자가 나눠 쓴다.
+  const reduceMotion = useReduceMotion();
+  const head = useRef(new Animated.Value(0)).current;
+  const clock = useRef(new Animated.Value(0)).current;
+  const foot = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    // null은 아직 설정을 모른다는 뜻이다 - 움직였다 멈추는 깜빡임을 피해 기다린다
+    if (reduceMotion === null) return;
+    if (reduceMotion) {
+      head.setValue(1);
+      clock.setValue(1);
+      foot.setValue(1);
+      return;
+    }
+
+    const show = Animated.sequence([
+      Animated.timing(head, {
+        toValue: 1,
+        duration: HEAD_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(clock, {
+        toValue: 1,
+        duration: PILE_MS,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(foot, {
+        toValue: 1,
+        duration: FOOT_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]);
+
+    show.start();
+    // 화면을 떠나면 멈춘다 - 사라진 뷰를 계속 움직이게 두지 않는다
+    return () => show.stop();
+  }, [reduceMotion, head, clock, foot]);
+
+  /** 아래에서 떠오르는 덩어리 */
+  const from = (value: Animated.Value, distance: number) => ({
+    opacity: value,
+    transform: [
+      { translateY: value.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) },
+    ],
+  });
+
+  // 글자마다 제 구간에서만 든다. clamp라 구간 밖에서는 끝값에 머문다.
+  const glyphAnim = useMemo(
+    () =>
+      MOUNTAIN.map((g, i) => {
+        const { start, end } = REVEALS[i]!;
+        const range = { inputRange: [start, end], extrapolate: 'clamp' as const };
+        return {
+          opacity: clock.interpolate({ ...range, outputRange: [0, g.op] }),
+          lift: clock.interpolate({ ...range, outputRange: [12, 0] }),
+        };
+      }),
+    [clock],
+  );
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <View style={styles.top}>
+      <Animated.View style={[styles.top, from(head, 10)]}>
         <Text style={styles.kicker}>{t('done.kicker', { n: round })}</Text>
         <Text style={styles.title}>{t('done.title')}</Text>
-      </View>
+      </Animated.View>
 
       <View style={styles.artBox}>
         {MOUNTAIN.map((g, i) => (
-          <Text
+          <Animated.Text
             key={i}
             style={{
               position: 'absolute',
               left: `${g.x}%`,
               top: `${g.y}%`,
               fontSize: g.size,
-              opacity: g.op,
+              opacity: glyphAnim[i]!.opacity,
               color: g.red ? c.accent : c.text,
-              transform: [{ rotate: `${g.rot}deg` }],
+              transform: [{ rotate: `${g.rot}deg` }, { translateY: glyphAnim[i]!.lift }],
             }}
           >
             {g.ch}
-          </Text>
+          </Animated.Text>
         ))}
       </View>
 
-      <View style={styles.bottom}>
+      <Animated.View style={[styles.bottom, from(foot, 10)]}>
         <Text style={styles.quote}>{t('done.quote')}</Text>
         <Text style={styles.ref}>{t('done.ref')}</Text>
         <Text style={styles.meta}>
@@ -111,9 +188,9 @@ export default function CompletedScreen() {
             n: round,
           })}
         </Text>
-      </View>
+      </Animated.View>
 
-      <View style={styles.footer}>
+      <Animated.View style={[styles.footer, from(foot, 10)]}>
         <Pressable
           style={styles.primary}
           onPress={() => Alert.alert(t('common.soon'), t('done.shareSoonBody'))}
@@ -123,7 +200,7 @@ export default function CompletedScreen() {
         <Pressable onPress={leave}>
           <Text style={styles.ghost}>{t('done.restart')}</Text>
         </Pressable>
-      </View>
+      </Animated.View>
     </SafeAreaView>
   );
 }
