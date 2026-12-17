@@ -71,6 +71,7 @@ export default function RecordsScreen() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={styles.chipScroll}
         contentContainerStyle={styles.chips}
       >
         {LOOK_BACK.map((item) => (
@@ -119,6 +120,9 @@ const makeStyles = (c: Colors) =>
     // 아래 여백을 두지 않는다. 달력도 66권도 제 본문에 padding 20을 들고 있어서,
     // 여기에 10을 더 두면 칩 줄 아래만 30이 되어 위(머리의 paddingBottom 8)와 어긋난다.
     // 0으로 두면 칩과 본문 사이가 20 - 좌우 여백과 같은 값이라 눈에 맞는다.
+    // 줄 자체의 높이도 못 박는다 - 가로 ScrollView는 제 칸에서 남는 세로 공간을
+    // 들고 있을 수 있어서, 칩만 낮춰도 줄 아래가 넓어 보인다
+    chipScroll: { flexGrow: 0, height: 35 },
     chips: { paddingHorizontal: 20, gap: 6 },
     // 높이는 height로 정한다. 세로 여백(paddingVertical)으로는 움직이지 않았다 -
     // 가로 ScrollView 안의 자식은 세로로 늘어나(stretch) 제 여백보다 줄의 높이를 따른다.
