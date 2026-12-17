@@ -250,13 +250,16 @@ export default function CommunityScreen() {
               href: '/prayer',
             },
             { icon: 'leaf-outline' as const, label: t('comm.qt'), href: '/qt' },
-          ].map((l) => (
-            <Pressable key={l.href} style={styles.linkRow} onPress={() => router.push(l.href)}>
-              <Ionicons name={l.icon} size={20} color={c.muted} style={{ width: 28 }} />
-              <Text style={styles.linkText}>{l.label}</Text>
-              <Ionicons name="chevron-forward" size={16} color={c.dim} />
-            </Pressable>
-          ))}
+          ]
+            // 순위를 안 쓰는 그룹에서는 리더보드로 가는 줄을 두지 않는다
+            .filter((l) => l.href !== '/leaderboard' || active === null || active.showRanking)
+            .map((l) => (
+              <Pressable key={l.href} style={styles.linkRow} onPress={() => router.push(l.href)}>
+                <Ionicons name={l.icon} size={20} color={c.muted} style={{ width: 28 }} />
+                <Text style={styles.linkText}>{l.label}</Text>
+                <Ionicons name="chevron-forward" size={16} color={c.dim} />
+              </Pressable>
+            ))}
         </View>
 
         {active !== null && (

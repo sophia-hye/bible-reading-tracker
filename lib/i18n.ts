@@ -375,6 +375,12 @@ const KO: Dict = {
   'comm.nicknamePlaceholder': '예: 지혜',
   'comm.daysLabel': '기간 (고르지 않아도 돼요)',
   'comm.daysNone': '기간 없이',
+  'comm.rankingLabel': '순위',
+  'comm.rankingOn': '순위 보기',
+  'comm.rankingOff': '순위 안 보기',
+  'comm.rankingOnHint': '구성원을 이번 달 읽은 장 수로 줄 세워 보여 줘요.',
+  'comm.rankingOffHint':
+    '줄 세우지 않아요. 읽은 장 수는 멤버 목록에 그대로 보여요 — 가리는 게 아니라 순위를 매기지 않는 거예요. 만든 뒤에는 바꿀 수 없어요.',
   'comm.createButton': '이 그룹 만들기',
   'comm.createdTitle': '그룹을 만들었어요',
   'comm.createdBody': '초대 코드 {code}를 전해 주세요.',
@@ -451,6 +457,9 @@ const KO: Dict = {
   'chal.psalms': '시편·잠언 한 달',
   'lead.title': '리더보드',
   'lead.caption': '이번 달 읽은 장',
+  'lead.offTitle': '이 그룹은 순위를 쓰지 않아요',
+  'lead.offBody':
+    '만들 때 순위를 안 보기로 정한 그룹이에요. 각자 읽은 장 수는 커뮤니티의 멤버 목록에서 볼 수 있어요.',
   'lead.note': '경쟁이 아니라 격려를 위해 비교해요. 설정에서 언제든 비공개로 바꿀 수 있어요.',
   'lead.me': '(나)',
   'lead.chapters': '{n}장',
@@ -977,6 +986,12 @@ const EN: Dict = {
   'comm.nicknamePlaceholder': 'e.g. Grace',
   'comm.daysLabel': 'Length (optional)',
   'comm.daysNone': 'No end date',
+  'comm.rankingLabel': 'Ranking',
+  'comm.rankingOn': 'Show ranking',
+  'comm.rankingOff': 'No ranking',
+  'comm.rankingOnHint': 'Members are ranked by chapters read this month.',
+  'comm.rankingOffHint':
+    'No ranking. Chapters read still show in the member list — this turns off the ranking, it does not hide the numbers. You cannot change this later.',
   'comm.createButton': 'Create this group',
   'comm.createdTitle': 'Your group is ready',
   'comm.createdBody': 'Share the invite code {code}.',
@@ -1053,6 +1068,9 @@ const EN: Dict = {
   'chal.psalms': 'Psalms and Proverbs in a month',
   'lead.title': 'Leaderboard',
   'lead.caption': 'Chapters read this month',
+  'lead.offTitle': 'This group does not use ranking',
+  'lead.offBody':
+    "The group was created with ranking turned off. You can still see each member's chapters in the member list on Community.",
   'lead.note':
     'This is for encouragement, not competition. You can go private in settings any time.',
   'lead.me': '(you)',

@@ -189,6 +189,7 @@ interface GroupRow {
   member_count: number;
   read_chapters: number;
   total_chapters: number;
+  show_ranking: boolean;
 }
 
 interface MemberRow {
@@ -253,6 +254,8 @@ function toGroupSummary(row: GroupRow): GroupSummary {
     memberCount: row.member_count,
     readChapters: row.read_chapters,
     totalChapters: row.total_chapters,
+    // 옛 서버가 안 주면 순위를 쓰는 것으로 본다 - 전까지의 동작이다
+    showRanking: row.show_ranking !== false,
   };
 }
 
@@ -329,6 +332,7 @@ export function createSupabaseRemote(): RemoteApi &
         p_goal_kind: input.goalKind,
         p_goal_chapters: input.goalChapters,
         p_goal_days: input.goalDays,
+        p_show_ranking: input.showRanking,
       });
       if (error) throw new Error(`createGroup failed: ${error.message}`);
       if (typeof data !== 'string') throw new Error('createGroup failed: no group id');

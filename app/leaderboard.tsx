@@ -80,7 +80,14 @@ export default function LeaderboardScreen() {
           </>
         )}
 
-        {active !== null && (
+        {active !== null && !active.showRanking && (
+          <View style={styles.offBox}>
+            <Text style={styles.offTitle}>{t('lead.offTitle')}</Text>
+            <Text style={styles.offBody}>{t('lead.offBody')}</Text>
+          </View>
+        )}
+
+        {active !== null && active.showRanking && (
           <>
             <Text style={styles.caption}>{t('lead.caption')}</Text>
             {rows.map((m) => {
@@ -181,6 +188,9 @@ const makeStyles = (c: Colors) =>
       marginBottom: 8,
     },
     rowMe: { backgroundColor: c.textSoft },
+    offBox: { backgroundColor: c.surface, borderRadius: 16, padding: 18 },
+    offTitle: { fontSize: 15, fontWeight: '700', color: c.textSoft },
+    offBody: { fontSize: 14, color: c.muted, marginTop: 8, lineHeight: 21 },
     rank: { width: 20, fontSize: 14, fontWeight: '700', color: c.muted },
     rankMe: { color: c.onAccent },
     avatar: {

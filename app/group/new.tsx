@@ -36,6 +36,8 @@ export default function NewGroupScreen() {
   const [nickname, setNickname] = useState('');
   const [goalKind, setGoalKind] = useState<string>('whole');
   const [days, setDays] = useState<number | null>(null);
+  // 통독 장 수로 줄 세우는 것이 부담인 그룹이 있다. 그 그룹의 문화를 만들 때 정한다
+  const [showRanking, setShowRanking] = useState(true);
 
   const goalChapters = goalChaptersFor(goalKind, BIBLE_BOOKS);
   const ready = name.trim().length > 0 && nickname.trim().length > 0;
@@ -58,6 +60,7 @@ export default function NewGroupScreen() {
       goalKind,
       goalChapters,
       goalDays: days,
+      showRanking,
     });
     if (id === null) return;
     const made = useCommunityStore.getState().groups.find((g) => g.id === id);
@@ -134,6 +137,26 @@ export default function NewGroupScreen() {
             </Pressable>
           ))}
         </View>
+
+        <Text style={styles.label}>{t('comm.rankingLabel')}</Text>
+        <View style={styles.chips}>
+          {[true, false].map((on) => (
+            <Pressable
+              key={String(on)}
+              style={[styles.chip, showRanking === on && styles.chipOn]}
+              onPress={() => setShowRanking(on)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: showRanking === on }}
+            >
+              <Text style={[styles.chipText, showRanking === on && styles.chipTextOn]}>
+                {on ? t('comm.rankingOn') : t('comm.rankingOff')}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={styles.meta}>
+          {showRanking ? t('comm.rankingOnHint') : t('comm.rankingOffHint')}
+        </Text>
 
         {error !== null && (
           <Pressable onPress={clearError} accessibilityRole="button">
