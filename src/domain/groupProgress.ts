@@ -22,6 +22,8 @@ export interface GroupMemberStat {
    * 그런 그룹에서는 위의 장 수들이 서버에서 0으로 온다(`0015`).
    */
   readToday: boolean;
+  /** 서버가 찍은 가입 시각(ISO). 새로 들어온 사람을 알아보는 데 쓴다(0016) */
+  joinedAt: string;
 }
 
 export interface MemberProgress {
@@ -35,6 +37,7 @@ export interface MemberProgress {
   chaptersMonth: number;
   streak: number;
   readToday: boolean;
+  joinedAt: string;
 }
 
 export interface GroupTotals {
@@ -70,6 +73,7 @@ export function memberProgress(member: GroupMemberStat, goalChapters: number): M
     chaptersMonth: Math.max(0, member.chaptersMonth),
     streak: Math.max(0, member.streak),
     readToday: member.readToday,
+    joinedAt: member.joinedAt,
   };
 }
 

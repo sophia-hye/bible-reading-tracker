@@ -201,6 +201,7 @@ interface MemberRow {
   chapters_month: number;
   streak: number;
   read_today: boolean;
+  joined_at: string | null;
 }
 
 interface ChallengeRow {
@@ -271,6 +272,8 @@ function toMemberStat(row: MemberRow): GroupMemberStat {
     streak: row.streak,
     // 옛 서버가 안 주면 모른다는 뜻이다 — 읽은 것으로 꾸미지 않는다
     readToday: row.read_today === true,
+    // 옛 서버가 안 주면 빈 값 - 모르는 값으로 '새로 왔다'고 말하지 않는다
+    joinedAt: row.joined_at ?? '',
   };
 }
 

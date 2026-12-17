@@ -1,7 +1,7 @@
 // 함께 읽는 그룹 (FR-69). 멤버 진행은 "그룹에 들어온 뒤" 읽은 장으로만 센다.
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -21,6 +21,9 @@ import { useReadingStore } from '../../lib/store/readingStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { formatInviteCode, inviteUrl } from '../../src/domain/inviteCode';
 import { groupMemberProgress } from '../../src/domain/groupProgress';
+import { latestJoin, newMemberIds } from '../../src/domain/newMembers';
+import { readSeenJoin, writeSeenJoin } from '../../src/services/seenMembers';
+import { asyncKeyValue } from '../../lib/asyncKeyValue';
 import { useStyles, useColors, type Colors } from '../../lib/theme';
 
 function Avatar({ name }: { name: string }) {
@@ -93,6 +96,42 @@ export default function CommunityScreen() {
   const active = groups.find((g) => g.id === activeId) ?? null;
   const roster = active === null ? [] : (members[active.id] ?? []);
   const rows = active === null ? [] : groupMemberProgress(roster, active.goalChapters);
+
+  // 새로 들어온 사람 — 지난번에 본 자리보다 뒤에 들어온 사람에게 표를 붙인다.
+  // 적어 두는 자리는 화면을 떠날 때 옮긴다. 보자마자 옮기면 표가 뜨자마자 사라진다
+  const [seenJoin, setSeenJoin] = useState<string>('');
+  const pending = useRef<{ groupId: string; latest: string } | null>(null);
+
+  useEffect(() => {
+    if (active === null) return;
+    let alive = true;
+    void readSeenJoin(asyncKeyValue, active.id).then((seen) => {
+      if (alive) setSeenJoin(seen);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [active?.id]);
+
+  // 그룹을 바꾸거나 화면을 떠날 때 옮길 자리를 들고 있는다.
+  // 렌더 중에 ref를 건드리지 않는다 - 버려지는 렌더가 있을 수 있다
+  const markGroupId = active?.id ?? null;
+  const latest = latestJoin(roster);
+  useEffect(() => {
+    pending.current = markGroupId === null ? null : { groupId: markGroupId, latest };
+  }, [markGroupId, latest]);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        const mark = pending.current;
+        if (mark !== null) void writeSeenJoin(asyncKeyValue, mark.groupId, mark.latest);
+      };
+    }, []),
+  );
+
+  const freshIds = active === null ? [] : newMemberIds(roster, seenJoin, userId);
+  const fresh = new Set(freshIds);
   // 합계는 서버가 센 것을 쓴다. 순위를 쓰지 않는 그룹에서는 구성원 장 수가 오지 않으므로
   // 앱에서 다시 더할 수 없다 — 같은 셈을 두 곳에 두지 않는 편이 낫기도 하다
   const totals =
@@ -204,15 +243,25 @@ export default function CommunityScreen() {
             </View>
 
             <Text style={styles.section}>{t('comm.members', { n: active.memberCount })}</Text>
+            {freshIds.length > 0 && (
+              <Text style={styles.welcome}>
+                {t('comm.memberNewNotice', { n: freshIds.length })}
+              </Text>
+            )}
             {rows.map((m) => (
               <View key={m.userId} style={styles.member}>
                 <Avatar name={m.nickname} />
                 <View style={styles.memberBody}>
                   <View style={styles.memberTop}>
-                    <Text style={styles.memberName}>
-                      {m.nickname}
-                      {m.role === 'owner' ? ` · ${t('comm.owner')}` : ''}
-                    </Text>
+                    <View style={styles.memberNameRow}>
+                      <Text style={styles.memberName} numberOfLines={1}>
+                        {m.nickname}
+                        {m.role === 'owner' ? ` · ${t('comm.owner')}` : ''}
+                      </Text>
+                      {fresh.has(m.userId) && (
+                        <Text style={styles.freshTag}>{t('comm.memberNew')}</Text>
+                      )}
+                    </View>
                     {active.showRanking && (
                       <Text style={styles.memberPct}>{Math.round(m.percent * 100)}%</Text>
                     )}
@@ -447,10 +496,23 @@ const makeStyles = (c: Colors) =>
       justifyContent: 'space-between',
       marginBottom: 6,
     },
-    memberName: { fontSize: 14, color: c.textSoft, fontWeight: '600' },
+    memberNameRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
+    memberName: { fontSize: 14, color: c.textSoft, fontWeight: '600', flexShrink: 1 },
     memberPct: { fontSize: 13, color: c.muted },
     memberMeta: { fontSize: 11, color: c.faint, marginTop: 4 },
     actionLocked: { color: c.muted },
+    freshTag: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: c.bg,
+      backgroundColor: c.accent,
+      borderRadius: 6,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      overflow: 'hidden',
+      marginLeft: 6,
+    },
+    welcome: { fontSize: 13, color: c.accent, marginBottom: 10, lineHeight: 19 },
     memberRead: { color: c.accent, fontWeight: '700' },
     hint: { fontSize: 12, color: c.faint, marginTop: 2, lineHeight: 18 },
     invite: {
