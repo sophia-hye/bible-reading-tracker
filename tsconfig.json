@@ -16,6 +16,7 @@
     "node_modules",
     "supabase/functions",
     "**/*.test.ts",
+    "**/*.release-test.ts",
     "src/db/testing/**"
   ]
 }
