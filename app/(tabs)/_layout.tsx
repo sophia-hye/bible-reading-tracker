@@ -64,13 +64,6 @@ export default function TabsLayout() {
           tabBarIcon: ({ focused }) => <Dot focused={focused} />,
         }}
       />
-      <Tabs.Screen
-        name="more"
-        options={{
-          title: t('tab.more'),
-          tabBarIcon: ({ focused }) => <Dot focused={focused} />,
-        }}
-      />
     </Tabs>
   );
 }

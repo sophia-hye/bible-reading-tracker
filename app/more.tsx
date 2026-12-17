@@ -3,17 +3,25 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { TRANSLATIONS } from '../../lib/bibleText';
-import { useT } from '../../lib/i18n';
-import type { CheckUnit } from '../../lib/settings';
-import { usePremiumStore } from '../../lib/store/premiumStore';
-import { GUEST, useReadingStore } from '../../lib/store/readingStore';
-import { isSupabaseConfigured } from '../../lib/supabase';
-import { formatPhone } from '../../src/domain/phone';
-import { UI_LOCALES, UI_LOCALE_NAMES } from '../../src/domain/uiLocale';
-import { useStyles, useColors, type Colors } from '../../lib/theme';
-import { THEME_CHOICES, type ThemeChoice } from '../../src/domain/theme';
+import { TRANSLATIONS } from '../lib/bibleText';
+import { useT } from '../lib/i18n';
+import type { CheckUnit } from '../lib/settings';
+import { usePremiumStore } from '../lib/store/premiumStore';
+import { GUEST, useReadingStore } from '../lib/store/readingStore';
+import { isSupabaseConfigured } from '../lib/supabase';
+import { formatPhone } from '../src/domain/phone';
+import { UI_LOCALES, UI_LOCALE_NAMES } from '../src/domain/uiLocale';
+import { useStyles, useColors, type Colors } from '../lib/theme';
+import { THEME_CHOICES, type ThemeChoice } from '../src/domain/theme';
 
+/**
+ * 설정 - 계정, 구독, 목표, 알림, 테마.
+ *
+ * 전에는 '더보기' 탭이었고 열여섯 줄이 한 서랍에 섞여 있었다 - 계정도, 통계도, 배지도,
+ * 테마도. 배지를 찾던 사람이 테마 설정을 지나쳐야 했다. 기능들은 제자리로 보냈다:
+ * 돌아보는 것은 기록 탭으로, 읽으며 쓰는 것은 성경 탭으로. 여기 남은 것은 설정뿐이라
+ * 탭 한 칸을 쓸 이유가 없어, 홈의 톱니바퀴 뒤로 들어갔다. 빈 칸은 QT가 받는다.
+ */
 function Item({
   icon,
   label,
@@ -110,9 +118,14 @@ export default function MoreScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
+          <Ionicons name="chevron-back" size={26} color={c.textSoft} />
+        </Pressable>
         <Text style={styles.h1}>{t('more.title')}</Text>
-
+        <View style={{ width: 26 }} />
+      </View>
+      <ScrollView contentContainerStyle={styles.content}>
         {/* 마이페이지 — 계정·구독·유료 역본을 한곳에 모았다 (FR-54) */}
         <View style={styles.group}>
           <Pressable style={styles.row} onPress={() => router.push('/account')}>
@@ -140,27 +153,12 @@ export default function MoreScreen() {
           )}
         </View>
 
-        {/* 프리미엄 (FR-49) + 프리미엄 기능으로 가는 길 (FR-22·연말 리포트) */}
+        {/* 프리미엄 (FR-49) — 프리미엄 기능으로 가는 길은 각자 제자리에 있다 */}
         <View style={styles.group}>
           <Pressable style={styles.row} onPress={() => router.push('/premium')}>
             <Ionicons name="star-outline" size={20} color={c.muted} style={{ width: 28 }} />
             <Text style={styles.label}>{t('more.premium')}</Text>
             {premium && <Text style={styles.value}>{t('premium.active')}</Text>}
-            <Ionicons name="chevron-forward" size={16} color={c.dim} style={{ marginLeft: 6 }} />
-          </Pressable>
-          <Pressable style={styles.row} onPress={() => router.push('/notes')}>
-            <Ionicons
-              name="document-text-outline"
-              size={20}
-              color={c.muted}
-              style={{ width: 28 }}
-            />
-            <Text style={styles.label}>{t('more.notes')}</Text>
-            <Ionicons name="chevron-forward" size={16} color={c.dim} style={{ marginLeft: 6 }} />
-          </Pressable>
-          <Pressable style={styles.row} onPress={() => router.push('/year-report')}>
-            <Ionicons name="sparkles-outline" size={20} color={c.muted} style={{ width: 28 }} />
-            <Text style={styles.label}>{t('more.yearReport')}</Text>
             <Ionicons name="chevron-forward" size={16} color={c.dim} style={{ marginLeft: 6 }} />
           </Pressable>
         </View>
@@ -186,35 +184,6 @@ export default function MoreScreen() {
                 : t('tracker.unitVerse')}
             </Text>
             <Ionicons name="chevron-forward" size={16} color={c.dim} style={{ marginLeft: 6 }} />
-          </Pressable>
-        </View>
-
-        {/* 통계/성취 */}
-        <View style={styles.group}>
-          <Pressable style={styles.row} onPress={() => router.push('/search')}>
-            <Ionicons name="search-outline" size={20} color={c.muted} style={{ width: 28 }} />
-            <Text style={styles.label}>{t('more.search')}</Text>
-            <Ionicons name="chevron-forward" size={16} color={c.dim} />
-          </Pressable>
-          <Pressable style={styles.row} onPress={() => router.push('/stats')}>
-            <Ionicons name="stats-chart-outline" size={20} color={c.muted} style={{ width: 28 }} />
-            <Text style={styles.label}>{t('more.stats')}</Text>
-            <Ionicons name="chevron-forward" size={16} color={c.dim} />
-          </Pressable>
-          <Pressable style={styles.row} onPress={() => router.push('/mission')}>
-            <Ionicons name="flag-outline" size={20} color={c.muted} style={{ width: 28 }} />
-            <Text style={styles.label}>{t('more.mission')}</Text>
-            <Ionicons name="chevron-forward" size={16} color={c.dim} />
-          </Pressable>
-          <Pressable style={styles.row} onPress={() => router.push('/badges')}>
-            <Ionicons name="star-outline" size={20} color={c.muted} style={{ width: 28 }} />
-            <Text style={styles.label}>{t('more.badges')}</Text>
-            <Ionicons name="chevron-forward" size={16} color={c.dim} />
-          </Pressable>
-          <Pressable style={styles.row} onPress={() => router.push('/share')}>
-            <Ionicons name="share-outline" size={20} color={c.muted} style={{ width: 28 }} />
-            <Text style={styles.label}>{t('more.share')}</Text>
-            <Ionicons name="chevron-forward" size={16} color={c.dim} />
           </Pressable>
         </View>
 
@@ -289,7 +258,14 @@ const makeStyles = (c: Colors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: c.bg },
     content: { padding: 20, paddingBottom: 40 },
-    h1: { fontSize: 30, fontWeight: '700', color: c.text, marginBottom: 16 },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingTop: 4,
+    },
+    h1: { fontSize: 20, fontWeight: '700', color: c.text },
     group: {
       backgroundColor: c.surface,
       borderRadius: 14,

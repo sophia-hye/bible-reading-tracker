@@ -35,14 +35,25 @@ export default function BibleScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.head}>
         <Text style={styles.h1}>{t('tab.bible')}</Text>
-        <Pressable
-          onPress={() => router.push('/search')}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel={t('search.title')}
-        >
-          <Ionicons name="search-outline" size={24} color={c.muted} />
-        </Pressable>
+        {/* 읽으면서 쓰는 것들은 읽는 자리에 둔다 - 전에는 '더보기' 서랍에 있었다 */}
+        <View style={styles.headActions}>
+          <Pressable
+            onPress={() => router.push('/notes')}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={t('more.notes')}
+          >
+            <Ionicons name="document-text-outline" size={23} color={c.muted} />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/search')}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={t('search.title')}
+          >
+            <Ionicons name="search-outline" size={24} color={c.muted} />
+          </Pressable>
+        </View>
       </View>
       <Text style={styles.sub}>{labelFor(version)}</Text>
 
@@ -89,6 +100,7 @@ const makeStyles = (c: Colors) =>
       paddingHorizontal: 20,
       paddingTop: 8,
     },
+    headActions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
     h1: { fontSize: 24, fontWeight: '700', color: c.text },
     sub: { paddingHorizontal: 20, marginTop: 2, fontSize: 13, color: c.muted },
     filter: {

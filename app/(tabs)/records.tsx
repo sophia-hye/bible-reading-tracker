@@ -1,12 +1,29 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CalendarBody } from '../../components/records/CalendarBody';
 import { GridBody } from '../../components/records/GridBody';
 import { useT } from '../../lib/i18n';
-import { useStyles, type Colors } from '../../lib/theme';
+import { useStyles, useColors, type Colors } from '../../lib/theme';
 
 type RecordView = 'calendar' | 'grid';
+
+/**
+ * 돌아보는 것들 — 통계, 미션, 배지, 연말 리포트, 공유.
+ *
+ * 전에는 모두 '더보기' 서랍에 있었다. 서랍에는 계정과 설정도 함께 있어서, 배지를
+ * 찾던 사람이 테마 설정을 지나쳐야 했다. 이것들이 답하는 질문은 하나다 - 내가
+ * 얼마나 읽었나. 그건 이 탭의 질문이기도 하다.
+ */
+const LOOK_BACK = [
+  { icon: 'stats-chart-outline', label: 'more.stats', href: '/stats' },
+  { icon: 'flag-outline', label: 'more.mission', href: '/mission' },
+  { icon: 'star-outline', label: 'more.badges', href: '/badges' },
+  { icon: 'sparkles-outline', label: 'more.yearReport', href: '/year-report' },
+  { icon: 'share-outline', label: 'more.share', href: '/share' },
+] as const;
 
 /**
  * 기록 — "내가 얼마나 읽었나"에 답하는 한 자리.
@@ -19,6 +36,8 @@ type RecordView = 'calendar' | 'grid';
  */
 export default function RecordsScreen() {
   const styles = useStyles(makeStyles);
+  const c = useColors();
+  const router = useRouter();
   const t = useT();
   const [view, setView] = useState<RecordView>('calendar');
 
@@ -42,6 +61,25 @@ export default function RecordsScreen() {
           ))}
         </View>
       </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chips}
+      >
+        {LOOK_BACK.map((item) => (
+          <Pressable
+            key={item.href}
+            style={styles.chip}
+            onPress={() => router.push(item.href)}
+            accessibilityRole="button"
+            accessibilityLabel={t(item.label)}
+          >
+            <Ionicons name={item.icon} size={15} color={c.muted} />
+            <Text style={styles.chipText}>{t(item.label)}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
 
       {view === 'calendar' ? <CalendarBody /> : <GridBody />}
     </SafeAreaView>
@@ -71,4 +109,17 @@ const makeStyles = (c: Colors) =>
     segmentBtnOn: { backgroundColor: c.surface },
     segmentText: { fontSize: 13, fontWeight: '600', color: c.muted },
     segmentTextOn: { color: c.text },
+    chips: { paddingHorizontal: 20, paddingBottom: 10, gap: 8 },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingVertical: 7,
+      paddingHorizontal: 12,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    chipText: { fontSize: 13, fontWeight: '600', color: c.textBody },
   });

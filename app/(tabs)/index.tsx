@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -18,7 +19,7 @@ import { progressSummary } from '../../src/domain/progress';
 import { currentStreak, longestStreak } from '../../src/domain/streak';
 import { weekDates } from '../../src/domain/week';
 import { defaultMissionTarget } from '../../src/domain/cycle';
-import { useStyles, type Colors } from '../../lib/theme';
+import { useStyles, useColors, type Colors } from '../../lib/theme';
 
 const WEEKDAYS_KO = ['월', '화', '수', '목', '금', '토', '일'];
 const WEEKDAYS_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -44,6 +45,7 @@ function formatDate(locale: 'ko' | 'en'): string {
 
 export default function HomeScreen() {
   const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
@@ -172,7 +174,18 @@ export default function HomeScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.topRow}>
           <Text style={styles.today}>{t('home.today')}</Text>
-          <Text style={styles.date}>{formatDate(locale)}</Text>
+          <View style={styles.topRight}>
+            <Text style={styles.date}>{formatDate(locale)}</Text>
+            {/* 설정은 탭 한 칸을 쓰지 않는다 - 왜인지는 app/more.tsx에 적어 두었다 */}
+            <Pressable
+              onPress={() => router.push('/more')}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel={t('more.title')}
+            >
+              <Ionicons name="settings-outline" size={21} color={c.muted} />
+            </Pressable>
+          </View>
         </View>
 
         <Pressable style={styles.ringWrap} onPress={() => router.push('/overview')}>
@@ -332,6 +345,7 @@ const makeStyles = (c: Colors) =>
       textTransform: 'uppercase',
     },
     date: { fontSize: 13, color: c.muted },
+    topRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     ringWrap: { alignItems: 'center', marginVertical: 16 },
     versionNote: {
       fontSize: 12,
