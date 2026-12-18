@@ -218,6 +218,17 @@ export default function MoreScreen() {
               <Ionicons name="chevron-forward" size={16} color={c.dim} />
             </Pressable>
           )}
+          {/* 약관과 가이드라인 (FR-38). 동의한 뒤에도 다시 읽을 자리가 있어야 한다 */}
+          <Pressable style={styles.row} onPress={() => router.push('/terms')}>
+            <Ionicons
+              name="document-text-outline"
+              size={20}
+              color={c.muted}
+              style={{ width: 28 }}
+            />
+            <Text style={styles.label}>{t('more.terms')}</Text>
+            <Ionicons name="chevron-forward" size={16} color={c.dim} />
+          </Pressable>
           {/* 신고한 글 (FR-38). 신고를 거두는 유일한 자리다 - 그 글은 이미 감춰져 있다 */}
           {signedIn && (
             <Pressable style={styles.row} onPress={() => router.push('/reports')}>

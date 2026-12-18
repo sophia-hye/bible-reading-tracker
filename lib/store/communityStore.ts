@@ -10,6 +10,7 @@
 import { create } from 'zustand';
 import { communityErrorKey } from '../../src/domain/communityError';
 import type { BlockedPerson, ReportedItem } from '../../src/services/remote';
+import { TERMS_VERSION, type TermsState } from '../../src/domain/terms';
 import type { GroupMemberStat } from '../../src/domain/groupProgress';
 import type {
   ChallengeSummary,
@@ -67,6 +68,8 @@ interface CommunityStore {
   blocks: readonly BlockedPerson[] | null;
   /** 내가 신고한 것들. 아직 받아 오지 않았으면 null */
   reports: readonly ReportedItem[] | null;
+  /** 약관 동의 상태. 아직 물어보지 않았으면 null */
+  terms: TermsState | null;
   /** 그룹에 올라온 QT. 그룹 고를 때 함께 읽지 않는다 - 그 화면에 들어갈 때 읽는다 */
   qt: Record<string, SharedQt[]>;
   /** 내 요약을 올리고 그룹들을 다시 읽는다 */
@@ -112,6 +115,10 @@ interface CommunityStore {
   withdrawReport: (target: ReportTarget, targetId: string) => Promise<boolean>;
   /** 내가 신고한 것들을 받아 온다 - 신고한 글 화면에서 쓴다 */
   loadReports: () => Promise<void>;
+  /** 약관에 동의한다 (FR-38). 동의해야 글을 올릴 수 있다 */
+  acceptTerms: () => Promise<boolean>;
+  /** 어느 판에 동의했는지 받아 온다. 로그인 뒤와 글 쓰기 전에 부른다 */
+  loadTerms: () => Promise<void>;
   clearError: () => void;
   /** 로그아웃·계정 전환 때 비운다 — 남의 그룹이 화면에 남아 있으면 안 된다 */
   reset: () => void;
@@ -154,6 +161,7 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
   hidden: new Set<string>(),
   blocks: null,
   reports: null,
+  terms: null,
   qt: {},
 
   async load(): Promise<void> {
@@ -573,6 +581,39 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
       set({ error: failed(error) });
     } finally {
       set({ loading: false });
+    }
+  },
+
+  async acceptTerms(): Promise<boolean> {
+    if (remote === null || !signedIn()) {
+      set({ error: 'comm.errSignedOut' });
+      return false;
+    }
+    set({ busy: true, error: null });
+    try {
+      await remote.acceptTerms(TERMS_VERSION);
+      set({ terms: { version: TERMS_VERSION, acceptedAt: new Date().toISOString() } });
+      return true;
+    } catch (error) {
+      set({ error: failed(error) });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  async loadTerms(): Promise<void> {
+    // 로그인하지 않았으면 물어볼 것이 없다. 글도 올릴 수 없다
+    if (remote === null || !signedIn()) {
+      set({ terms: null });
+      return;
+    }
+    try {
+      set({ terms: await remote.termsState() });
+    } catch (error) {
+      // 동의 상태를 모르면 null로 둔다. 모르는 동안 동의 화면을 띄우면
+      // 이미 동의한 사람에게 켤 때마다 보여 주는 꼴이 된다 (needsTerms 참고)
+      set({ terms: null, error: failed(error) });
     }
   },
 

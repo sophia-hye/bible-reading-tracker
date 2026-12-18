@@ -9,6 +9,7 @@ import type { PremiumGrant } from '../domain/premiumGrant';
 import type { GroupMemberStat } from '../domain/groupProgress';
 import type { PostSummary } from '../domain/post';
 import type { ReportDraft, ReportTarget } from '../domain/report';
+import type { TermsState } from '../domain/terms';
 import type { SharedQt } from '../domain/sharedQt';
 import type { ReadingStat } from '../domain/readingStat';
 import type {
@@ -200,6 +201,10 @@ export interface RemoteCommunityApi {
   withdrawReport(target: ReportTarget, targetId: string): Promise<void>;
   /** 내가 신고한 것들. 거두려면 목록이 있어야 한다 - 그 글은 이미 감춰져 있다 */
   myReports(): Promise<ReportedItem[]>;
+  /** 약관에 동의한다 (FR-38). 판 번호를 함께 남긴다 */
+  acceptTerms(version: string): Promise<void>;
+  /** 어느 판에 동의했는가. 동의한 적이 없으면 version이 null */
+  termsState(): Promise<TermsState>;
 }
 
 /** 신고 목록 한 줄. 본문은 신고 당시의 사본이다 */

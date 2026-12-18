@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { goalScopeName, useLocale, useT } from '../../lib/i18n';
 import { useCommunityStore } from '../../lib/store/communityStore';
+import { useTermsGate } from '../../lib/useTermsGate';
 import { usePremiumStore } from '../../lib/store/premiumStore';
 import { BIBLE_BOOKS } from '../../src/data/bibleData';
 import { formatInviteCode } from '../../src/domain/inviteCode';
@@ -32,6 +33,8 @@ export default function NewGroupScreen() {
   const canCreate = usePremiumStore((s) => s.can('groupCreate'));
   const premiumReady = usePremiumStore((s) => s.ready);
   const { busy, error, createGroup, clearError, groups } = useCommunityStore();
+  // 약관에 동의해야 그룹을 만들 수 있다 (FR-38)
+  const terms = useTermsGate();
 
   const [name, setName] = useState('');
   const [nickname, setNickname] = useState('');
@@ -56,6 +59,7 @@ export default function NewGroupScreen() {
 
   const submit = async () => {
     clearError();
+    if (!terms.require()) return;
     const id = await createGroup({
       name: name.trim(),
       nickname: nickname.trim(),

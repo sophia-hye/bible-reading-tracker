@@ -17,6 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocale, useT } from '../../lib/i18n';
 import { useCommunityStore } from '../../lib/store/communityStore';
+import { useTermsGate } from '../../lib/useTermsGate';
 import { useColors, useStyles, type Colors } from '../../lib/theme';
 import { formatDay } from '../../src/domain/clockText';
 import { PRAYER_LIVES, expiresOn, type PrayerLife } from '../../src/domain/post';
@@ -40,6 +41,8 @@ export default function NewPrayerScreen() {
   const params = useLocalSearchParams<{ group?: string }>();
   const activeId = useCommunityStore((s) => s.activeId);
   const { busy, error, createPost, clearError } = useCommunityStore();
+  // 약관에 동의해야 글을 올릴 수 있다 (FR-38)
+  const terms = useTermsGate();
 
   const groupId = params.group ?? activeId;
 
@@ -58,6 +61,7 @@ export default function NewPrayerScreen() {
   const submit = async () => {
     if (groupId === null) return;
     clearError();
+    if (!terms.require()) return;
     const ok = await createPost(groupId, body, life, Number.isFinite(days) ? days : undefined);
     if (ok) router.back();
   };

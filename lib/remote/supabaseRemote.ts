@@ -30,6 +30,13 @@ import {
   SharedQtFields,
 } from '../../src/services/remote';
 import type { ReportDraft, ReportTarget } from '../../src/domain/report';
+import { TERMS_UNKNOWN, type TermsState } from '../../src/domain/terms';
+
+/** brt_terms_accepted가 돌려주는 행 */
+interface TermsRow {
+  version: string;
+  accepted_at: string;
+}
 
 /** brt_my_reports가 돌려주는 행 */
 interface ReportRow {
@@ -584,6 +591,21 @@ export function createSupabaseRemote(): RemoteApi &
         authorNickname: row.author_nickname ?? null,
         reportedAt: row.created_at,
       }));
+    },
+
+    async acceptTerms(version: string): Promise<void> {
+      const { error } = await client().rpc('brt_terms_accept_set', { p_version: version });
+      if (error) throw new Error(`acceptTerms failed: ${error.message}`);
+    },
+
+    async termsState(): Promise<TermsState> {
+      const { data, error } = await client().rpc('brt_terms_accepted');
+      if (error) throw new Error(`termsState failed: ${error.message}`);
+      const rows = (data ?? []) as TermsRow[];
+      // 동의한 적이 없으면 빈 줄이 온다. 그것을 "동의 필요"로 읽는다
+      const row = rows[0];
+      if (row === undefined) return TERMS_UNKNOWN;
+      return { version: row.version, acceptedAt: row.accepted_at };
     },
 
     async myBlocks(): Promise<BlockedPerson[]> {

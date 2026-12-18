@@ -18,6 +18,7 @@ import { getDriver } from '../../lib/db/database';
 import { qtPdfLabels, shareQtPdf } from '../../lib/qtPdf';
 import { useLocale, useT } from '../../lib/i18n';
 import { useCommunityStore } from '../../lib/store/communityStore';
+import { useTermsGate } from '../../lib/useTermsGate';
 import { GUEST, useReadingStore } from '../../lib/store/readingStore';
 import { useColors, useStyles, type Colors } from '../../lib/theme';
 import { deleteQtEntry, getQtEntry, saveQtEntry, setQtShared } from '../../src/db/qtRepo';
@@ -56,6 +57,8 @@ export default function QtEditScreen() {
   const sync = useReadingStore((s) => s.sync);
   const groups = useCommunityStore((s) => s.groups);
   const shareQt = useCommunityStore((s) => s.shareQt);
+  // 약관에 동의해야 그룹에 나눌 수 있다 (FR-38)
+  const terms = useTermsGate();
 
   // 주소로 들어오는 값이라 믿지 않는다. 읽을 수 없는 날짜면 오늘로 본다
   const qtOn = isQtDate(params.date ?? '') ? (params.date as string) : utcToday();
@@ -118,6 +121,7 @@ export default function QtEditScreen() {
   const shareTo = async (groupId: string): Promise<void> => {
     setBusy(true);
     try {
+      if (!terms.require()) return;
       const ok = await shareQt(groupId, fields, qtOn);
       if (!ok) {
         Alert.alert(t('qt.shareFailed'));
