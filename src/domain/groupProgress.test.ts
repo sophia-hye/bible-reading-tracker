@@ -15,6 +15,8 @@ function member(over: Partial<GroupMemberStat>): GroupMemberStat {
     chaptersTotal: 0,
     chaptersMonth: 0,
     streak: 0,
+    readToday: false,
+    joinedAt: '2026-01-01T00:00:00+00:00',
     ...over,
   };
 }

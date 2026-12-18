@@ -19,29 +19,119 @@ afterEach(() => driver.close());
 
 describe('verse_log — verse-level tracking', () => {
   it('idempotent upsert: same verse twice → one row', () => {
-    setVerseRead(driver, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, verse: 1, read: true, now: 'T1' });
-    setVerseRead(driver, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, verse: 1, read: true, now: 'T2' });
+    setVerseRead(driver, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      verse: 1,
+      read: true,
+      now: 'T1',
+    });
+    setVerseRead(driver, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      verse: 1,
+      read: true,
+      now: 'T2',
+    });
     expect(countVerseReads(driver, ref(1, 1))).toBe(1);
   });
 
   it('tracks multiple verses and returns them ordered', () => {
-    setVerseRead(driver, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, verse: 3, read: true, now: 'T1' });
-    setVerseRead(driver, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, verse: 1, read: true, now: 'T1' });
-    setVerseRead(driver, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, verse: 2, read: true, now: 'T1' });
+    setVerseRead(driver, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      verse: 3,
+      read: true,
+      now: 'T1',
+    });
+    setVerseRead(driver, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      verse: 1,
+      read: true,
+      now: 'T1',
+    });
+    setVerseRead(driver, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      verse: 2,
+      read: true,
+      now: 'T1',
+    });
     expect(getReadVerses(driver, ref(1, 1))).toEqual([1, 2, 3]);
   });
 
   it('uncheck (soft-delete) removes from read set', () => {
-    setVerseRead(driver, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, verse: 1, read: true, now: 'T1' });
-    setVerseRead(driver, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, verse: 1, read: false, now: 'T2' });
+    setVerseRead(driver, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      verse: 1,
+      read: true,
+      now: 'T1',
+    });
+    setVerseRead(driver, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      verse: 1,
+      read: false,
+      now: 'T2',
+    });
     expect(getReadVerses(driver, ref(1, 1))).toEqual([]);
     expect(countVerseReads(driver, ref(1, 1))).toBe(0);
   });
 
   it('separates verses by chapter and cycle', () => {
-    setVerseRead(driver, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, verse: 1, read: true, now: 'T1' });
-    setVerseRead(driver, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 2, verse: 1, read: true, now: 'T1' });
-    setVerseRead(driver, { userId: U, version: V, cycle: 2, bookOrder: 1, chapter: 1, verse: 1, read: true, now: 'T1' });
+    setVerseRead(driver, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      verse: 1,
+      read: true,
+      now: 'T1',
+    });
+    setVerseRead(driver, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 2,
+      verse: 1,
+      read: true,
+      now: 'T1',
+    });
+    setVerseRead(driver, {
+      userId: U,
+      version: V,
+      cycle: 2,
+      bookOrder: 1,
+      chapter: 1,
+      verse: 1,
+      read: true,
+      now: 'T1',
+    });
     expect(countVerseReads(driver, ref(1, 1))).toBe(1);
     expect(countVerseReads(driver, ref(1, 2))).toBe(1);
     expect(countVerseReads(driver, ref(1, 1, 2))).toBe(1);

@@ -1,11 +1,12 @@
 // Test-only in-memory RemoteApi simulating a server with last-write-wins.
 // Shared across multiple local drivers to emulate multi-device sync.
 //
-// 세 표(읽음 기록·메모·하이라이트)가 같은 규칙으로 돌고 동률 판정만 다르다 —
+// 네 표(읽음 기록·메모·하이라이트·QT)가 같은 규칙으로 돌고 동률 판정만 다르다 —
 // 실제 서버(Postgres upsert)도 그 규칙이다.
 
 import { RemoteReadingLog } from '../../db/readingRepo';
 import { RemoteChapterNote, RemoteVerseHighlight } from '../../db/noteSyncRepo';
+import { RemoteQtEntry } from '../../db/qtSyncRepo';
 import { RemoteApi, RemotePullPage } from '../remote';
 
 interface ServerSide<T> {
@@ -59,6 +60,8 @@ export interface FakeRemote extends RemoteApi {
   notes(): RemoteChapterNote[];
   seedHighlights(rows: RemoteVerseHighlight[]): void;
   highlights(): RemoteVerseHighlight[];
+  seedQt(rows: RemoteQtEntry[]): void;
+  qt(): RemoteQtEntry[];
 }
 
 export function createFakeRemote(): FakeRemote {
@@ -76,6 +79,10 @@ export function createFakeRemote(): FakeRemote {
     (r) => `${r.userId}:${r.bookOrder}:${r.chapter}:${r.verse}`,
     (incoming, existing) => !incoming.deleted && existing.deleted,
   );
+  const qtEntries = serverTable<RemoteQtEntry>(
+    (r) => `${r.userId}:${r.qtOn}`,
+    (incoming, existing) => !incoming.deleted && existing.deleted,
+  );
 
   return {
     async pushReadingLogs(rows: RemoteReadingLog[]): Promise<void> {
@@ -89,6 +96,12 @@ export function createFakeRemote(): FakeRemote {
     },
     async pullChapterNotes(userId: string, since: string | null) {
       return notes.page(userId, since);
+    },
+    async pushQtEntries(rows: RemoteQtEntry[]): Promise<void> {
+      rows.forEach(qtEntries.apply);
+    },
+    async pullQtEntries(userId: string, since: string | null) {
+      return qtEntries.page(userId, since);
     },
     async pushVerseHighlights(rows: RemoteVerseHighlight[]): Promise<void> {
       rows.forEach(highlights.apply);
@@ -114,12 +127,18 @@ export function createFakeRemote(): FakeRemote {
     highlights(): RemoteVerseHighlight[] {
       return highlights.all();
     },
+    seedQt(rows: RemoteQtEntry[]): void {
+      rows.forEach(qtEntries.apply);
+    },
+    qt(): RemoteQtEntry[] {
+      return qtEntries.all();
+    },
   };
 }
 
 /**
- * 읽음 기록 창구만 직접 쓰는 테스트용 서버. 메모·하이라이트 창구는 빈 응답을 돌린다 —
- * 읽음 기록의 커서 동작만 보려는 테스트가 쓰지 않는 창구 넷을 매번 적지 않도록.
+ * 읽음 기록 창구만 직접 쓰는 테스트용 서버. 메모·하이라이트·QT 창구는 빈 응답을 돌린다 —
+ * 읽음 기록의 커서 동작만 보려는 테스트가 쓰지 않는 창구 여섯을 매번 적지 않도록.
  */
 export function readingLogOnlyRemote(
   readingLog: Pick<RemoteApi, 'pushReadingLogs' | 'pullReadingLogs'>,
@@ -131,5 +150,7 @@ export function readingLogOnlyRemote(
     pullChapterNotes: emptyPage,
     async pushVerseHighlights(): Promise<void> {},
     pullVerseHighlights: emptyPage,
+    async pushQtEntries(): Promise<void> {},
+    pullQtEntries: emptyPage,
   };
 }

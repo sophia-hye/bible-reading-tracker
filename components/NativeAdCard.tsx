@@ -9,6 +9,7 @@ import {
 } from 'react-native-google-mobile-ads';
 import { adUnitId } from '../lib/ads/adUnits';
 import { useT } from '../lib/i18n';
+import { useStyles, type Colors } from '../lib/theme';
 
 /**
  * 네이티브 광고 한 장. 광고 SDK를 **정적으로** import하는 유일한 컴포넌트다 —
@@ -20,6 +21,7 @@ import { useT } from '../lib/i18n';
  * 불러오지 못하면(오프라인·노필) 자리를 비워 둔다. 빈 상자를 남기지 않는다.
  */
 export default function NativeAdCard() {
+  const styles = useStyles(makeStyles);
   const t = useT();
   // adUnitId가 null이면(운영 빌드에 설정 없음) 요청 자체를 보내지 않고 idle로 머문다
   const { status, nativeAd } = useNativeAd({ adUnitId: adUnitId('native') });
@@ -45,28 +47,29 @@ export default function NativeAdCard() {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E7E4DC',
-    padding: 14,
-    marginTop: 20,
-  },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  badge: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#8A8780',
-    borderWidth: 1,
-    borderColor: '#D8D4CC',
-    borderRadius: 4,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-  },
-  headline: { flex: 1, fontSize: 14, fontWeight: '600', color: '#222' },
-  media: { height: 140, marginTop: 10, borderRadius: 8 },
-  body: { fontSize: 13, color: '#555', marginTop: 8, lineHeight: 19 },
-  cta: { fontSize: 14, fontWeight: '700', color: '#B91C1C', marginTop: 10 },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: c.surface,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: 14,
+      marginTop: 20,
+    },
+    head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    badge: {
+      fontSize: 10,
+      fontWeight: '700',
+      color: c.muted,
+      borderWidth: 1,
+      borderColor: c.borderStrong,
+      borderRadius: 4,
+      paddingHorizontal: 4,
+      paddingVertical: 1,
+    },
+    headline: { flex: 1, fontSize: 14, fontWeight: '600', color: c.textSoft },
+    media: { height: 140, marginTop: 10, borderRadius: 8 },
+    body: { fontSize: 13, color: c.textBody, marginTop: 8, lineHeight: 19 },
+    cta: { fontSize: 14, fontWeight: '700', color: c.accent, marginTop: 10 },
+  });

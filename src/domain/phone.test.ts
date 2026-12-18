@@ -2,7 +2,14 @@ import { formatPhone, normalizeOtp, normalizePhone, OTP_LENGTH } from './phone';
 
 describe('normalizePhone', () => {
   it('모든 표기를 한 번호로 모은다 — 갈라지면 계정이 쪼개진다', () => {
-    const same = ['010-6291-8111', '01062918111', '010 6291 8111', '+82 10 6291 8111', '+821062918111', '821062918111'];
+    const same = [
+      '010-6291-8111',
+      '01062918111',
+      '010 6291 8111',
+      '+82 10 6291 8111',
+      '+821062918111',
+      '821062918111',
+    ];
     for (const input of same) {
       expect(normalizePhone(input)).toBe('+821062918111');
     }

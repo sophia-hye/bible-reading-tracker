@@ -27,6 +27,13 @@ export interface GroupSummary {
   readChapters: number;
   /** goalChapters × 멤버 수 */
   totalChapters: number;
+  /**
+   * 이 그룹이 순위를 쓰는지. 만들 때 정하고 바뀌지 않는다.
+   *
+   * 끄면 리더보드를 보여 주지 않는다. 읽은 장 수는 전과 같이 명단에 보인다 -
+   * 가리는 것이 아니라 줄을 세우지 않는 것이다.
+   */
+  showRanking: boolean;
 }
 
 export interface ChallengeSummary {
@@ -48,6 +55,7 @@ export interface CreateGroupInput {
   goalKind: GroupGoalKind;
   goalChapters: number;
   goalDays: number | null;
+  showRanking: boolean;
 }
 
 export interface CreateChallengeInput {

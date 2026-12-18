@@ -3,6 +3,7 @@
 // "성경을 몇 번 통독할 것인가"로 서로 다른 축이며, 둘은 독립적으로 쓰인다.
 
 import { BibleBook } from '../types/bible';
+import { addDays, daysBetween } from './day';
 
 export type GoalScopeKind = 'whole' | 'preset' | 'books';
 
@@ -42,20 +43,6 @@ export interface ReadingGoal {
   days: number;
   /** 시작일 'YYYY-MM-DD'. 빈 문자열이면 아직 시작일이 정해지지 않은 것으로 보고 오늘로 센다 */
   startedOn: string;
-}
-
-// ── 날짜 헬퍼: 타임존 영향을 받지 않도록 UTC 자정 기준으로만 계산한다 ──
-
-function addDays(iso: string, n: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-function daysBetween(from: string, to: string): number {
-  const a = Date.parse(`${from}T00:00:00Z`);
-  const b = Date.parse(`${to}T00:00:00Z`);
-  return Math.round((b - a) / 86_400_000);
 }
 
 /**
@@ -181,11 +168,14 @@ export function goalProgress(
 
   const remaining = Math.max(0, totalChapters - readChapters);
   const done = totalChapters > 0 && readChapters >= totalChapters;
-  const chaptersPerDay = remaining === 0 ? 0 : daysLeft > 0 ? Math.ceil(remaining / daysLeft) : remaining;
+  const chaptersPerDay =
+    remaining === 0 ? 0 : daysLeft > 0 ? Math.ceil(remaining / daysLeft) : remaining;
   // 지나간 날 수(오늘 제외)만큼의 몫. 기간이 끝났으면 전량이 기준이다.
   const settledDays = daysLeft === 0 ? days : elapsedDays - 1;
   const expectedSoFar =
-    days === 0 ? totalChapters : Math.min(totalChapters, Math.round((totalChapters * settledDays) / days));
+    days === 0
+      ? totalChapters
+      : Math.min(totalChapters, Math.round((totalChapters * settledDays) / days));
 
   return {
     totalChapters,

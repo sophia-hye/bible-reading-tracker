@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { bookName, useT } from '../lib/i18n';
 import type { Locale } from '../lib/settings';
 import type { BibleBook } from '../src/types/bible';
+import { useColors, useStyles, type Colors } from '../lib/theme';
 
 interface Props {
   /** 지금 차례대로의 책 목록 */
@@ -26,7 +27,17 @@ interface RowProps {
 }
 
 /** 한 줄 — 자리가 바뀐 줄만 다시 그리도록 memo로 감싼다(완독 목표면 66줄이다) */
-const Row = React.memo(function Row({ book, index, isFirst, isLast, locale, onMove, onMoveToTop }: RowProps) {
+const Row = React.memo(function Row({
+  book,
+  index,
+  isFirst,
+  isLast,
+  locale,
+  onMove,
+  onMoveToTop,
+}: RowProps) {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const t = useT();
   const name = bookName(book, locale);
   const position = index + 1;
@@ -45,7 +56,12 @@ const Row = React.memo(function Row({ book, index, isFirst, isLast, locale, onMo
         accessibilityLabel={t('goal.orderMoveTop', { n: position, name })}
         accessibilityState={{ disabled: isFirst }}
       >
-        <Ionicons name="play-skip-back" size={16} color={isFirst ? '#DAD7D0' : '#555'} style={styles.top} />
+        <Ionicons
+          name="play-skip-back"
+          size={16}
+          color={isFirst ? c.borderStrong : c.textBody}
+          style={styles.top}
+        />
       </Pressable>
       <Pressable
         onPress={() => onMove(index, -1)}
@@ -56,7 +72,7 @@ const Row = React.memo(function Row({ book, index, isFirst, isLast, locale, onMo
         accessibilityLabel={t('goal.orderMoveUp', { n: position, name })}
         accessibilityState={{ disabled: isFirst }}
       >
-        <Ionicons name="chevron-up" size={20} color={isFirst ? '#DAD7D0' : '#555'} />
+        <Ionicons name="chevron-up" size={20} color={isFirst ? c.borderStrong : c.textBody} />
       </Pressable>
       <Pressable
         onPress={() => onMove(index, 1)}
@@ -67,7 +83,7 @@ const Row = React.memo(function Row({ book, index, isFirst, isLast, locale, onMo
         accessibilityLabel={t('goal.orderMoveDown', { n: position, name })}
         accessibilityState={{ disabled: isLast }}
       >
-        <Ionicons name="chevron-down" size={20} color={isLast ? '#DAD7D0' : '#555'} />
+        <Ionicons name="chevron-down" size={20} color={isLast ? c.borderStrong : c.textBody} />
       </Pressable>
     </View>
   );
@@ -78,6 +94,7 @@ const Row = React.memo(function Row({ book, index, isFirst, isLast, locale, onMo
  * 목표 화면이 이미 세로로 스크롤되므로, 드래그를 겹치면 두 제스처가 서로를 빼앗는다.
  */
 export function BookOrderList({ books, onMove, onMoveToTop, locale }: Props) {
+  const styles = useStyles(makeStyles);
   // 한 번 옮길 때마다 콜백 신원이 바뀌면 memo가 헛돈다 — 최신 콜백은 ref로 읽는다
   const latest = useRef({ onMove, onMoveToTop });
   useEffect(() => {
@@ -111,19 +128,26 @@ export function BookOrderList({ books, onMove, onMoveToTop, locale }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  list: { backgroundColor: '#FFF', borderRadius: 14, borderWidth: 1, borderColor: '#EFEDE7', marginTop: 10 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F2F0EB',
-  },
-  position: { width: 28, fontSize: 12, color: '#A8A59E', fontWeight: '600' },
-  name: { flex: 1, fontSize: 15, color: '#222' },
-  arrow: { paddingHorizontal: 8, paddingVertical: 4 },
-  // 아이콘을 세워 '맨 위로'를 가리킨다
-  top: { transform: [{ rotate: '90deg' }] },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    list: {
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      marginTop: 10,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: c.bg,
+    },
+    position: { width: 28, fontSize: 12, color: c.faint, fontWeight: '600' },
+    name: { flex: 1, fontSize: 15, color: c.textSoft },
+    arrow: { paddingHorizontal: 8, paddingVertical: 4 },
+    // 아이콘을 세워 '맨 위로'를 가리킨다
+    top: { transform: [{ rotate: '90deg' }] },
+  });

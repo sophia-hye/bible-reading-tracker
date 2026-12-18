@@ -10,14 +10,19 @@ import { useReadingStore } from '../../../lib/store/readingStore';
 import { BIBLE_BOOKS } from '../../../src/data/bibleData';
 import { depthToInkStep } from '../../../src/domain/cycle';
 import { chapterSizeStep, computeChapterSizeThresholds } from '../../../src/domain/dotSize';
+import { useStyles, useColors, type Colors } from '../../../lib/theme';
 
 const THRESHOLDS = computeChapterSizeThresholds(BIBLE_BOOKS);
 // 잉크 농도 램프: index = inkStep(0..4). 0 = 미독(null), 1→4 = 옅은→짙은 잉크
-const INK: (string | null)[] = [null, '#B7B3AB', '#857F76', '#4F4B45', '#111111'];
+function inkRamp(c: Colors): (string | null)[] {
+  return [null, c.faint, c.muted, c.textBody, c.text];
+}
 
 type Mode = 'current' | 'cumulative';
 
 export default function BookDetailScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const t = useT();
   const router = useRouter();
   const canVerseUnit = usePremiumStore((s) => s.can('verseUnit'));
@@ -43,10 +48,10 @@ export default function BookDetailScreen() {
     const sizeStep = chapterSizeStep(verseCount, THRESHOLDS);
     let fill: string | null;
     if (mode === 'current') {
-      fill = isRead(book.order, chapter) ? '#111111' : null;
+      fill = isRead(book.order, chapter) ? c.text : null;
     } else {
       const step = depthToInkStep(depthOf(book.order, chapter), maxDepth, 4);
-      fill = INK[step] ?? null;
+      fill = inkRamp(c)[step] ?? null;
     }
     return { chapter, sizeStep, fill };
   });
@@ -60,7 +65,7 @@ export default function BookDetailScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="chevron-back" size={26} color="#222" />
+          <Ionicons name="chevron-back" size={26} color={c.textSoft} />
         </Pressable>
         <Text style={styles.title}>{bookName(book, locale)}</Text>
         <Pressable
@@ -70,7 +75,7 @@ export default function BookDetailScreen() {
           }}
           hitSlop={10}
         >
-          <Ionicons name="book-outline" size={22} color="#B91C1C" />
+          <Ionicons name="book-outline" size={22} color={c.accent} />
         </Pressable>
       </View>
       <Text style={styles.count}>
@@ -82,7 +87,10 @@ export default function BookDetailScreen() {
       </Text>
 
       <View style={styles.toggle}>
-        <Pressable style={[styles.segment, mode === 'current' && styles.segmentOn]} onPress={() => setMode('current')}>
+        <Pressable
+          style={[styles.segment, mode === 'current' && styles.segmentOn]}
+          onPress={() => setMode('current')}
+        >
           <Text style={[styles.segmentText, mode === 'current' && styles.segmentTextOn]}>
             {t('bookx.currentCycle')}
           </Text>
@@ -99,7 +107,10 @@ export default function BookDetailScreen() {
 
       <ScrollView contentContainerStyle={styles.content}>
         <DotMatrix
-          title={t('bookx.matrixTitle', { book: bookName(book, locale), n: book.chapterCount })}
+          title={t('bookx.matrixTitle', {
+            book: bookName(book, locale),
+            n: book.chapterCount,
+          })}
           dots={dots}
           onToggle={onDotPress}
         />
@@ -107,9 +118,11 @@ export default function BookDetailScreen() {
         {mode === 'cumulative' && (
           <View style={styles.legend}>
             <Text style={styles.legendLabel}>{t('bookx.legendLow')}</Text>
-            {INK.slice(1).map((c, i) => (
-              <View key={i} style={[styles.legendDot, { backgroundColor: c as string }]} />
-            ))}
+            {inkRamp(c)
+              .slice(1)
+              .map((ink, i) => (
+                <View key={i} style={[styles.legendDot, { backgroundColor: ink as string }]} />
+              ))}
             <Text style={styles.legendLabel}>{t('bookx.legendHigh')}</Text>
           </View>
         )}
@@ -122,22 +135,57 @@ export default function BookDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4 },
-  title: { fontSize: 20, fontWeight: '700', color: '#111' },
-  count: { textAlign: 'center', fontSize: 13, color: '#8A8780', marginTop: 2, marginBottom: 10 },
-  toggle: { flexDirection: 'row', marginHorizontal: 20, backgroundColor: '#EEECE6', borderRadius: 10, padding: 3 },
-  segment: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
-  segmentOn: { backgroundColor: '#FFFFFF' },
-  segmentText: { fontSize: 13, color: '#8A8780', fontWeight: '600' },
-  segmentTextOn: { color: '#111' },
-  verseToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: 20, marginTop: 12 },
-  verseToggleText: { fontSize: 13, color: '#B91C1C', fontWeight: '600' },
-  content: { padding: 20 },
-  legend: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  legendLabel: { fontSize: 11, color: '#A8A59E' },
-  legendDot: { width: 12, height: 12, borderRadius: 6 },
-  hint: { fontSize: 12, color: '#A8A59E', marginTop: 12 },
-  missing: { padding: 24, fontSize: 16, color: '#8A8780' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingTop: 4,
+    },
+    title: { fontSize: 20, fontWeight: '700', color: c.text },
+    count: {
+      textAlign: 'center',
+      fontSize: 13,
+      color: c.muted,
+      marginTop: 2,
+      marginBottom: 10,
+    },
+    toggle: {
+      flexDirection: 'row',
+      marginHorizontal: 20,
+      backgroundColor: c.surfaceAlt,
+      borderRadius: 10,
+      padding: 3,
+    },
+    segment: {
+      flex: 1,
+      paddingVertical: 8,
+      borderRadius: 8,
+      alignItems: 'center',
+    },
+    segmentOn: { backgroundColor: c.surface },
+    segmentText: { fontSize: 13, color: c.muted, fontWeight: '600' },
+    segmentTextOn: { color: c.text },
+    verseToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginHorizontal: 20,
+      marginTop: 12,
+    },
+    verseToggleText: { fontSize: 13, color: c.accent, fontWeight: '600' },
+    content: { padding: 20 },
+    legend: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginTop: 4,
+    },
+    legendLabel: { fontSize: 11, color: c.faint },
+    legendDot: { width: 12, height: 12, borderRadius: 6 },
+    hint: { fontSize: 12, color: c.faint, marginTop: 12 },
+    missing: { padding: 24, fontSize: 16, color: c.muted },
+  });

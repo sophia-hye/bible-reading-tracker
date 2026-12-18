@@ -70,7 +70,9 @@ describe('pickFallerIndices — 떨어지는 글자를 고른다', () => {
   });
 
   it('같은 입력에 같은 결과다 — 렌더마다 다른 글자가 떨어지면 안 된다', () => {
-    expect(pickFallerIndices(depths, FALLER_COUNT)).toEqual(pickFallerIndices(depths, FALLER_COUNT));
+    expect(pickFallerIndices(depths, FALLER_COUNT)).toEqual(
+      pickFallerIndices(depths, FALLER_COUNT),
+    );
   });
 
   it('글자가 요청보다 적으면 있는 만큼만 고른다', () => {

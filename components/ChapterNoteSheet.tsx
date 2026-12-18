@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useT } from '../lib/i18n';
 import { NOTE_MAX_LENGTH } from '../src/domain/note';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 interface Props {
   visible: boolean;
@@ -31,6 +32,8 @@ interface Props {
  * 남아 있으면 엉뚱한 장에 덮어쓴다.
  */
 export function ChapterNoteSheet({ visible, title, note, onSave, onClose }: Props) {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const t = useT();
   const [draft, setDraft] = useState(note ?? '');
 
@@ -50,7 +53,7 @@ export function ChapterNoteSheet({ visible, title, note, onSave, onClose }: Prop
           <View style={styles.head}>
             <Text style={styles.title}>{title}</Text>
             <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
-              <Ionicons name="close" size={24} color="#222" />
+              <Ionicons name="close" size={24} color={c.textSoft} />
             </Pressable>
           </View>
 
@@ -59,7 +62,7 @@ export function ChapterNoteSheet({ visible, title, note, onSave, onClose }: Prop
             value={draft}
             onChangeText={setDraft}
             placeholder={t('reader.notePlaceholder')}
-            placeholderTextColor="#B3B0A9"
+            placeholderTextColor={c.faint}
             multiline
             maxLength={NOTE_MAX_LENGTH}
             textAlignVertical="top"
@@ -72,7 +75,11 @@ export function ChapterNoteSheet({ visible, title, note, onSave, onClose }: Prop
             </Text>
             <View style={styles.actions}>
               {note !== null && (
-                <Pressable style={styles.ghost} onPress={() => onSave('')} accessibilityRole="button">
+                <Pressable
+                  style={styles.ghost}
+                  onPress={() => onSave('')}
+                  accessibilityRole="button"
+                >
                   <Text style={styles.ghostText}>{t('reader.noteDelete')}</Text>
                 </Pressable>
               )}
@@ -92,42 +99,56 @@ export function ChapterNoteSheet({ visible, title, note, onSave, onClose }: Prop
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 24,
-  },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontSize: 17, fontWeight: '700', color: '#111' },
-  input: {
-    marginTop: 14,
-    minHeight: 150,
-    maxHeight: 280,
-    fontSize: 15,
-    lineHeight: 23,
-    color: '#222',
-    backgroundColor: '#FAF9F6',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E7E4DC',
-    padding: 14,
-  },
-  foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
-  counter: { fontSize: 12, color: '#A8A59E' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  ghost: { paddingHorizontal: 14, paddingVertical: 10 },
-  ghostText: { fontSize: 14, color: '#8A8780', fontWeight: '600' },
-  primary: {
-    backgroundColor: '#B91C1C',
-    borderRadius: 10,
-    paddingHorizontal: 22,
-    paddingVertical: 11,
-  },
-  primaryOff: { backgroundColor: '#D8D4CC' },
-  primaryText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      justifyContent: 'flex-end',
+      backgroundColor: 'rgba(0,0,0,0.35)',
+    },
+    sheet: {
+      backgroundColor: c.surface,
+      borderTopLeftRadius: 18,
+      borderTopRightRadius: 18,
+      paddingHorizontal: 20,
+      paddingTop: 16,
+      paddingBottom: 24,
+    },
+    head: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    title: { fontSize: 17, fontWeight: '700', color: c.text },
+    input: {
+      marginTop: 14,
+      minHeight: 150,
+      maxHeight: 280,
+      fontSize: 15,
+      lineHeight: 23,
+      color: c.textSoft,
+      backgroundColor: c.bg,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: 14,
+    },
+    foot: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 14,
+    },
+    counter: { fontSize: 12, color: c.faint },
+    actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    ghost: { paddingHorizontal: 14, paddingVertical: 10 },
+    ghostText: { fontSize: 14, color: c.muted, fontWeight: '600' },
+    primary: {
+      backgroundColor: c.accent,
+      borderRadius: 10,
+      paddingHorizontal: 22,
+      paddingVertical: 11,
+    },
+    primaryOff: { backgroundColor: c.borderStrong },
+    primaryText: { fontSize: 15, fontWeight: '700', color: c.onAccent },
+  });

@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -15,9 +16,10 @@ import { effectiveGoal, findGoalPreset, goalBooks, goalProgress } from '../../sr
 import { readingSequence } from '../../src/domain/readingOrder';
 import { recommendNext } from '../../src/domain/recommend';
 import { progressSummary } from '../../src/domain/progress';
-import { currentStreak } from '../../src/domain/streak';
+import { currentStreak, longestStreak } from '../../src/domain/streak';
 import { weekDates } from '../../src/domain/week';
 import { defaultMissionTarget } from '../../src/domain/cycle';
+import { useStyles, useColors, type Colors } from '../../lib/theme';
 
 const WEEKDAYS_KO = ['월', '화', '수', '목', '금', '토', '일'];
 const WEEKDAYS_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -31,17 +33,24 @@ function utcToday(): string {
 function formatDate(locale: 'ko' | 'en'): string {
   const d = new Date();
   if (locale === 'en') {
-    return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+    return d.toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+    });
   }
   const days = ['일', '월', '화', '수', '목', '금', '토'];
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${days[d.getDay()]}요일`;
 }
 
 export default function HomeScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const locale = useLocale();
-  const { ready, cycle, completed, entries, isRead, readDates, settings, version } = useReadingStore();
+  const { ready, cycle, completed, entries, isRead, readDates, settings, version } =
+    useReadingStore();
 
   // 미션 목표는 역본을 합친 완독 횟수 기준이다(§3.4a) — 미션 화면과 같은 값을 보여야 한다
   const missionTarget = settings.missionTarget ?? defaultMissionTarget(completed + 1);
@@ -71,7 +80,13 @@ export default function HomeScreen() {
   const dailyChapters = Math.min(MAX_DAILY_CHAPTERS, Math.max(1, goalStats.chaptersPerDay));
   // 목표가 범위를, 읽기 순서가 그 범위를 지나는 차례를 정한다 (FR-04/FR-04a)
   const sequence = useMemo(
-    () => readingSequence(BIBLE_BOOKS, goalBooks(goal, BIBLE_BOOKS), settings.order, settings.customOrder),
+    () =>
+      readingSequence(
+        BIBLE_BOOKS,
+        goalBooks(goal, BIBLE_BOOKS),
+        settings.order,
+        settings.customOrder,
+      ),
     // 홈은 스토어 전체를 구독한다 — 체크 하나마다 66권을 다시 세우지 않도록 목표·순서가 바뀔 때만 계산한다
     [goal, settings.order, settings.customOrder],
   );
@@ -101,6 +116,13 @@ export default function HomeScreen() {
       : `${t('home.goalPace', { n: goalStats.chaptersPerDay })} · ${t('home.goalDaysLeft', { n: goalStats.daysLeft })}`;
 
   const streak = currentStreak(readDates, today);
+  /*
+    한 번 끊기면 이 숫자는 0으로 돌아간다. 그 자리에 "계속 이어가요"만 떠 있으면 쌓아 온
+    것이 없는 셈이 되어, 끊긴 사람에게 가장 모진 말이 된다. 그래서 지금이 제 최고가
+    아닐 때는 최장 기록을 대신 내민다 - 다시 넘어설 데가 있다는 뜻이다.
+    (줄의 글 조각 수는 그대로 둔다 - 작은 화면에서 이 줄이 잘리기 쉽다)
+  */
+  const best = useMemo(() => longestStreak(readDates), [readDates]);
   const readSet = new Set(readDates);
   const week = weekDates(today);
   const weekdays = locale === 'en' ? WEEKDAYS_EN : WEEKDAYS_KO;
@@ -152,7 +174,18 @@ export default function HomeScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.topRow}>
           <Text style={styles.today}>{t('home.today')}</Text>
-          <Text style={styles.date}>{formatDate(locale)}</Text>
+          <View style={styles.topRight}>
+            <Text style={styles.date}>{formatDate(locale)}</Text>
+            {/* 설정은 탭 한 칸을 쓰지 않는다 - 왜인지는 app/more.tsx에 적어 두었다 */}
+            <Pressable
+              onPress={() => router.push('/more')}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel={t('more.title')}
+            >
+              <Ionicons name="settings-outline" size={21} color={c.muted} />
+            </Pressable>
+          </View>
         </View>
 
         <Pressable style={styles.ringWrap} onPress={() => router.push('/overview')}>
@@ -165,20 +198,26 @@ export default function HomeScreen() {
         </Pressable>
         {/* 링·구약/신약 바·목표 진도·오늘의 읽기는 모두 지금 고른 역본의 기록이다(설계 §3.4a).
             역본을 바꾸면 수치가 통째로 달라지므로, 표시가 없으면 "진도가 사라졌다"로 읽힌다. */}
-        <Text style={styles.versionNote}>{t('home.versionNote', { version: labelFor(version) })}</Text>
+        <Text style={styles.versionNote}>
+          {t('home.versionNote', { version: labelFor(version) })}
+        </Text>
 
         <View style={styles.bars}>
           <View style={styles.barCol}>
             <View style={styles.barHead}>
               <Text style={styles.barLabel}>{t('home.ot')}</Text>
-              <Text style={styles.barPct}>{Math.round((summary.otRead / OT_TOTAL_CHAPTERS) * 100)}%</Text>
+              <Text style={styles.barPct}>
+                {Math.round((summary.otRead / OT_TOTAL_CHAPTERS) * 100)}%
+              </Text>
             </View>
             <BookProgressBar percent={summary.otRead / OT_TOTAL_CHAPTERS} />
           </View>
           <View style={styles.barCol}>
             <View style={styles.barHead}>
               <Text style={styles.barLabel}>{t('home.nt')}</Text>
-              <Text style={styles.barPct}>{Math.round((summary.ntRead / NT_TOTAL_CHAPTERS) * 100)}%</Text>
+              <Text style={styles.barPct}>
+                {Math.round((summary.ntRead / NT_TOTAL_CHAPTERS) * 100)}%
+              </Text>
             </View>
             <BookProgressBar percent={summary.ntRead / NT_TOTAL_CHAPTERS} />
           </View>
@@ -191,20 +230,27 @@ export default function HomeScreen() {
             <Text style={styles.cardTitle} numberOfLines={1}>
               {/* 완독 횟수는 역본을 합친 수다 — 이 역본의 회차 번호(cycle - 1)로 말하면
                   개역한글 1독 + WEB 1독을 한 사람에게 "1독 완료"로 줄어 보인다 */}
-              {recLabel ?? (completed > 0 ? t('home.roundDone', { n: completed }) : t('home.allDone'))}
+              {recLabel ??
+                (completed > 0 ? t('home.roundDone', { n: completed }) : t('home.allDone'))}
             </Text>
             {rec && recLabel ? (
-              <Text style={styles.cardSub}>{t('home.readingMeta', { n: rec.count, min: rec.count * 4 })}</Text>
+              <Text style={styles.cardSub}>
+                {t('home.readingMeta', { n: rec.count, min: rec.count * 4 })}
+              </Text>
             ) : null}
           </View>
           <Pressable
             style={styles.cardBtn}
             onPress={() =>
-              rec ? router.push(`/reader/${rec.bookOrder}/${rec.startChapter}`) : router.push('/tracker')
+              rec
+                ? router.push(`/reader/${rec.bookOrder}/${rec.startChapter}`)
+                : router.push('/records')
             }
             accessibilityRole="button"
           >
-            <Text style={styles.cardBtnText}>{rec ? t('home.readNow') : t('home.openTracker')}</Text>
+            <Text style={styles.cardBtnText}>
+              {rec ? t('home.readNow') : t('home.openTracker')}
+            </Text>
           </Pressable>
         </View>
 
@@ -219,7 +265,12 @@ export default function HomeScreen() {
             <Text style={styles.goalScope}>{scopeLabel} ›</Text>
           </View>
           <View style={styles.goalRight}>
-            <Text style={[styles.goalStatus, (goalStats.behind > 0 || goalStats.overdue) && styles.goalBehind]}>
+            <Text
+              style={[
+                styles.goalStatus,
+                (goalStats.behind > 0 || goalStats.overdue) && styles.goalBehind,
+              ]}
+            >
               {goalStatus}
             </Text>
             <Text style={styles.goalMeta}>{goalMeta}</Text>
@@ -228,15 +279,28 @@ export default function HomeScreen() {
 
         <View style={styles.streakRow}>
           <Text style={styles.streakText}>{t('home.dayStreak', { n: streak })}</Text>
-          <Text style={styles.streakHint}>{t('home.keepGoing')}</Text>
+          <Text style={styles.streakHint}>
+            {best > streak ? t('home.bestStreak', { n: best }) : t('home.keepGoing')}
+          </Text>
         </View>
 
-        <Pressable style={styles.missionRow} onPress={() => router.push('/mission')}>
-          <Text style={styles.missionLabel}>{t('home.nextMission')}</Text>
-          <Text style={styles.missionValue}>
-            {missionTarget != null ? t('home.missionGoal', { n: missionTarget }) : t('home.setGoal')} ›
-          </Text>
-        </Pressable>
+        {/*
+          다음 미션은 목표를 다 읽은 날에만 내민다.
+          늘 띄워 두면 1독도 끝내지 않은 사람에게 날마다 "다음은 3독"이 보인다 — 오늘 읽을
+          분량 옆에서 그것은 격려가 아니라 짐이다. 다 읽은 자리에서야 다음 목표가 할 말이 된다.
+          평소에 바꾸고 싶으면 더보기 > 회독 목표로 갈 수 있다(app/(tabs)/more.tsx).
+        */}
+        {goalStats.done ? (
+          <Pressable style={styles.missionRow} onPress={() => router.push('/mission')}>
+            <Text style={styles.missionLabel}>{t('home.nextMission')}</Text>
+            <Text style={styles.missionValue}>
+              {missionTarget != null
+                ? t('home.missionGoal', { n: missionTarget })
+                : t('home.setGoal')}{' '}
+              ›
+            </Text>
+          </Pressable>
+        ) : null}
 
         {/* 이번 주 */}
         <Text style={styles.section}>{t('home.thisWeek')}</Text>
@@ -263,54 +327,141 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  content: { padding: 20, paddingBottom: 40 },
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
-  today: { fontSize: 13, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase' },
-  date: { fontSize: 13, color: '#8A8780' },
-  ringWrap: { alignItems: 'center', marginVertical: 16 },
-  versionNote: { fontSize: 12, color: '#8A8780', textAlign: 'center', marginTop: 6 },
-  ringHint: { fontSize: 12, color: '#A8A59E', marginTop: 8 },
-  bars: { flexDirection: 'row', gap: 16, marginTop: 4 },
-  barCol: { flex: 1 },
-  barHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
-  barLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, color: '#8A8780' },
-  barPct: { fontSize: 12, color: '#444', fontWeight: '600' },
-  goalRow: { flexDirection: 'row', alignItems: 'center', marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
-  goalLeft: { flex: 1 },
-  goalRight: { alignItems: 'flex-end' },
-  goalLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, color: '#8A8780' },
-  goalScope: { fontSize: 16, fontWeight: '700', color: '#111', marginTop: 3 },
-  goalStatus: { fontSize: 14, fontWeight: '700', color: '#111' },
-  goalBehind: { color: '#B91C1C' },
-  goalMeta: { fontSize: 12, color: '#A8A59E', marginTop: 3 },
-  streakRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
-  streakText: { fontSize: 16, fontWeight: '700', color: '#111' },
-  streakHint: { fontSize: 13, color: '#A8A59E' },
-  missionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: '#ECEAE4' },
-  missionLabel: { fontSize: 14, color: '#8A8780' },
-  missionValue: { fontSize: 15, fontWeight: '700', color: '#B91C1C' },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#1A1A1A',
-    borderRadius: 16,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    marginTop: 18,
-  },
-  cardLeft: { flex: 1, paddingRight: 12 },
-  cardLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2, color: '#9A968E', textTransform: 'uppercase' },
-  cardTitle: { fontSize: 20, fontWeight: '700', color: '#FFF', marginTop: 4 },
-  cardSub: { fontSize: 13, color: '#B9B5AD', marginTop: 3 },
-  cardBtn: { backgroundColor: '#FFF', borderRadius: 22, paddingHorizontal: 18, paddingVertical: 10 },
-  cardBtnText: { fontSize: 14, fontWeight: '700', color: '#111' },
-  section: { fontSize: 12, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase', marginTop: 28, marginBottom: 14 },
-  week: { flexDirection: 'row', justifyContent: 'space-between' },
-  dayCol: { alignItems: 'center', gap: 8 },
-  dayDot: { width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: '#D8D5CE', backgroundColor: 'transparent' },
-  dayDotFilled: { backgroundColor: '#111', borderColor: '#111' },
-  dayDotToday: { borderColor: '#111' },
-  dayLabel: { fontSize: 12, color: '#A8A59E' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    content: { padding: 20, paddingBottom: 40 },
+    topRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginTop: 4,
+    },
+    today: {
+      fontSize: 13,
+      fontWeight: '700',
+      letterSpacing: 1,
+      color: c.muted,
+      textTransform: 'uppercase',
+    },
+    date: { fontSize: 13, color: c.muted },
+    topRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    ringWrap: { alignItems: 'center', marginVertical: 16 },
+    versionNote: {
+      fontSize: 12,
+      color: c.muted,
+      textAlign: 'center',
+      marginTop: 6,
+    },
+    ringHint: { fontSize: 12, color: c.faint, marginTop: 8 },
+    bars: { flexDirection: 'row', gap: 16, marginTop: 4 },
+    barCol: { flex: 1 },
+    barHead: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 5,
+    },
+    barLabel: {
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.5,
+      color: c.muted,
+    },
+    barPct: { fontSize: 12, color: c.textBody, fontWeight: '600' },
+    goalRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginTop: 20,
+      paddingTop: 16,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    goalLeft: { flex: 1 },
+    goalRight: { alignItems: 'flex-end' },
+    goalLabel: {
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.5,
+      color: c.muted,
+    },
+    goalScope: { fontSize: 16, fontWeight: '700', color: c.text, marginTop: 3 },
+    goalStatus: { fontSize: 14, fontWeight: '700', color: c.text },
+    goalBehind: { color: c.accent },
+    goalMeta: { fontSize: 12, color: c.faint, marginTop: 3 },
+    streakRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      marginTop: 20,
+      paddingTop: 16,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    streakText: { fontSize: 16, fontWeight: '700', color: c.text },
+    streakHint: { fontSize: 13, color: c.faint },
+    missionRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginTop: 14,
+      paddingTop: 14,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    missionLabel: { fontSize: 14, color: c.muted },
+    missionValue: { fontSize: 15, fontWeight: '700', color: c.accent },
+    card: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: c.darkCard,
+      borderRadius: 16,
+      paddingHorizontal: 18,
+      paddingVertical: 14,
+      marginTop: 18,
+    },
+    cardLeft: { flex: 1, paddingRight: 12 },
+    cardLabel: {
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 1.2,
+      color: c.muted,
+      textTransform: 'uppercase',
+    },
+    cardTitle: {
+      fontSize: 20,
+      fontWeight: '700',
+      color: c.onDark,
+      marginTop: 4,
+    },
+    cardSub: { fontSize: 13, color: c.faint, marginTop: 3 },
+    cardBtn: {
+      // 어두운 카드 위의 알약 단추 - 두 테마 모두에서 카드보다 밝아야 눈에 띈다
+      backgroundColor: c.onDark,
+      borderRadius: 22,
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+    },
+    cardBtnText: { fontSize: 14, fontWeight: '700', color: c.darkCard },
+    section: {
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 1,
+      color: c.muted,
+      textTransform: 'uppercase',
+      marginTop: 28,
+      marginBottom: 14,
+    },
+    week: { flexDirection: 'row', justifyContent: 'space-between' },
+    dayCol: { alignItems: 'center', gap: 8 },
+    dayDot: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      borderWidth: 1.5,
+      borderColor: c.borderStrong,
+      backgroundColor: 'transparent',
+    },
+    dayDotFilled: { backgroundColor: c.text, borderColor: c.text },
+    dayDotToday: { borderColor: c.text },
+    dayLabel: { fontSize: 12, color: c.faint },
+  });

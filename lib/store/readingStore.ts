@@ -48,6 +48,8 @@ import { isBundledTranslation, toTranslation } from '../bibleText';
 import { syncRemindersFromSettings, type ReminderSyncResult } from '../notifications';
 import { deviceId, deviceKind } from '../device';
 import { createSupabaseRemote } from '../remote/supabaseRemote';
+import { mergeSettings, syncedPart, SYNCED_FIELDS } from '../settingsSync';
+import type { RemoteSettingsApi } from '../../src/services/remote';
 import { usePremiumStore } from './premiumStore';
 import {
   AppSettings,
@@ -67,10 +69,24 @@ import { GUEST_USER } from '../../src/domain/userId';
 /** 로그인하지 않은 사용자의 user_id. 화면에서도 "게스트인가"를 이 값으로 판정한다 */
 export const GUEST = GUEST_USER;
 const remote = isSupabaseConfigured ? createSupabaseRemote() : null;
+
+/**
+ * 동기화가 도는 동안 또 요청이 들어왔는가. 끝난 뒤 한 번만 더 돈다 (sync 참조).
+ * 되풀이로 빠지지 않는 까닭: 한 번 더 도는 그 회차에는 올릴 것도 받을 것도 남지 않아
+ * 아무도 다시 요청하지 않는다.
+ */
+let syncAgain = false;
+/** 돌고 있는 동기화. 겹쳐 부른 쪽이 결과를 함께 기다릴 수 있게 들고 있는다 */
+let syncInFlight: Promise<boolean> | null = null;
 const now = () => new Date().toISOString();
 
 /** 이 설정이 바뀌면 OS 알림 스케줄을 다시 예약해야 한다 */
-const REMINDER_KEYS: (keyof AppSettings)[] = ['reminderOn', 'reminderTime', 'reminderDays', 'locale'];
+const REMINDER_KEYS: (keyof AppSettings)[] = [
+  'reminderOn',
+  'reminderTime',
+  'reminderDays',
+  'locale',
+];
 
 interface ReadingStore {
   ready: boolean;
@@ -111,12 +127,28 @@ interface ReadingStore {
   clearBadge: () => void;
   clearDeviceKicked: () => void;
   clearNewPass: () => void;
-  updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   /**
-   * 통독 목표(범위·기간) 저장. 읽기 순서를 함께 넘기면 한 번의 쓰기로 묶는다 —
+   * 설정 저장. 계정을 따라다니는 값이 바뀌면 곧바로 서버에 올린다 — 목표를 바꾼 사람이
+   * 동기화 버튼을 따로 눌러야 다른 기기에 닿는다면, 누르지 않은 사람에게는 기능이 없는
+   * 것과 같다. 버튼은 그대로 둔다(올라가지 못한 변경을 손으로 밀어 넣는 길).
+   *
+   * `askPermission`을 false로 주면 알림 권한 팝업을 띄우지 않고, `autoSync`를 false로
+   * 주면 올리지 않는다 — 둘 다 동기화가 **서버에서 받은** 설정을 내려 적을 때 쓴다.
+   * 사람이 그 화면에서 알림을 켠 것이 아니므로 팝업이 뜨면 영문을 알 수 없고,
+   * 방금 받은 값을 그대로 되돌려 보내는 왕복도 할 일이 없다.
+   */
+  updateSettings: (
+    patch: Partial<AppSettings>,
+    options?: { askPermission?: boolean; autoSync?: boolean },
+  ) => Promise<void>;
+  /**
+   * 통독 목표(범위·기간) 저장. 읽기 순서와 역본을 함께 넘기면 한 번의 쓰기로 묶는다 —
    * 목표만 저장되고 순서가 빠지면 "저장 실패"를 알리면서 절반은 저장된 상태가 된다.
    */
-  setGoal: (goal: ReadingGoal, reading?: { order: ReadingOrder; customOrder: number[] }) => Promise<void>;
+  setGoal: (
+    goal: ReadingGoal,
+    reading?: { order: ReadingOrder; customOrder: number[]; translation?: string },
+  ) => Promise<void>;
   /** 읽음 체크 단위 전환 */
   setCheckUnit: (unit: CheckUnit) => Promise<void>;
   /** 현재 설정으로 OS 알림 스케줄을 재예약. requestPermission=true면 권한 팝업 허용 */
@@ -153,7 +185,11 @@ interface ReadingStore {
    * (순서의 근거: src/services/accountService.ts).
    */
   deleteAccount: () => Promise<void>;
-  sync: () => Promise<void>;
+  /**
+   * 쌓인 변경을 올린다. **올렸는지 돌려준다** — 오프라인 오류는 삼키지만(로컬 우선),
+   * 삼킨 것을 성공으로 말하지는 않는다. 로그아웃 직전처럼 올렸는지가 중요한 자리가 있다.
+   */
+  sync: () => Promise<boolean>;
 }
 
 function maxOf(depth: Map<string, number>): number {
@@ -334,7 +370,9 @@ async function adoptSession(
   const settings = await adoptSettings(uid, get().settings);
   set({ email, phone, settings, ...loadFor(uid, toTranslation(settings.translation)) });
   // 계정이 바뀌면 알림 시각도 그 계정의 것이다
-  void get().syncReminders().catch(() => undefined);
+  void get()
+    .syncReminders()
+    .catch(() => undefined);
   // 부여는 계정에 붙는다 — 로그인한 그 자리에서 다시 읽지 않으면 아직 무료로 보인다 (FR-63)
   void usePremiumStore.getState().refreshGrant();
   await get().sync();
@@ -364,7 +402,13 @@ function openNextPass(userId: string, version: BibleVersion, settings: AppSettin
   const { currentCycle } = getCycleState(driver, userId, version);
   if (passes < currentCycle) return null;
   const opened = passes + 1;
-  upsertCycleState(driver, userId, version, { currentCycle: opened, completedCycles: passes }, now());
+  upsertCycleState(
+    driver,
+    userId,
+    version,
+    { currentCycle: opened, completedCycles: passes },
+    now(),
+  );
   return opened;
 }
 
@@ -377,7 +421,9 @@ function afterChapterWrite(
   const next = loadFor(userId, version);
   // 새로 획득한 배지 감지 (모달 트리거). 한 번에 여럿이 열릴 때는 **목록 뒤쪽**을 고른다 —
   // 배지 목록은 쉬운 것에서 귀한 것 순이라, 시편을 끝낸 사람에게 "열 장"을 보여 주지 않는다
-  const fresh = [...BADGES].reverse().find((b) => next.badges.has(b.key) && !prevBadges.has(b.key))?.key ?? null;
+  const fresh =
+    [...BADGES].reverse().find((b) => next.badges.has(b.key) && !prevBadges.has(b.key))?.key ??
+    null;
   // 완독 축하는 역본을 합친 수(state.completed)끼리 비교한다 —
   // 역본별 수와 합계를 섞으면 두 역본을 읽는 사용자에게는 영원히 안 뜬다
   set({
@@ -389,6 +435,31 @@ function afterChapterWrite(
   });
   // 온라인이면 백그라운드 동기화 (실패해도 무시 — 오프라인 우선)
   if (remote && userId !== GUEST) void get().sync();
+}
+
+/**
+ * 설정 한 덩어리를 서버와 맞춘다 (FR-12).
+ *
+ * 읽음 기록·메모·하이라이트 뒤에 선다. 서버에 설정 표가 아직 없는 설치에서는 여기서
+ * 던지는데, 그때 진도는 이미 올라가 있어야 한다. 받은 설정은 updateSettings로 적는다 —
+ * 역본이 바뀌면 점·진도를 그 역본 것으로 다시 읽고 리마인더도 OS 스케줄에 반영해야 하는데,
+ * 그 일이 전부 거기 한 벌 있다. 권한 팝업만 막는다(askPermission: false).
+ */
+async function syncSettings(
+  get: () => ReadingStore,
+  userId: string,
+  api: RemoteSettingsApi,
+): Promise<void> {
+  const { patch, push } = mergeSettings(get().settings, await api.pullUserSettings(userId));
+  if (patch !== null) await get().updateSettings(patch, { askPermission: false, autoSync: false });
+  if (!push) return;
+  // 올리는 값은 적용 뒤의 설정이다 — patch를 적었다면 그쪽이 최신이다
+  const settings = get().settings;
+  await api.pushUserSettings({
+    userId,
+    settings: { ...syncedPart(settings) },
+    updatedAt: settings.updatedAt,
+  });
 }
 
 export const useReadingStore = create<ReadingStore>((set, get) => ({
@@ -451,31 +522,47 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
         ? await loadSettings(GUEST)
         : await adoptSettings(userId, await loadSettings(GUEST));
     // 본문 정리 로직이 바뀌면 기존(잘못된) 캐시 1회 무효화
+    /*
+      아래 세 번의 저장은 **사람이 고친 것이 아니라** 이 기기의 상태를 손보는 일이다.
+      그래서 고친 시각(updatedAt)을 그대로 둔다. 여기서 지금 시각을 찍으면 막 깐 새 폰이
+      "방금 설정을 고친 기기"가 되어, 계정에 쌓아 둔 목표를 제 기본값으로 덮어 버린다
+      (특히 goalStartedOn은 새 설치마다 반드시 한 번 찍힌다). 사람의 선택은 온보딩·목표·
+      알림 화면이 updateSettings로 적고, 그쪽은 시각을 찍는다.
+    */
+    const keepStamp = () => ({ updatedAt: settings.updatedAt });
     if ((settings.verseCacheVersion ?? 0) < VERSE_CACHE_VERSION) {
       clearVerseCache(getDriver());
-      settings = await saveSettings(userId, { verseCacheVersion: VERSE_CACHE_VERSION });
+      settings = await saveSettings(userId, {
+        verseCacheVersion: VERSE_CACHE_VERSION,
+        ...keepStamp(),
+      });
     }
     // 0.9.x의 'KJV' 등 번들에 없는 역본 설정을 저장소에서도 한 번 정리한다
     if (!isBundledTranslation(settings.translation)) {
-      settings = await saveSettings(userId, { translation: toTranslation(settings.translation) });
+      settings = await saveSettings(userId, {
+        translation: toTranslation(settings.translation),
+        ...keepStamp(),
+      });
     }
     const version = toTranslation(settings.translation);
     // 역본 차원이 없던 때의 기록을 지금 보고 있는 역본 것으로 확정한다 (1회, 설계 §3.4)
     claimLegacyVersion(getDriver(), version);
     // 목표 시작일을 한 번 못박는다 — 비어 있으면 기한이 날마다 밀려 진도 기준이 흐려진다
     if (!settings.goalStartedOn) {
-      settings = await saveSettings(userId, { goalStartedOn: todayISO() });
+      settings = await saveSettings(userId, { goalStartedOn: todayISO(), ...keepStamp() });
     }
     set({ ready: true, settings, email, phone, deviceKicked, ...loadFor(userId, version) });
     // 저장된 리마인더 설정을 OS 스케줄에 재반영 (권한 팝업은 띄우지 않음)
     // 이미 syncReminders 내부에서 로깅하므로 여기서는 미처리 거부만 막는다
-    void get().syncReminders().catch(() => undefined);
+    void get()
+      .syncReminders()
+      .catch(() => undefined);
     if (remote && userId !== GUEST) await get().sync();
     // 불변식 강제: 장 읽음 = 그 장의 절을 모두 읽음. 절이 덜 찬 장은 안읽음 처리.
     get().reconcileChapters();
   },
 
-  updateSettings: async (patch) => {
+  updateSettings: async (patch, options = {}) => {
     const settings = await saveSettings(get().userId, patch);
     set({ settings });
     // 역본을 바꾸면 읽음 기록이 통째로 달라진다 — 점·진도·추천을 그 역본 것으로 다시 읽는다
@@ -490,7 +577,17 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     }
     if (REMINDER_KEYS.some((key) => key in patch)) {
       // 사용자가 알림을 켜는 변경일 때만 권한 팝업을 띄운다 (온보딩·알림 화면 공통 경로)
-      await get().syncReminders({ requestPermission: patch.reminderOn === true });
+      const ask = options.askPermission !== false && patch.reminderOn === true;
+      await get().syncReminders({ requestPermission: ask });
+    }
+    /*
+      계정을 따라다니는 값이 바뀌었을 때만 올린다. 말(locale)이나 온보딩 완료처럼 기기에
+      남는 값까지 올리면, 내용은 그대로인데 서버의 시각만 밀려 다른 기기가 받을 것도 없는
+      동기화를 하게 된다. 실패는 삼킨다 - 오프라인이어도 설정은 이미 기기에 저장됐고,
+      다음 동기화(앱 시작·장 읽기·동기화 버튼)가 밀린 변경을 가져간다.
+    */
+    if (options.autoSync !== false && SYNCED_FIELDS.some((key) => key in patch)) {
+      if (remote && get().userId !== GUEST) void get().sync();
     }
   },
 
@@ -510,6 +607,9 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     await get().updateSettings({
       ...goalToSettings(goal),
       ...(reading ? { order: reading.order, customOrder: [...reading.customOrder] } : {}),
+      // 역본이 바뀌면 updateSettings가 그 역본의 기록으로 점·진도를 다시 읽는다.
+      // 아래 openNextPass가 보는 version도 그때 이미 새 역본이다.
+      ...(reading?.translation ? { translation: reading.translation } : {}),
     });
     // 이미 다 읽어 둔 범위를 목표로 고르면 그 자리에서 새 회차를 연다 — 아니면 다 채워진
     // 트래커를 보며 체크할 곳이 없다
@@ -522,7 +622,6 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     await get().updateSettings({ checkUnit: unit });
   },
 
-
   setMission: async (target) => {
     await get().updateSettings({ missionTarget: target });
   },
@@ -530,7 +629,9 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   reconcileChapters: () => {
     const driver = getDriver();
     const { userId, version, cycle } = get();
-    const readChapters = getReadingEntries(driver, userId, version).filter((e) => e.cycle === cycle && e.read);
+    const readChapters = getReadingEntries(driver, userId, version).filter(
+      (e) => e.cycle === cycle && e.read,
+    );
     let cleared = 0;
     for (const e of readChapters) {
       const book = BIBLE_BOOKS.find((b) => b.order === e.bookOrder);
@@ -553,7 +654,15 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
     // 절 데이터는 건드리지 않는다 — 절 체크 변화에 맞춰 장 행만 따라가는 경로다
     const { cycle, readKeys, userId, version } = get();
     const willRead = !readKeys.has(chapterKey(bookOrder, chapter));
-    setChapterRead(getDriver(), { userId, version, cycle, bookOrder, chapter, read: willRead, now: now() });
+    setChapterRead(getDriver(), {
+      userId,
+      version,
+      cycle,
+      bookOrder,
+      chapter,
+      read: willRead,
+      now: now(),
+    });
     afterChapterWrite(get, set);
   },
 
@@ -595,17 +704,51 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
   },
 
   sync: async () => {
-    const { userId, syncing } = get();
-    if (!remote || userId === GUEST) return;
-    // 이미 돌고 있으면 겹치지 않는다 — 두 동기화가 서로의 커서·상태를 덮어쓴다
-    if (syncing) return;
-    set({ syncing: true });
-    try {
-      await runSync(getDriver(), remote, userId, now());
-    } catch {
-      // 오프라인/네트워크 오류는 무시 (로컬 우선)
+    const { userId } = get();
+    // 올릴 서버가 없거나 게스트면 올릴 것이 없다 — 못 올린 것과는 다르다
+    if (!remote || userId === GUEST) return true;
+    /*
+      이미 돌고 있으면 겹치지 않는다 — 두 동기화가 서로의 커서·상태를 덮어쓴다.
+      대신 "한 번 더"를 적어 두고 끝난 뒤에 돈다. 그냥 돌아서면 돌고 있는 동안 고친 설정이
+      조용히 빠진다: 목표를 바꾸면 곧바로 동기화가 걸리는데, 그 직전 장을 하나 읽어 이미
+      동기화가 돌고 있었다면 그 목표는 다음에 무언가를 할 때까지 서버에 닿지 않는다.
+      몇 번을 겹쳐 부르든 한 번만 더 돈다(한 칸짜리 대기표).
+    */
+    /*
+      이미 돌고 있으면 **그것이 끝나기를 함께 기다린다**. 그냥 돌아서면 부른 쪽은 올렸는지
+      모르면서 올렸다고 믿는데, 로그아웃 직전이라면 그 믿음이 비싸다.
+    */
+    if (syncInFlight !== null) {
+      syncAgain = true;
+      return syncInFlight;
     }
-    set({ syncing: false, ...loadFor(get().userId, get().version) });
+
+    const run = (async (): Promise<boolean> => {
+      set({ syncing: true });
+      let ok = true;
+      try {
+        await runSync(getDriver(), remote, userId, now());
+        await syncSettings(get, userId, remote);
+      } catch (error) {
+        // 오프라인/네트워크 오류로는 멈추지 않는다 (로컬 우선). 다만 올리지 못했다는 것은
+        // 사실대로 돌려준다 — 삼킨 것을 성공으로 말하지 않는다
+        console.warn('동기화에 실패했습니다:', error);
+        ok = false;
+      }
+      set({ syncing: false, ...loadFor(get().userId, get().version) });
+      return ok;
+    })();
+
+    syncInFlight = run;
+    try {
+      return await run;
+    } finally {
+      syncInFlight = null;
+      if (syncAgain) {
+        syncAgain = false;
+        void get().sync();
+      }
+    }
   },
 
   signIn: async (email, password) => {
@@ -643,7 +786,9 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
       settings,
       ...loadFor(GUEST, toTranslation(settings.translation)),
     });
-    void get().syncReminders().catch(() => undefined);
+    void get()
+      .syncReminders()
+      .catch(() => undefined);
     // 계정을 떠나면 그 계정에 준 프리미엄도 따라가지 않는다
     void usePremiumStore.getState().refreshGrant();
   },
@@ -670,6 +815,8 @@ export const useReadingStore = create<ReadingStore>((set, get) => ({
       settings,
       ...loadFor(GUEST, toTranslation(settings.translation)),
     });
-    void get().syncReminders().catch(() => undefined);
+    void get()
+      .syncReminders()
+      .catch(() => undefined);
   },
 }));

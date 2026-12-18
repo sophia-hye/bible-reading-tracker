@@ -17,6 +17,13 @@ export interface GroupMemberStat {
   chaptersTotal: number;
   chaptersMonth: number;
   streak: number;
+  /**
+   * 오늘 읽었는지. 순위를 쓰지 않는 그룹에서는 이것만 보여 준다 —
+   * 그런 그룹에서는 위의 장 수들이 서버에서 0으로 온다(`0015`).
+   */
+  readToday: boolean;
+  /** 서버가 찍은 가입 시각(ISO). 새로 들어온 사람을 알아보는 데 쓴다(0016) */
+  joinedAt: string;
 }
 
 export interface MemberProgress {
@@ -29,6 +36,8 @@ export interface MemberProgress {
   percent: number;
   chaptersMonth: number;
   streak: number;
+  readToday: boolean;
+  joinedAt: string;
 }
 
 export interface GroupTotals {
@@ -63,6 +72,8 @@ export function memberProgress(member: GroupMemberStat, goalChapters: number): M
     percent: goalChapters > 0 ? chapters / goalChapters : 0,
     chaptersMonth: Math.max(0, member.chaptersMonth),
     streak: Math.max(0, member.streak),
+    readToday: member.readToday,
+    joinedAt: member.joinedAt,
   };
 }
 

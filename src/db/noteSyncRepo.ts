@@ -64,7 +64,9 @@ export function getDirtyChapterNotes(
   userId: string,
 ): Array<DirtyRow<RemoteChapterNote>> {
   return driver
-    .all<NoteRow & { id: string }>('SELECT * FROM chapter_note WHERE user_id = ? AND dirty = 1', [userId])
+    .all<
+      NoteRow & { id: string }
+    >('SELECT * FROM chapter_note WHERE user_id = ? AND dirty = 1', [userId])
     .map((r) => ({
       id: r.id,
       row: {
@@ -85,7 +87,9 @@ export function getDirtyVerseHighlights(
   userId: string,
 ): Array<DirtyRow<RemoteVerseHighlight>> {
   return driver
-    .all<HighlightRow & { id: string }>('SELECT * FROM verse_highlight WHERE user_id = ? AND dirty = 1', [userId])
+    .all<
+      HighlightRow & { id: string }
+    >('SELECT * FROM verse_highlight WHERE user_id = ? AND dirty = 1', [userId])
     .map((r) => ({
       id: r.id,
       row: {

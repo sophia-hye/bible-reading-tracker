@@ -123,7 +123,13 @@ export function getChapterNotes(driver: SqliteDriver, ref: NoteRef): Record<numb
 /** 메모 목록 — 성경 차례대로 (목록 화면·연말 리포트용) */
 export function listChapterNotes(driver: SqliteDriver, userId: string): ChapterNote[] {
   return driver
-    .all<{ book_order: number; chapter: number; verse: number; body: string; updated_at: string }>(
+    .all<{
+      book_order: number;
+      chapter: number;
+      verse: number;
+      body: string;
+      updated_at: string;
+    }>(
       `SELECT book_order, chapter, verse, body, updated_at FROM chapter_note
        WHERE user_id = ? AND deleted = 0 AND body <> ''
        ORDER BY book_order, chapter, verse`,
@@ -137,6 +143,50 @@ export function listChapterNotes(driver: SqliteDriver, userId: string): ChapterN
       body: r.body,
       updatedAt: r.updated_at,
     }));
+}
+
+/** 그어 둔 하이라이트 한 건의 자리와 색 */
+export interface VerseHighlight extends NoteAt {
+  color: HighlightColor;
+  updatedAt: string;
+}
+
+/**
+ * 그어 둔 하이라이트 목록 — 성경 차례대로.
+ *
+ * 색칠만 해 두고 다시 찾을 수 없으면 색칠한 보람이 없다. 세는 길(countVerseHighlights)만
+ * 있고 보는 길이 없었다.
+ *
+ * 팔레트 밖 색은 걸러낸다 (getChapterHighlights와 같은 까닭).
+ */
+export function listVerseHighlights(driver: SqliteDriver, userId: string): VerseHighlight[] {
+  return driver
+    .all<{
+      book_order: number;
+      chapter: number;
+      verse: number;
+      color: string;
+      updated_at: string;
+    }>(
+      `SELECT book_order, chapter, verse, color, updated_at FROM verse_highlight
+       WHERE user_id = ? AND deleted = 0
+       ORDER BY book_order, chapter, verse`,
+      [userId],
+    )
+    .flatMap((r) =>
+      isHighlightColor(r.color)
+        ? [
+            {
+              userId,
+              bookOrder: r.book_order,
+              chapter: r.chapter,
+              verse: r.verse,
+              color: r.color,
+              updatedAt: r.updated_at,
+            },
+          ]
+        : [],
+    );
 }
 
 /** 그어 둔 하이라이트 수 (배지용). 뗀 것은 세지 않는다 */

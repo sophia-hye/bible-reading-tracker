@@ -4,7 +4,13 @@
 // 스토어에 닿지 못했다고 결제한 사용자의 기능을 잠그면 안 되므로, 마지막으로 확인한
 // 보유 목록을 저장해 두고 그것으로 판정한다. 구독 만료는 캐시에서도 그대로 흐른다.
 
-import { Entitlement, FREE, OwnedPurchase, entitlementOf, planOfProduct } from '../domain/entitlement';
+import {
+  Entitlement,
+  FREE,
+  OwnedPurchase,
+  entitlementOf,
+  planOfProduct,
+} from '../domain/entitlement';
 import { ownedVersionIds, paidVersionOfProduct } from '../domain/versionCatalog';
 import { BillingApi, BillingProduct, RestoreOptions, VersionProduct } from './billing';
 import { KeyValueStore } from './keyValue';
@@ -96,7 +102,10 @@ function instantOf(iso: string): number | null {
 }
 
 /** 스토어에 묻지 않고, 기기에 저장해 둔 보유 목록으로 판정한다 (앱 시작·오프라인) */
-export async function cachedEntitlement(store: KeyValueStore, nowISO: string): Promise<Entitlement> {
+export async function cachedEntitlement(
+  store: KeyValueStore,
+  nowISO: string,
+): Promise<Entitlement> {
   const cache = await readCache(store);
   return entitlementOf(cache.purchases, nowISO);
 }

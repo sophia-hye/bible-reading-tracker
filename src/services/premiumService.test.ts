@@ -190,9 +190,9 @@ describe('buyPremium', () => {
   it('lets a failed purchase surface instead of pretending it worked', async () => {
     const billing = createFakeBilling();
     billing.fail('user cancelled');
-    await expect(buyPremium(billing, createMemoryStore(), PREMIUM_PRODUCTS.monthly, NOW)).rejects.toThrow(
-      'billing.failed',
-    );
+    await expect(
+      buyPremium(billing, createMemoryStore(), PREMIUM_PRODUCTS.monthly, NOW),
+    ).rejects.toThrow('billing.failed');
   });
 
   it('grants premium even when the store does not report it back yet', async () => {

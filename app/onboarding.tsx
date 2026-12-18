@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,21 +36,29 @@ import {
   type GoalScopeKind,
 } from '../src/domain/goal';
 import { formatTime, weekdayLabels } from '../src/domain/clockText';
+import { INVITE_LENGTH, isInviteCode, normalizeInviteCode } from '../src/domain/inviteCode';
 import type { ReadingOrder } from '../src/domain/readingOrder';
 import { UI_LOCALES, UI_LOCALE_NAMES } from '../src/domain/uiLocale';
 import { LAST_OT_ORDER } from '../src/types/bible';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
-const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
+const SERIF = Platform.select({
+  ios: 'Georgia',
+  android: 'serif',
+  default: 'serif',
+});
 
 const DAY_CHOICES = [30, 60, 90, 180, 365];
-
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
 function chaptersOf(orders: readonly number[]): number {
-  return orders.reduce((sum, order) => sum + (BIBLE_BOOKS.find((b) => b.order === order)?.chapterCount ?? 0), 0);
+  return orders.reduce(
+    (sum, order) => sum + (BIBLE_BOOKS.find((b) => b.order === order)?.chapterCount ?? 0),
+    0,
+  );
 }
 
 /**
@@ -78,6 +87,8 @@ function StepHeader({
   readonly onBack?: () => void;
   readonly backLabel: string;
 }) {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   return (
     <View style={styles.stepHead}>
       {onBack === undefined ? (
@@ -89,7 +100,7 @@ function StepHeader({
           accessibilityRole="button"
           accessibilityLabel={backLabel}
         >
-          <Ionicons name="chevron-back" size={24} color="#8A8780" />
+          <Ionicons name="chevron-back" size={24} color={c.muted} />
         </Pressable>
       )}
       <View style={styles.dotsRow}>
@@ -113,6 +124,7 @@ function LanguageRow({
   readonly onPick: (code: 'ko' | 'en') => void;
   readonly style?: object;
 }) {
+  const styles = useStyles(makeStyles);
   return (
     <View style={[styles.langRow, style]} accessibilityRole="radiogroup">
       {UI_LOCALES.map((code) => {
@@ -135,6 +147,8 @@ function LanguageRow({
 }
 
 export default function Onboarding() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const canCustomGoal = usePremiumStore((s) => s.can('customGoal'));
   const updateSettings = useReadingStore((s) => s.updateSettings);
@@ -162,20 +176,34 @@ export default function Onboarding() {
   const titleFade = useRef(new Animated.Value(0)).current;
   const reduceMotion = useReduceMotion();
   const userId = useReadingStore((s) => s.userId);
+  // 교회에서 코드를 받아 깐 사람이 많다. 온보딩을 마치고 커뮤니티 탭을 찾아 들어가게 두지 않는다.
+  // 게스트에게는 묻지 않는다 - 그룹은 로그인해야 들어갈 수 있어서 넣어도 막다른 길이다
+  const [inviteCode, setInviteCode] = useState('');
 
-  const goalDraft = { kind: goalKind, preset: goalPreset, books: goalBooks, days: goalDays, startedOn: todayISO() };
+  const goalDraft = {
+    kind: goalKind,
+    preset: goalPreset,
+    books: goalBooks,
+    days: goalDays,
+    startedOn: todayISO(),
+  };
   const goalTotal = goalChapterTotal(goalDraft, BIBLE_BOOKS);
   // 매 렌더마다 새 배열이면 선택기의 memo가 헛돈다 — 범위가 바뀔 때만 다시 만든다.
   // 고른 권이 0권이면 빈 목록을 넘긴다(그대로 넘기면 전체 66권으로 되돌아간다).
   const goalScopeBooks = useMemo(
-    () => (goalKind === 'books' && goalBooks.length === 0 ? [] : scopeBooksOf(goalDraft, BIBLE_BOOKS)),
+    () =>
+      goalKind === 'books' && goalBooks.length === 0 ? [] : scopeBooksOf(goalDraft, BIBLE_BOOKS),
     [goalKind, goalPreset, goalBooks], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const goalIncomplete = goalKind === 'books' && goalBooks.length === 0;
 
   useEffect(() => {
     if (!artDone) return;
-    const run = Animated.timing(startFade, { toValue: 1, duration: 600, useNativeDriver: true });
+    const run = Animated.timing(startFade, {
+      toValue: 1,
+      duration: 600,
+      useNativeDriver: true,
+    });
     run.start();
     return () => run.stop();
   }, [artDone, startFade]);
@@ -187,7 +215,11 @@ export default function Onboarding() {
       titleFade.setValue(1);
       return;
     }
-    const run = Animated.timing(titleFade, { toValue: 1, duration: 1400, useNativeDriver: true });
+    const run = Animated.timing(titleFade, {
+      toValue: 1,
+      duration: 1400,
+      useNativeDriver: true,
+    });
     run.start();
     return () => run.stop();
   }, [reduceMotion, titleFade]);
@@ -234,6 +266,11 @@ export default function Onboarding() {
         ...goalToSettings(goalDraft),
       });
       router.replace('/');
+      // 코드를 넣었으면 참여 화면으로 이어 준다. 닉네임은 거기서 고른다 - 남들에게 보이는
+      // 이름이라 제 화면에서 고르는 편이 낫고, 칸을 두 곳에 두지 않아도 된다
+      if (isInviteCode(inviteCode)) {
+        router.push({ pathname: '/group/join', params: { code: inviteCode } });
+      }
     } catch {
       // 알림 예약까지 포함된 저장이라 실패할 수 있다. 조용히 멈추면 버튼이 죽은 것처럼 보인다.
       Alert.alert(t('onb.saveFailed'));
@@ -242,7 +279,9 @@ export default function Onboarding() {
 
   const toggleBook = (bookOrder: number) =>
     setGoalBooks((cur) =>
-      cur.includes(bookOrder) ? cur.filter((o) => o !== bookOrder) : [...cur, bookOrder].sort((a, b) => a - b),
+      cur.includes(bookOrder)
+        ? cur.filter((o) => o !== bookOrder)
+        : [...cur, bookOrder].sort((a, b) => a - b),
     );
 
   const toggleDay = (d: number) =>
@@ -346,7 +385,9 @@ export default function Onboarding() {
 
           {translation === 'WEB' ? (
             <>
-              <Text style={styles.quote}>“Your word is a lamp to my feet, and a light for my path.”</Text>
+              <Text style={styles.quote}>
+                “Your word is a lamp to my feet, and a light for my path.”
+              </Text>
               <Text style={styles.quoteRef}>PSALM 119:105 · WEB</Text>
             </>
           ) : (
@@ -401,10 +442,15 @@ export default function Onboarding() {
               >
                 <View style={styles.optText}>
                   <Text style={styles.optTitle}>
-                    {t('goal.presetName', { name: locale === 'en' ? preset.nameEn : preset.nameKo })}
+                    {t('goal.presetName', {
+                      name: locale === 'en' ? preset.nameEn : preset.nameKo,
+                    })}
                   </Text>
                   <Text style={styles.optSub}>
-                    {t('goal.scopeMeta', { books: preset.orders.length, chapters: chaptersOf(preset.orders) })}
+                    {t('goal.scopeMeta', {
+                      books: preset.orders.length,
+                      chapters: chaptersOf(preset.orders),
+                    })}
                   </Text>
                 </View>
                 <View style={on ? styles.radioOn : styles.radioOff} />
@@ -418,7 +464,10 @@ export default function Onboarding() {
               // 맞춤 통독 계획은 프리미엄이다(FR-24·49). 온보딩에서도 같이 막는다 —
               // 여기만 열려 있으면 신규 사용자가 영구히 무료로 쓰게 된다.
               if (!canCustomGoal) {
-                router.push({ pathname: '/premium', params: { reason: 'customGoal' } });
+                router.push({
+                  pathname: '/premium',
+                  params: { reason: 'customGoal' },
+                });
                 return;
               }
               setGoalKind('books');
@@ -445,8 +494,14 @@ export default function Onboarding() {
             {DAY_CHOICES.map((d) => {
               const on = goalDays === d;
               return (
-                <Pressable key={d} style={[styles.chip, on && styles.chipOn]} onPress={() => setGoalDays(d)}>
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{t('goal.days', { n: d })}</Text>
+                <Pressable
+                  key={d}
+                  style={[styles.chip, on && styles.chipOn]}
+                  onPress={() => setGoalDays(d)}
+                >
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                    {t('goal.days', { n: d })}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -473,7 +528,11 @@ export default function Onboarding() {
           />
         </ScrollView>
 
-        <Modal visible={bookPickerOpen} animationType="slide" onRequestClose={() => setBookPickerOpen(false)}>
+        <Modal
+          visible={bookPickerOpen}
+          animationType="slide"
+          onRequestClose={() => setBookPickerOpen(false)}
+        >
           <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
             <View style={styles.pickerHead}>
               <Text style={styles.pickerTitle}>{t('goal.pickTitle', { n: goalBooks.length })}</Text>
@@ -484,13 +543,19 @@ export default function Onboarding() {
             <View style={styles.shortcuts}>
               <Pressable
                 style={styles.shortcut}
-                onPress={() => setGoalBooks(Array.from({ length: LAST_OT_ORDER }, (_v, i) => i + 1))}
+                onPress={() =>
+                  setGoalBooks(Array.from({ length: LAST_OT_ORDER }, (_v, i) => i + 1))
+                }
               >
                 <Text style={styles.shortcutText}>{t('goal.otAll')}</Text>
               </Pressable>
               <Pressable
                 style={styles.shortcut}
-                onPress={() => setGoalBooks(Array.from({ length: 66 - LAST_OT_ORDER }, (_v, i) => LAST_OT_ORDER + 1 + i))}
+                onPress={() =>
+                  setGoalBooks(
+                    Array.from({ length: 66 - LAST_OT_ORDER }, (_v, i) => LAST_OT_ORDER + 1 + i),
+                  )
+                }
               >
                 <Text style={styles.shortcutText}>{t('goal.ntAll')}</Text>
               </Pressable>
@@ -502,12 +567,18 @@ export default function Onboarding() {
               {BIBLE_BOOKS.map((b) => {
                 const on = goalBooks.includes(b.order);
                 return (
-                  <Pressable key={b.order} style={styles.bookRow} onPress={() => toggleBook(b.order)}>
+                  <Pressable
+                    key={b.order}
+                    style={styles.bookRow}
+                    onPress={() => toggleBook(b.order)}
+                  >
                     <Text style={[styles.bookRowName, on && styles.bookRowNameOn]}>
                       {on ? '\u2713 ' : ''}
                       {bookName(b, locale)}
                     </Text>
-                    <Text style={styles.bookRowMeta}>{t('goal.chapters', { n: b.chapterCount })}</Text>
+                    <Text style={styles.bookRowMeta}>
+                      {t('goal.chapters', { n: b.chapterCount })}
+                    </Text>
                   </Pressable>
                 );
               })}
@@ -537,7 +608,7 @@ export default function Onboarding() {
 
         <View style={styles.option}>
           <Text style={styles.optTitle}>{t('onb.dailyReminder')}</Text>
-          <Switch value={reminderOn} onValueChange={setReminderOn} trackColor={{ true: '#111' }} />
+          <Switch value={reminderOn} onValueChange={setReminderOn} trackColor={{ true: c.text }} />
         </View>
         <Pressable
           style={[styles.option, !reminderOn && styles.optionDisabled]}
@@ -545,7 +616,9 @@ export default function Onboarding() {
           onPress={() => setShowTimePicker(true)}
         >
           <View style={styles.optText}>
-            <Text style={[styles.optSub, !reminderOn && styles.disabled]}>{t('onb.reminderTime')}</Text>
+            <Text style={[styles.optSub, !reminderOn && styles.disabled]}>
+              {t('onb.reminderTime')}
+            </Text>
             <Text style={[styles.optTitle, !reminderOn && styles.disabled]}>
               {formatTime(reminderTime, locale)}
             </Text>
@@ -560,7 +633,7 @@ export default function Onboarding() {
               is24Hour={false}
               display={Platform.OS === 'ios' ? 'spinner' : 'default'}
               themeVariant="light"
-              textColor="#222222"
+              textColor={c.textSoft}
               onChange={(_e, d) => {
                 setShowTimePicker(Platform.OS === 'ios');
                 if (d) setReminderTime(dateToHhmm(d));
@@ -585,10 +658,30 @@ export default function Onboarding() {
             );
           })}
         </View>
+
+        {userId !== GUEST && (
+          <View style={styles.inviteBox}>
+            <Text style={styles.inviteLabel}>{t('onb.inviteLabel')}</Text>
+            <Text style={styles.inviteSub}>{t('onb.inviteSub')}</Text>
+            <TextInput
+              style={styles.inviteInput}
+              placeholder={t('comm.codePlaceholder')}
+              placeholderTextColor={c.faint}
+              value={inviteCode}
+              onChangeText={(text) => setInviteCode(normalizeInviteCode(text))}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={INVITE_LENGTH}
+              accessibilityLabel={t('onb.inviteLabel')}
+            />
+          </View>
+        )}
       </ScrollView>
       <View style={styles.footer}>
         <Pressable style={styles.primary} onPress={finish}>
-          <Text style={styles.primaryText}>{t('onb.startReading')}</Text>
+          <Text style={styles.primaryText}>
+            {isInviteCode(inviteCode) ? t('onb.startAndJoin') : t('onb.startReading')}
+          </Text>
         </Pressable>
         <Pressable onPress={finish} accessibilityRole="button">
           <Text style={styles.ghost}>{t('onb.later')}</Text>
@@ -598,77 +691,237 @@ export default function Onboarding() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  body: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 },
-  footer: { paddingHorizontal: 24, paddingBottom: 16, paddingTop: 8, gap: 12, alignItems: 'center' },
-  stepHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
-  stepHeadPad: { width: 24 },
-  dotsRow: { flexDirection: 'row', gap: 6 },
-  dot: { width: 18, height: 4, borderRadius: 2, backgroundColor: '#DAD7D0' },
-  dotOn: { backgroundColor: '#111', width: 26 },
-  kicker: { fontSize: 11, letterSpacing: 1.5, color: '#9A968E', marginBottom: 8 },
-  // 알약 두 개는 버튼 두 개로 읽힌다. 한 덩어리 안에서 고른 쪽만 떠오르게 해 '설정'으로
-  // 보이게 한다. 고르지 않은 쪽 글자도 #55524C까지 올린다 - 바탕이 흰색이 아니라
-  // #EFEDE7이라 흐린 회색은 대비가 3.1:1까지 떨어진다
-  langRow: { flexDirection: 'row', backgroundColor: '#EFEDE7', borderRadius: 999, padding: 3, marginTop: 4 },
-  lang: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 999 },
-  langOn: { backgroundColor: '#FFFFFF' },
-  // 설정 단계에서는 본문 위 오른쪽에 조용히 둔다 - 고를 것은 아래 본문이지 말이 아니다
-  langRowTop: { alignSelf: 'flex-end', marginTop: 0, marginBottom: 12 },
-  langText: { fontSize: 13, color: '#55524C', fontWeight: '600' },
-  langTextOn: { color: '#1A1A1A', fontWeight: '700' },
-  kicker2: { fontSize: 12, fontWeight: '700', letterSpacing: 1, color: '#8A8780', textTransform: 'uppercase', marginTop: 24, marginBottom: 10 },
-  h1: { fontSize: 32, fontWeight: '700', color: '#111', lineHeight: 38 },
-  sub: { fontSize: 14, color: '#8A8780', marginTop: 8, marginBottom: 20 },
-  option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFF', borderRadius: 14, borderWidth: 1.5, borderColor: '#EFEDE7', padding: 16, marginBottom: 10 },
-  optionOn: { borderColor: '#111' },
-  optionDisabled: { opacity: 0.5 },
-  optText: { flex: 1 },
-  optTitle: { fontSize: 16, fontWeight: '600', color: '#111' },
-  optSub: { fontSize: 13, color: '#8A8780', marginTop: 2 },
-  disabled: { color: '#B8B5AE' },
-  editHint: { fontSize: 13, color: '#B91C1C', fontWeight: '600' },
-  pickerWrap: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#EFEDE7', marginBottom: 10 },
-  radioOn: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#111' },
-  radioOff: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#CBC9C4' },
-  quote: { fontSize: 16, fontStyle: 'italic', color: '#444', marginTop: 28, lineHeight: 24 },
-  quoteRef: { fontSize: 11, letterSpacing: 1, color: '#9A968E', marginTop: 8 },
-  shortcuts: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 12 },
-  shortcut: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, borderWidth: 1.5, borderColor: '#E5E3DE', backgroundColor: '#FFF' },
-  shortcutText: { fontSize: 13, fontWeight: '600', color: '#444' },
-  warn: { fontSize: 12, color: '#B91C1C', marginTop: 10 },
-  orderDesc: { fontSize: 13, color: '#8A8780', marginTop: 10, lineHeight: 19 },
-  pickerHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#ECEAE4' },
-  pickerTitle: { fontSize: 17, fontWeight: '700', color: '#111' },
-  pickerClose: { fontSize: 15, color: '#B91C1C', fontWeight: '600' },
-  bookRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: '#F2F0EB' },
-  bookRowName: { fontSize: 16, color: '#222' },
-  bookRowNameOn: { color: '#B91C1C', fontWeight: '600' },
-  bookRowMeta: { fontSize: 13, color: '#A8A59E' },
-  chips: { flexDirection: 'row', gap: 8 },
-  chip: { flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: '#EEECE6', alignItems: 'center' },
-  chipOn: { backgroundColor: '#111' },
-  chipText: { fontSize: 13, fontWeight: '600', color: '#8A8780' },
-  chipTextOn: { color: '#FFF' },
-  daysRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  dayCircle: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: '#D8D5CE', alignItems: 'center', justifyContent: 'center' },
-  dayCircleOn: { backgroundColor: '#111', borderColor: '#111' },
-  dayText: { fontSize: 13, color: '#8A8780' },
-  dayTextOn: { color: '#FFF', fontWeight: '600' },
-  brand: { fontSize: 12, letterSpacing: 2, color: '#9A968E' },
-  brandEn: { fontSize: 10, letterSpacing: 1.6, color: '#B9B5AC', textTransform: 'uppercase', marginTop: 5 },
-  verse: { fontSize: 22, fontStyle: 'italic', fontFamily: SERIF, color: '#222', marginTop: 16 },
-  startTop: { alignItems: 'center', paddingTop: 40 },
-  artBox: { flex: 1, alignSelf: 'stretch', marginHorizontal: 40, marginTop: 28, marginBottom: 36, position: 'relative' },
-  primary: { backgroundColor: '#B91C1C', borderRadius: 28, paddingVertical: 16, alignItems: 'center', alignSelf: 'stretch' },
-  primaryDisabled: { opacity: 0.4 },
-  primaryText: { color: '#FFF', fontSize: 16, fontWeight: '700' },
-  // #8A8780은 종이색 위에서 대비가 3.4:1이라 본문 기준(4.5:1)에 못 미쳤다. 세로 여백은
-  // 손가락이 닿을 자리(44pt)를 만든다 - 글자 높이만 한 과녁은 누르기 어렵다
-  ghost: { color: '#55524C', fontSize: 14, paddingVertical: 12, paddingHorizontal: 20 },
-  // 줄 전체가 과녁이다(44pt). 안내는 읽히기만 하면 되고, 붉은 밑줄이 눌리는 자리를 말한다
-  signInRow: { paddingVertical: 12, paddingHorizontal: 20 },
-  signInHint: { color: '#55524C', fontSize: 14 },
-  signInLink: { color: '#B91C1C', fontSize: 14, fontWeight: '700', textDecorationLine: 'underline' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    inviteBox: { marginTop: 28, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 20 },
+    inviteLabel: { fontSize: 14, fontWeight: '600', color: c.textSoft },
+    inviteSub: { fontSize: 13, color: c.muted, marginTop: 6, lineHeight: 19 },
+    inviteInput: {
+      marginTop: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 18,
+      letterSpacing: 4,
+      color: c.text,
+      backgroundColor: c.surface,
+    },
+    body: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 },
+    footer: {
+      paddingHorizontal: 24,
+      paddingBottom: 16,
+      paddingTop: 8,
+      gap: 12,
+      alignItems: 'center',
+    },
+    stepHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 18,
+    },
+    stepHeadPad: { width: 24 },
+    dotsRow: { flexDirection: 'row', gap: 6 },
+    dot: {
+      width: 18,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: c.borderStrong,
+    },
+    dotOn: { backgroundColor: c.text, width: 26 },
+    kicker: {
+      fontSize: 11,
+      letterSpacing: 1.5,
+      color: c.muted,
+      marginBottom: 8,
+    },
+    // 알약 두 개는 버튼 두 개로 읽힌다. 한 덩어리 안에서 고른 쪽만 떠오르게 해 '설정'으로
+    // 보이게 한다. 고르지 않은 쪽 글자도 #55524C까지 올린다 - 바탕이 흰색이 아니라
+    // #EFEDE7이라 흐린 회색은 대비가 3.1:1까지 떨어진다
+    langRow: {
+      flexDirection: 'row',
+      backgroundColor: c.border,
+      borderRadius: 999,
+      padding: 3,
+      marginTop: 4,
+    },
+    lang: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 999 },
+    langOn: { backgroundColor: c.surface },
+    // 설정 단계에서는 본문 위 오른쪽에 조용히 둔다 - 고를 것은 아래 본문이지 말이 아니다
+    langRowTop: { alignSelf: 'flex-end', marginTop: 0, marginBottom: 12 },
+    langText: { fontSize: 13, color: c.textBody, fontWeight: '600' },
+    langTextOn: { color: c.text, fontWeight: '700' },
+    kicker2: {
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 1,
+      color: c.muted,
+      textTransform: 'uppercase',
+      marginTop: 24,
+      marginBottom: 10,
+    },
+    h1: { fontSize: 32, fontWeight: '700', color: c.text, lineHeight: 38 },
+    sub: { fontSize: 14, color: c.muted, marginTop: 8, marginBottom: 20 },
+    option: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      borderColor: c.border,
+      padding: 16,
+      marginBottom: 10,
+    },
+    optionOn: { borderColor: c.text },
+    optionDisabled: { opacity: 0.5 },
+    optText: { flex: 1 },
+    optTitle: { fontSize: 16, fontWeight: '600', color: c.text },
+    optSub: { fontSize: 13, color: c.muted, marginTop: 2 },
+    disabled: { color: c.faint },
+    editHint: { fontSize: 13, color: c.accent, fontWeight: '600' },
+    pickerWrap: {
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      marginBottom: 10,
+    },
+    radioOn: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: c.text,
+    },
+    radioOff: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      borderWidth: 1.5,
+      borderColor: c.borderStrong,
+    },
+    quote: {
+      fontSize: 16,
+      fontStyle: 'italic',
+      color: c.textBody,
+      marginTop: 28,
+      lineHeight: 24,
+    },
+    quoteRef: { fontSize: 11, letterSpacing: 1, color: c.muted, marginTop: 8 },
+    shortcuts: {
+      flexDirection: 'row',
+      gap: 8,
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+    },
+    shortcut: {
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 18,
+      borderWidth: 1.5,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+    },
+    shortcutText: { fontSize: 13, fontWeight: '600', color: c.textBody },
+    warn: { fontSize: 12, color: c.accent, marginTop: 10 },
+    orderDesc: { fontSize: 13, color: c.muted, marginTop: 10, lineHeight: 19 },
+    pickerHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    pickerTitle: { fontSize: 17, fontWeight: '700', color: c.text },
+    pickerClose: { fontSize: 15, color: c.accent, fontWeight: '600' },
+    bookRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingVertical: 15,
+      borderBottomWidth: 1,
+      borderBottomColor: c.bg,
+    },
+    bookRowName: { fontSize: 16, color: c.textSoft },
+    bookRowNameOn: { color: c.accent, fontWeight: '600' },
+    bookRowMeta: { fontSize: 13, color: c.faint },
+    chips: { flexDirection: 'row', gap: 8 },
+    chip: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: 10,
+      backgroundColor: c.surfaceAlt,
+      alignItems: 'center',
+    },
+    chipOn: { backgroundColor: c.text },
+    chipText: { fontSize: 13, fontWeight: '600', color: c.muted },
+    chipTextOn: { color: c.onAccent },
+    daysRow: { flexDirection: 'row', justifyContent: 'space-between' },
+    dayCircle: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      borderWidth: 1.5,
+      borderColor: c.borderStrong,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    dayCircleOn: { backgroundColor: c.text, borderColor: c.text },
+    dayText: { fontSize: 13, color: c.muted },
+    dayTextOn: { color: c.onAccent, fontWeight: '600' },
+    brand: { fontSize: 12, letterSpacing: 2, color: c.muted },
+    brandEn: {
+      fontSize: 10,
+      letterSpacing: 1.6,
+      color: c.faint,
+      textTransform: 'uppercase',
+      marginTop: 5,
+    },
+    verse: {
+      fontSize: 22,
+      fontStyle: 'italic',
+      fontFamily: SERIF,
+      color: c.textSoft,
+      marginTop: 16,
+    },
+    startTop: { alignItems: 'center', paddingTop: 40 },
+    artBox: {
+      flex: 1,
+      alignSelf: 'stretch',
+      marginHorizontal: 40,
+      marginTop: 28,
+      marginBottom: 36,
+      position: 'relative',
+    },
+    primary: {
+      backgroundColor: c.accent,
+      borderRadius: 28,
+      paddingVertical: 16,
+      alignItems: 'center',
+      alignSelf: 'stretch',
+    },
+    primaryDisabled: { opacity: 0.4 },
+    primaryText: { color: c.onAccent, fontSize: 16, fontWeight: '700' },
+    // #8A8780은 종이색 위에서 대비가 3.4:1이라 본문 기준(4.5:1)에 못 미쳤다. 세로 여백은
+    // 손가락이 닿을 자리(44pt)를 만든다 - 글자 높이만 한 과녁은 누르기 어렵다
+    ghost: {
+      color: c.textBody,
+      fontSize: 14,
+      paddingVertical: 12,
+      paddingHorizontal: 20,
+    },
+    // 줄 전체가 과녁이다(44pt). 안내는 읽히기만 하면 되고, 붉은 밑줄이 눌리는 자리를 말한다
+    signInRow: { paddingVertical: 12, paddingHorizontal: 20 },
+    signInHint: { color: c.textBody, fontSize: 14 },
+    signInLink: {
+      color: c.accent,
+      fontSize: 14,
+      fontWeight: '700',
+      textDecorationLine: 'underline',
+    },
+  });

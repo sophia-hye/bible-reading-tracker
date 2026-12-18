@@ -91,9 +91,9 @@ describe('출시 전 점검', () => {
 
 describe('app.json에 들어 있는 실제 설정', () => {
   // 오타 하나로 광고가 조용히 0이 되는 자리다 - 설정 파일 자체를 규칙에 걸어 둔다
-  const appJson = JSON.parse(
-    readFileSync(join(__dirname, '..', '..', 'app.json'), 'utf8'),
-  ) as { expo: { extra: { admob: unknown } } };
+  const appJson = JSON.parse(readFileSync(join(__dirname, '..', '..', 'app.json'), 'utf8')) as {
+    expo: { extra: { admob: unknown } };
+  };
   const admob = appJson.expo.extra.admob;
 
   it.each(['ios', 'android'])('%s의 두 단위가 모두 유효하다', (os) => {

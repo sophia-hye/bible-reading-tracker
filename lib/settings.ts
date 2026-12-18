@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { legacyPlanToGoal, type GoalScopeKind, type ReadingGoal } from '../src/domain/goal';
 import { isReadingOrder, type ReadingOrder } from '../src/domain/readingOrder';
 import { localeFromTag, type UiLocale } from '../src/domain/uiLocale';
+import type { ThemeChoice } from '../src/domain/theme';
 import { TOTAL_BOOKS } from '../src/types/bible';
 import { GUEST_USER } from '../src/domain/userId';
 
@@ -29,6 +30,11 @@ export type CheckUnit = 'verse' | 'chapter';
 export interface AppSettings {
   onboardingDone: boolean;
   locale: Locale;
+  /**
+   * 밝게/어둡게. 기기마다 따로 둔다 - 동기화하지 않는다(SYNCED_FIELDS에 없다).
+   * 낮에 쓰는 폰과 밤에 쓰는 태블릿이 같을 까닭이 없고, locale과 같은 결이다.
+   */
+  theme: ThemeChoice;
   translation: string; // 번들 역본 — 'KRV' | 'WEB' (0.9.x의 'KJV'는 WEB으로 보정)
   order: ReadingOrder; // 통독을 어떤 차례로 — src/domain/readingOrder.ts 참조
   customOrder: number[]; // order === 'custom' — 사용자가 짠 책 order 차례
@@ -44,6 +50,11 @@ export interface AppSettings {
   reminderDays: number[]; // 0(월)..6(일)
   missionTarget: number | null; // null = 자동(사다리 추천)
   verseCacheVersion: number; // 본문 캐시 무효화용
+  /**
+   * 이 기기가 설정을 마지막으로 고친 시각(ISO). 빈 값이면 아직 한 번도 고치지 않았다.
+   * 서버와 견주어 늦게 고친 쪽을 택하는 데만 쓴다 (lib/settingsSync.ts).
+   */
+  updatedAt: string;
 }
 
 /**
@@ -67,6 +78,7 @@ export function settingsKey(userId: string): string {
 export const DEFAULT_SETTINGS: AppSettings = {
   onboardingDone: false,
   locale: 'ko',
+  theme: 'system',
   translation: 'KRV',
   order: 'canonical',
   customOrder: [],
@@ -82,6 +94,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reminderDays: [0, 1, 2, 3, 4, 5, 6],
   missionTarget: null,
   verseCacheVersion: 0,
+  updatedAt: '',
 };
 
 /** 설정에 저장된 목표를 도메인 모델로 */
@@ -129,10 +142,13 @@ function sanitizeSettings(settings: AppSettings): AppSettings {
   const books = bookOrderList(settings.goalBooks);
   return {
     ...settings,
-    goalKind: GOAL_KINDS.includes(settings.goalKind) ? settings.goalKind : DEFAULT_SETTINGS.goalKind,
+    goalKind: GOAL_KINDS.includes(settings.goalKind)
+      ? settings.goalKind
+      : DEFAULT_SETTINGS.goalKind,
     goalPreset: typeof settings.goalPreset === 'string' ? settings.goalPreset : null,
     goalBooks: books,
-    goalDays: Number.isFinite(rawDays) && rawDays > 0 ? Math.floor(rawDays) : DEFAULT_SETTINGS.goalDays,
+    goalDays:
+      Number.isFinite(rawDays) && rawDays > 0 ? Math.floor(rawDays) : DEFAULT_SETTINGS.goalDays,
     goalStartedOn:
       typeof settings.goalStartedOn === 'string' && ISO_DATE.test(settings.goalStartedOn)
         ? settings.goalStartedOn
@@ -140,6 +156,7 @@ function sanitizeSettings(settings: AppSettings): AppSettings {
     checkUnit: settings.checkUnit === 'chapter' ? 'chapter' : 'verse',
     order: isReadingOrder(settings.order) ? settings.order : DEFAULT_SETTINGS.order,
     customOrder: bookOrderList(settings.customOrder),
+    updatedAt: typeof settings.updatedAt === 'string' ? settings.updatedAt : '',
   };
 }
 
@@ -149,10 +166,21 @@ function sanitizeSettings(settings: AppSettings): AppSettings {
  */
 export function migrateSettings(raw: Record<string, unknown>): AppSettings {
   const { planId, customStartOrder, customEndOrder, customDays, ...rest } = raw;
-  const merged = sanitizeSettings({ ...DEFAULT_SETTINGS, ...rest } as AppSettings);
+  const merged = sanitizeSettings({
+    ...DEFAULT_SETTINGS,
+    ...rest,
+  } as AppSettings);
   if (typeof raw.goalKind === 'string') return merged;
-  const goal = legacyPlanToGoal({ planId, customStartOrder, customEndOrder, customDays });
-  return { ...merged, ...goalToSettings({ ...goal, startedOn: merged.goalStartedOn }) };
+  const goal = legacyPlanToGoal({
+    planId,
+    customStartOrder,
+    customEndOrder,
+    customDays,
+  });
+  return {
+    ...merged,
+    ...goalToSettings({ ...goal, startedOn: merged.goalStartedOn }),
+  };
 }
 
 /**
@@ -174,12 +202,22 @@ export async function loadSettings(userId: string = GUEST_USER): Promise<AppSett
   }
 }
 
+/**
+ * 설정을 고치면 고친 시각을 함께 찍는다 — 기기 둘이 같은 계정을 볼 때 늦게 고친 쪽을
+ * 가리는 유일한 근거다 (lib/settingsSync.ts). 동기화가 서버 값을 내려 적을 때는 서버
+ * 시각을 patch로 넘기므로 그 값이 이긴다 — 여기서 지금 시각을 찍으면 받은 설정이
+ * 곧바로 "이 기기가 방금 고친 것"이 되어 다음 동기화에서 서버로 되돌아간다.
+ */
 export async function saveSettings(
   userId: string,
   patch: Partial<AppSettings>,
 ): Promise<AppSettings> {
   const current = await loadSettings(userId);
-  const next: AppSettings = { ...current, ...patch };
+  const next: AppSettings = {
+    ...current,
+    ...patch,
+    updatedAt: patch.updatedAt ?? new Date().toISOString(),
+  };
   await AsyncStorage.setItem(settingsKey(userId), JSON.stringify(next));
   return next;
 }

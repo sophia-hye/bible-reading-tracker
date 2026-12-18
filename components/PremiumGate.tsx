@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useT } from '../lib/i18n';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 /** 어떤 프리미엄 기능 앞에서 막혔는가 — 오타를 타입으로 막는다 */
 export type GateReason = 'verseUnit' | 'customGoal' | 'notes' | 'yearReport';
@@ -28,12 +29,14 @@ interface Props {
  * 통독 체크가 유료가 된 것처럼 읽히면 그 오해가 가장 큰 손해다.
  */
 export function PremiumGate({ reason, onDismiss }: Props) {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
 
   return (
     <View style={styles.card}>
-      <Ionicons name="lock-closed-outline" size={28} color="#B91C1C" />
+      <Ionicons name="lock-closed-outline" size={28} color={c.accent} />
       <Text style={styles.title}>{t('premium.lockedTitle')}</Text>
       <Text style={styles.body}>{t(REASON_TEXT[reason])}</Text>
       <Pressable
@@ -52,26 +55,33 @@ export function PremiumGate({ reason, onDismiss }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E7E4DC',
-    padding: 24,
-    margin: 20,
-  },
-  title: { fontSize: 17, fontWeight: '700', color: '#111', marginTop: 12 },
-  body: { fontSize: 14, color: '#555', marginTop: 8, lineHeight: 21, textAlign: 'center' },
-  cta: {
-    marginTop: 20,
-    backgroundColor: '#B91C1C',
-    borderRadius: 10,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-  },
-  ctaText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
-  later: { marginTop: 8, paddingVertical: 10, paddingHorizontal: 16 },
-  laterText: { fontSize: 14, color: '#777' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    card: {
+      alignItems: 'center',
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: 24,
+      margin: 20,
+    },
+    title: { fontSize: 17, fontWeight: '700', color: c.text, marginTop: 12 },
+    body: {
+      fontSize: 14,
+      color: c.textBody,
+      marginTop: 8,
+      lineHeight: 21,
+      textAlign: 'center',
+    },
+    cta: {
+      marginTop: 20,
+      backgroundColor: c.accent,
+      borderRadius: 10,
+      paddingHorizontal: 24,
+      paddingVertical: 12,
+    },
+    ctaText: { fontSize: 15, fontWeight: '700', color: c.onAccent },
+    later: { marginTop: 8, paddingVertical: 10, paddingHorizontal: 16 },
+    laterText: { fontSize: 14, color: c.muted },
+  });

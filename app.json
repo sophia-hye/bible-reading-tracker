@@ -38,10 +38,7 @@
               "displayName": "성경 통독",
               "description": "오늘까지 읽은 진도와 연속 기록",
               "ios": {
-                "supportedFamilies": [
-                  "systemSmall",
-                  "systemMedium"
-                ]
+                "supportedFamilies": ["systemSmall", "systemMedium"]
               },
               "android": {
                 "targetCellWidth": 2,
@@ -57,10 +54,14 @@
         {
           "backgroundColor": "#FAF9F6",
           "image": "./assets/splash-icon.png",
-          "imageWidth": 180
+          "imageWidth": 180,
+          "dark": {
+            "backgroundColor": "#141311"
+          }
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-sharing"
     ],
     "ios": {
       "supportsTablet": true,
@@ -98,8 +99,9 @@
         }
       },
       "legal": {
-        "termsUrl": "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
-        "privacyUrl": ""
+        "termsUrl": "https://www.dolfstory.com/hanjanghanjeol/terms",
+        "privacyUrl": "https://www.dolfstory.com/hanjanghanjeol/privacy",
+        "guidelinesUrl": "https://www.dolfstory.com/hanjanghanjeol/guidelines"
       },
       "eas": {
         "projectId": "4e3db435-661b-4c70-992d-f0e21b10bee7"

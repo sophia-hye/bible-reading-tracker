@@ -179,7 +179,10 @@ export function createStoreBilling(): BillingApi {
       if (!isKnownSku(purchase.productId)) continue;
       await settle(purchase);
       // 일회성 구매(평생·역본 단품)는 만료가 없다. 구독은 아래에서 따로 센다
-      if (purchase.productId === PREMIUM_PRODUCTS.lifetime || isVersionProduct(purchase.productId)) {
+      if (
+        purchase.productId === PREMIUM_PRODUCTS.lifetime ||
+        isVersionProduct(purchase.productId)
+      ) {
         owned.push({ productId: purchase.productId, expiresAt: null });
       }
     }
@@ -217,7 +220,11 @@ export function createStoreBilling(): BillingApi {
       for (const product of products) {
         const version = paidVersionOfProduct(product.id);
         if (version === null) continue;
-        found.push({ productId: product.id, versionId: version.id, priceLabel: product.displayPrice });
+        found.push({
+          productId: product.id,
+          versionId: version.id,
+          priceLabel: product.displayPrice,
+        });
       }
       return found;
     },

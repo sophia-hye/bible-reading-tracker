@@ -12,6 +12,7 @@ import { configureNotificationHandler } from '../lib/notifications';
 import { usePremiumStore } from '../lib/store/premiumStore';
 import { useReadingStore } from '../lib/store/readingStore';
 import { onboardingRedirect } from '../src/domain/routeGate';
+import { useColors, useThemeMode } from '../lib/theme';
 
 // 앱이 열려 있을 때도 리마인더 배너가 보이도록 — 모듈 로드 시 1회
 configureNotificationHandler();
@@ -24,6 +25,8 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 SplashScreen.setOptions({ duration: 220, fade: true });
 
 export default function RootLayout() {
+  const c = useColors();
+  const mode = useThemeMode();
   const router = useRouter();
   const t = useT();
   const segments = useSegments();
@@ -65,7 +68,11 @@ export default function RootLayout() {
 
   // 어디로 보낼지는 순수 함수가 정한다(src/domain/routeGate.ts) — 계정 화면은 온보딩 중에도 연다
   useEffect(() => {
-    const target = onboardingRedirect({ ready, onboardingDone, segment: segments[0] });
+    const target = onboardingRedirect({
+      ready,
+      onboardingDone,
+      segment: segments[0],
+    });
     if (target !== null) router.replace(target);
   }, [ready, onboardingDone, segments, router]);
 
@@ -95,8 +102,9 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!newBadge) return;
-    // 닫으면 돌아갈 화면을 적어 둔다 — 본문·QT 위에는 전면광고를 띄우지 않는다(FR-47)
-    rememberCelebrationOrigin(segments[0]);
+    // 닫으면 돌아갈 화면을 적어 둔다 — 본문·QT 위에는 전면광고를 띄우지 않는다(FR-47).
+    // 조각 전체를 넘긴다: QT는 탭이라 첫 조각이 '(tabs)'다 (lib/ads/celebrationOrigin.ts)
+    rememberCelebrationOrigin(segments);
     router.push('/badge');
     // segments는 의도적으로 의존성에서 뺀다 — 화면이 바뀔 때마다 모달을 다시 띄우면 안 된다
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -105,9 +113,15 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       {/* 상태바(시간·와이파이·배터리) 영역은 배경만 보이도록 — 콘텐츠는 SafeAreaView가 그 아래로 밀어냄 */}
-      <View style={{ flex: 1, backgroundColor: '#FAF9F6' }}>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#FAF9F6' } }} />
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        {/* 어두운 테마에서는 시계·배터리도 밝아야 한다 */}
+        <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: c.bg },
+          }}
+        />
         {/* 첫 프레임부터 깔려 있어야 네이티브 스플래시가 내려갈 때 빈 화면이 비치지 않는다 */}
         {!brandSplashDone && <BrandSplash ready={ready} onDone={finishBrandSplash} />}
       </View>

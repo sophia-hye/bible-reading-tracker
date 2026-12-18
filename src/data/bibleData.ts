@@ -73,7 +73,8 @@ export const OT_TOTAL_CHAPTERS: number = BIBLE_BOOKS.filter((b) => b.order <= LA
   (sum, b) => sum + b.chapterCount,
   0,
 );
-export const NT_TOTAL_CHAPTERS: number = BIBLE_BOOKS.reduce((sum, b) => sum + b.chapterCount, 0) - OT_TOTAL_CHAPTERS;
+export const NT_TOTAL_CHAPTERS: number =
+  BIBLE_BOOKS.reduce((sum, b) => sum + b.chapterCount, 0) - OT_TOTAL_CHAPTERS;
 
 export function getBook(order: number): BibleBook {
   const book = BOOK_BY_ORDER.get(order);
@@ -107,7 +108,9 @@ export function validateBibleData(): IntegrityResult {
   let verseSum = 0;
   for (const b of BIBLE_BOOKS) {
     if (b.verses.length !== b.chapterCount) {
-      errors.push(`${b.nameEn}: verses.length ${b.verses.length} !== chapterCount ${b.chapterCount}`);
+      errors.push(
+        `${b.nameEn}: verses.length ${b.verses.length} !== chapterCount ${b.chapterCount}`,
+      );
     }
     const versesTotal = b.verses.reduce((s, v) => s + v, 0);
     if (versesTotal !== b.totalVerses) {
@@ -119,7 +122,9 @@ export function validateBibleData(): IntegrityResult {
     if (key === null) {
       errors.push(`${b.nameEn}: no matching verse-length-steps key`);
     } else if (stepsByKey[key]!.length !== b.totalVerses) {
-      errors.push(`${b.nameEn}: steps length ${stepsByKey[key]!.length} !== totalVerses ${b.totalVerses}`);
+      errors.push(
+        `${b.nameEn}: steps length ${stepsByKey[key]!.length} !== totalVerses ${b.totalVerses}`,
+      );
     }
   }
 

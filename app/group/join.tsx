@@ -14,16 +14,25 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../../lib/i18n';
 import { useCommunityStore } from '../../lib/store/communityStore';
+import { GUEST, useReadingStore } from '../../lib/store/readingStore';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import { INVITE_LENGTH, isInviteCode, normalizeInviteCode } from '../../src/domain/inviteCode';
+import { useStyles, useColors, type Colors } from '../../lib/theme';
 
 export default function JoinGroupScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const params = useLocalSearchParams<{ code?: string }>();
+  const userId = useReadingStore((s) => s.userId);
   const { busy, error, joinGroup, clearError } = useCommunityStore();
 
   const [code, setCode] = useState(normalizeInviteCode(params.code ?? ''));
   const [nickname, setNickname] = useState('');
+  // 초대 링크는 로그인하지 않은 사람에게도 열린다. 그대로 두면 서버가 거절할 때까지 가서
+  // 날것의 오류를 본다. 로그인 창은 이 화면 위에 떠서 돌아오면 코드가 그대로 남아 있다
+  const signedIn = userId !== GUEST && isSupabaseConfigured;
 
   const codeOk = isInviteCode(code);
   const ready = codeOk && nickname.trim().length > 0;
@@ -40,90 +49,128 @@ export default function JoinGroupScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="chevron-back" size={26} color="#222" />
+          <Ionicons name="chevron-back" size={26} color={c.textSoft} />
         </Pressable>
         <Text style={styles.title}>{t('comm.joinTitle')}</Text>
         <View style={{ width: 26 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.label}>{t('comm.codeLabel')}</Text>
-        <TextInput
-          style={[styles.input, styles.code]}
-          placeholder={t('comm.codePlaceholder')}
-          placeholderTextColor="#A8A59E"
-          value={code}
-          onChangeText={(text) => setCode(normalizeInviteCode(text))}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          maxLength={INVITE_LENGTH}
-        />
-        {showCodeWarning && <Text style={styles.warn}>{t('comm.codeInvalid')}</Text>}
-
-        <Text style={styles.label}>{t('comm.nicknameLabel')}</Text>
-        <TextInput
-          style={styles.input}
-          placeholder={t('comm.nicknamePlaceholder')}
-          placeholderTextColor="#A8A59E"
-          value={nickname}
-          onChangeText={setNickname}
-          maxLength={20}
-        />
-
-        {error !== null && (
-          <Pressable onPress={clearError} accessibilityRole="button">
-            <Text style={styles.error}>{t(error)}</Text>
-          </Pressable>
-        )}
-
-        <Pressable
-          style={[styles.primary, (!ready || busy) && styles.primaryOff]}
-          onPress={() => void submit()}
-          disabled={!ready || busy}
-        >
-          {busy ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.primaryText}>{t('comm.joinButton')}</Text>
+      {!signedIn ? (
+        <View style={styles.gate}>
+          <Ionicons name="people-outline" size={48} color={c.dim} />
+          <Text style={styles.gateTitle}>{t('comm.gateTitle')}</Text>
+          <Text style={styles.gateSub}>
+            {isSupabaseConfigured ? t('comm.gateSignedOut') : t('comm.gateNoServer')}
+          </Text>
+          {isSupabaseConfigured && (
+            <Pressable style={styles.gateBtn} onPress={() => router.push('/auth')}>
+              <Text style={styles.gateBtnText}>{t('more.login')}</Text>
+            </Pressable>
           )}
-        </Pressable>
-      </ScrollView>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text style={styles.label}>{t('comm.codeLabel')}</Text>
+          <TextInput
+            style={[styles.input, styles.code]}
+            placeholder={t('comm.codePlaceholder')}
+            placeholderTextColor={c.faint}
+            value={code}
+            onChangeText={(text) => setCode(normalizeInviteCode(text))}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={INVITE_LENGTH}
+          />
+          {showCodeWarning && <Text style={styles.warn}>{t('comm.codeInvalid')}</Text>}
+
+          <Text style={styles.label}>{t('comm.nicknameLabel')}</Text>
+          <TextInput
+            style={styles.input}
+            placeholder={t('comm.nicknamePlaceholder')}
+            placeholderTextColor={c.faint}
+            value={nickname}
+            onChangeText={setNickname}
+            maxLength={20}
+          />
+
+          {error !== null && (
+            <Pressable onPress={clearError} accessibilityRole="button">
+              <Text style={styles.error}>{t(error)}</Text>
+            </Pressable>
+          )}
+
+          <Pressable
+            style={[styles.primary, (!ready || busy) && styles.primaryOff]}
+            onPress={() => void submit()}
+            disabled={!ready || busy}
+          >
+            {busy ? (
+              <ActivityIndicator color={c.onAccent} />
+            ) : (
+              <Text style={styles.primaryText}>{t('comm.joinButton')}</Text>
+            )}
+          </Pressable>
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F7' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  title: { fontSize: 17, fontWeight: '700', color: '#222' },
-  content: { padding: 20, paddingBottom: 48 },
-  label: { fontSize: 13, fontWeight: '700', color: '#55524C', marginTop: 18, marginBottom: 8 },
-  input: {
-    backgroundColor: '#FFF',
-    borderWidth: 1,
-    borderColor: '#E5E3DE',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    fontSize: 16,
-    color: '#111',
-  },
-  code: { fontSize: 22, letterSpacing: 4, textAlign: 'center', fontWeight: '700' },
-  warn: { color: '#B45309', fontSize: 13, marginTop: 8 },
-  error: { color: '#B91C1C', fontSize: 13, marginTop: 16, lineHeight: 20 },
-  primary: {
-    marginTop: 28,
-    backgroundColor: '#222',
-    borderRadius: 14,
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  primaryOff: { opacity: 0.4 },
-  primaryText: { color: '#FFF', fontSize: 16, fontWeight: '700' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    gate: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 },
+    gateTitle: { fontSize: 17, fontWeight: '700', color: c.text, marginTop: 4 },
+    gateSub: { fontSize: 14, color: c.muted, textAlign: 'center', lineHeight: 21 },
+    gateBtn: {
+      marginTop: 12,
+      backgroundColor: c.accent,
+      borderRadius: 12,
+      paddingHorizontal: 28,
+      paddingVertical: 14,
+    },
+    gateBtnText: { color: c.bg, fontSize: 15, fontWeight: '700' },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+    },
+    title: { fontSize: 17, fontWeight: '700', color: c.textSoft },
+    content: { padding: 20, paddingBottom: 48 },
+    label: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: c.textBody,
+      marginTop: 18,
+      marginBottom: 8,
+    },
+    input: {
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 14,
+      fontSize: 16,
+      color: c.text,
+    },
+    code: {
+      fontSize: 22,
+      letterSpacing: 4,
+      textAlign: 'center',
+      fontWeight: '700',
+    },
+    warn: { color: c.warn, fontSize: 13, marginTop: 8 },
+    error: { color: c.accent, fontSize: 13, marginTop: 16, lineHeight: 20 },
+    primary: {
+      marginTop: 28,
+      backgroundColor: c.textSoft,
+      borderRadius: 14,
+      paddingVertical: 16,
+      alignItems: 'center',
+    },
+    primaryOff: { opacity: 0.4 },
+    primaryText: { color: c.onAccent, fontSize: 16, fontWeight: '700' },
+  });

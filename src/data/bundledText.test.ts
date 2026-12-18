@@ -13,7 +13,11 @@ const VERSIONS: BundledTranslation[] = ['KRV', 'WEB'];
 const BOOKS = verseCounts.books;
 
 /** 역본별 전수 순회 — 번들 무결성 검사에 쓴다 */
-function walk(version: BundledTranslation): { chapters: number; verses: number; problems: string[] } {
+function walk(version: BundledTranslation): {
+  chapters: number;
+  verses: number;
+  problems: string[];
+} {
   let chapters = 0;
   let verses = 0;
   const problems: string[] = [];
@@ -25,10 +29,13 @@ function walk(version: BundledTranslation): { chapters: number; verses: number; 
       if (lines.length === 0) problems.push(`${book.name_ko} ${ch}장 비어 있음`);
       let prev = 0;
       for (const line of lines) {
-        if (line.verse <= prev) problems.push(`${book.name_ko} ${ch}:${line.verse} 절 번호 역행·중복`);
+        if (line.verse <= prev)
+          problems.push(`${book.name_ko} ${ch}:${line.verse} 절 번호 역행·중복`);
         prev = line.verse;
-        if (line.text.trim().length === 0) problems.push(`${book.name_ko} ${ch}:${line.verse} 본문 비어 있음`);
-        if (/<[^>]+>/.test(line.text)) problems.push(`${book.name_ko} ${ch}:${line.verse} 마크업 잔존`);
+        if (line.text.trim().length === 0)
+          problems.push(`${book.name_ko} ${ch}:${line.verse} 본문 비어 있음`);
+        if (/<[^>]+>/.test(line.text))
+          problems.push(`${book.name_ko} ${ch}:${line.verse} 마크업 잔존`);
       }
     }
   }
@@ -72,7 +79,10 @@ describe('번들 본문 무결성', () => {
     const wrong: string[] = [];
     for (const book of BOOKS) {
       for (let ch = 1; ch <= book.chapterCount; ch += 1) {
-        const expected = Math.min(bundledVerseCount('KRV', book.order, ch), bundledVerseCount('WEB', book.order, ch));
+        const expected = Math.min(
+          bundledVerseCount('KRV', book.order, ch),
+          bundledVerseCount('WEB', book.order, ch),
+        );
         if (book.verses[ch - 1] !== expected) {
           wrong.push(`${book.name_ko} ${ch}장: 기준 ${book.verses[ch - 1]} / 최소 ${expected}`);
         }

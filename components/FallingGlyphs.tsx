@@ -35,8 +35,13 @@ import {
   layerOfDepth,
   pickFallerIndices,
 } from '../src/domain/fallingArt';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
-const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
+const SERIF = Platform.select({
+  ios: 'Georgia',
+  android: 'serif',
+  default: 'serif',
+});
 
 /** 글자가 화면 밖에서 출발하도록 아트 높이에 더하는 여유 */
 const SKY_MARGIN = 160;
@@ -110,13 +115,13 @@ function buildGlyphs(): Glyph[] {
 const FALLING_GLYPHS = buildGlyphs();
 
 /** 한 글자의 생김새 — 떨어지는 글자와 배경 글자가 같은 식을 써야 끝 모습이 같다 */
-function glyphStyle(glyph: Glyph): TextStyle {
+function glyphStyle(glyph: Glyph, c: Colors): TextStyle {
   return {
     position: 'absolute',
     left: `${glyph.x}%`,
     top: `${glyph.y}%`,
     fontSize: glyph.size,
-    color: glyph.red ? '#B91C1C' : '#1A1A1A',
+    color: glyph.red ? c.accent : c.text,
     fontFamily: SERIF,
     fontStyle: 'italic',
     transform: [{ rotate: `${glyph.rot}deg` }],
@@ -146,6 +151,8 @@ export interface FallingGlyphsProps {
 }
 
 export function FallingGlyphs({ onSettled, style }: FallingGlyphsProps): React.ReactElement {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const clock = useRef(new Animated.Value(0)).current;
   const [height, setHeight] = useState(0);
   const reduceMotion = useReduceMotion();
@@ -176,7 +183,10 @@ export function FallingGlyphs({ onSettled, style }: FallingGlyphsProps): React.R
   const fall = height + SKY_MARGIN;
 
   return (
-    <Animated.View style={[styles.box, style]} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+    <Animated.View
+      style={[styles.box, style]}
+      onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+    >
       {height === 0 ? null : (
         <>
           {/* 배경 — 제자리에서 서서히 번져 나온다 (겹마다 노드 하나) */}
@@ -210,7 +220,7 @@ export function FallingGlyphs({ onSettled, style }: FallingGlyphsProps): React.R
                   <Text
                     key={`g-${layer}-${i}`}
                     allowFontScaling={false}
-                    style={[glyphStyle(glyph), { opacity: glyph.op }]}
+                    style={[glyphStyle(glyph, c), { opacity: glyph.op }]}
                   >
                     {glyph.ch}
                   </Text>
@@ -231,7 +241,7 @@ export function FallingGlyphs({ onSettled, style }: FallingGlyphsProps): React.R
                 key={`fall-${glyphIndex}`}
                 allowFontScaling={false}
                 style={[
-                  glyphStyle(glyph),
+                  glyphStyle(glyph, c),
                   {
                     // 떨어지는 동안 또렷해진다 — 하늘에서 불쑥 나타나지 않게
                     opacity: clock.interpolate({
@@ -265,7 +275,8 @@ export function FallingGlyphs({ onSettled, style }: FallingGlyphsProps): React.R
 /** 애니메이션 길이 — 화면이 버튼을 언제 띄울지 계산할 때 쓴다 */
 export const FALLING_GLYPHS_DURATION_MS = TOTAL_MS;
 
-const styles = StyleSheet.create({
-  // 글자는 화면 밖(아트 위쪽)에서 출발한다 — 넘치는 동안 제목 위에 찍히지 않게 잘라낸다
-  box: { position: 'relative', overflow: 'hidden' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    // 글자는 화면 밖(아트 위쪽)에서 출발한다 — 넘치는 동안 제목 위에 찍히지 않게 잘라낸다
+    box: { position: 'relative', overflow: 'hidden' },
+  });

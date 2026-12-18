@@ -83,6 +83,21 @@ export function formatDay(date: Date, locale: UiLocale): string {
   return `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일`;
 }
 
+/**
+ * 목록 머리글의 달 — 'YYYY-MM'을 받는다.
+ *
+ * Date를 받지 않는 이유: 부르는 쪽이 들고 있는 것이 날짜가 아니라 묶음의 이름이고,
+ * 'YYYY-MM-01'로 되돌리면 시간대에 따라 전달로 밀린다(앱은 UTC 날짜 경계를 쓴다).
+ * 모양이 아니면 받은 글자를 그대로 돌려준다 — 머리글이 빈 칸으로 찍히는 것보다 낫다.
+ */
+export function formatMonth(month: string, locale: UiLocale): string {
+  if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return month ?? '';
+  const year = month.slice(0, 4);
+  const index = Number(month.slice(5, 7)) - 1;
+  if (locale === 'en') return `${MONTHS_LONG_EN[index] ?? ''} ${year}`;
+  return `${year}년 ${index + 1}월`;
+}
+
 /** 숫자로 읽히는 글자만 수로 본다. 빈 글자·공백·글씨는 기본값 */
 function numberOr(text: string | undefined, fallback: number): number {
   if (text === undefined || text.trim() === '') return fallback;

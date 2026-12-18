@@ -8,11 +8,7 @@
 // 실제 위젯 동작은 EAS 개발 빌드에서 확인한다.
 
 import { gateLoad } from '../../src/domain/nativeGate';
-import {
-  emptyWidget,
-  widgetSnapshot,
-  type WidgetSnapshot,
-} from '../../src/domain/widgetSnapshot';
+import { emptyWidget, widgetSnapshot, type WidgetSnapshot } from '../../src/domain/widgetSnapshot';
 import { hasExpoModule } from '../native/available';
 
 interface WidgetHandle {
@@ -67,7 +63,9 @@ export function pushReadingWidget(
  * 위젯을 빈 상태로 되돌린다. 프리미엄이 끝났을 때 쓴다 —
  * 아무것도 하지 않으면 결제가 끝난 뒤에도 마지막 진도가 홈 화면에 남는다.
  */
-export function clearReadingWidget(labels: Pick<ReadingWidgetLabels, 'title' | 'emptyLabel'>): void {
+export function clearReadingWidget(
+  labels: Pick<ReadingWidgetLabels, 'title' | 'emptyLabel'>,
+): void {
   pushSnapshot(emptyWidget(labels));
 }
 

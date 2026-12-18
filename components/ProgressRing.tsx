@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 interface Props {
   percent: number; // 0..1
@@ -11,6 +12,8 @@ interface Props {
 }
 
 export function ProgressRing({ percent, read, total, size = 168, strokeWidth = 12 }: Props) {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const clamped = Math.min(Math.max(percent, 0), 1);
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -20,12 +23,19 @@ export function ProgressRing({ percent, read, total, size = 168, strokeWidth = 1
   return (
     <View style={[styles.wrap, { width: size, height: size }]}>
       <Svg width={size} height={size}>
-        <Circle cx={center} cy={center} r={radius} stroke="#E5E3DE" strokeWidth={strokeWidth} fill="none" />
         <Circle
           cx={center}
           cy={center}
           r={radius}
-          stroke="#B91C1C"
+          stroke={c.border}
+          strokeWidth={strokeWidth}
+          fill="none"
+        />
+        <Circle
+          cx={center}
+          cy={center}
+          r={radius}
+          stroke={c.accent}
           strokeWidth={strokeWidth}
           fill="none"
           strokeDasharray={circumference}
@@ -44,9 +54,14 @@ export function ProgressRing({ percent, read, total, size = 168, strokeWidth = 1
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { alignItems: 'center', justifyContent: 'center' },
-  center: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
-  pct: { fontSize: 34, fontWeight: '700', color: '#111' },
-  sub: { fontSize: 13, color: '#8A8780', marginTop: 2 },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    wrap: { alignItems: 'center', justifyContent: 'center' },
+    center: {
+      position: 'absolute',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    pct: { fontSize: 34, fontWeight: '700', color: c.text },
+    sub: { fontSize: 13, color: c.muted, marginTop: 2 },
+  });

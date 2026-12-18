@@ -165,7 +165,9 @@ describe('권·묶음 완독', () => {
   it('묶음은 그 안의 권이 모두 끝나야 한다', () => {
     const almost = booksThrough(1, 4);
     expect(earnedBadges({ ...base, completedBooks: almost }).has('pentateuch')).toBe(false);
-    expect(earnedBadges({ ...base, completedBooks: booksThrough(1, 5) }).has('pentateuch')).toBe(true);
+    expect(earnedBadges({ ...base, completedBooks: booksThrough(1, 5) }).has('pentateuch')).toBe(
+      true,
+    );
   });
 
   it('구약을 끝내도 신약 배지는 주지 않는다', () => {
@@ -200,29 +202,44 @@ describe('발자취 — 날짜가 말해 주는 것', () => {
 
   it('토요일과 이튿날 일요일을 읽으면 주말 이틀', () => {
     // 2026-12-05는 토요일, 06은 일요일
-    expect(earnedBadges({ ...base, days: days('2026-12-05', '2026-12-06') }).has('trail_weekend')).toBe(true);
+    expect(
+      earnedBadges({ ...base, days: days('2026-12-05', '2026-12-06') }).has('trail_weekend'),
+    ).toBe(true);
   });
 
   it('토요일만 읽거나 하루를 건너뛰면 주말 이틀이 아니다', () => {
     expect(earnedBadges({ ...base, days: days('2026-12-05') }).has('trail_weekend')).toBe(false);
-    expect(earnedBadges({ ...base, days: days('2026-12-05', '2026-12-07') }).has('trail_weekend')).toBe(false);
+    expect(
+      earnedBadges({ ...base, days: days('2026-12-05', '2026-12-07') }).has('trail_weekend'),
+    ).toBe(false);
   });
 
   it('어느 달을 하루도 빠짐없이 읽으면 한 달 모두', () => {
     const all = Array.from({ length: 30 }, (_v, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
     expect(earnedBadges({ ...base, days: days(...all) }).has('trail_full_month')).toBe(true);
-    expect(earnedBadges({ ...base, days: days(...all.slice(1)) }).has('trail_full_month')).toBe(false);
+    expect(earnedBadges({ ...base, days: days(...all.slice(1)) }).has('trail_full_month')).toBe(
+      false,
+    );
   });
 
   it('2월의 날 수는 그 해에 맞춰 센다 (윤년)', () => {
-    const feb2028 = Array.from({ length: 29 }, (_v, i) => `2028-02-${String(i + 1).padStart(2, '0')}`);
+    const feb2028 = Array.from(
+      { length: 29 },
+      (_v, i) => `2028-02-${String(i + 1).padStart(2, '0')}`,
+    );
     expect(earnedBadges({ ...base, days: days(...feb2028) }).has('trail_full_month')).toBe(true);
-    expect(earnedBadges({ ...base, days: days(...feb2028.slice(0, 28)) }).has('trail_full_month')).toBe(false);
+    expect(
+      earnedBadges({ ...base, days: days(...feb2028.slice(0, 28)) }).has('trail_full_month'),
+    ).toBe(false);
   });
 
   it('한 달 넘게 쉬었다가 다시 오면 돌아온 사람', () => {
-    expect(earnedBadges({ ...base, days: days('2026-01-01', '2026-03-01') }).has('trail_comeback')).toBe(true);
-    expect(earnedBadges({ ...base, days: days('2026-01-01', '2026-01-20') }).has('trail_comeback')).toBe(false);
+    expect(
+      earnedBadges({ ...base, days: days('2026-01-01', '2026-03-01') }).has('trail_comeback'),
+    ).toBe(true);
+    expect(
+      earnedBadges({ ...base, days: days('2026-01-01', '2026-01-20') }).has('trail_comeback'),
+    ).toBe(false);
   });
 
   it('날짜가 뒤섞여 들어와도 같은 답을 준다 — 조회 순서에 따라 붙었다 떨어지면 안 된다', () => {

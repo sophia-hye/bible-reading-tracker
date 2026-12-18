@@ -17,7 +17,11 @@ export const FIRST_RECORD_YEAR = 2026;
  * `back`은 최대 몇 해까지 거슬러 보여 줄지다. 앱이 오래되어 해가 쌓여도 화면 한 줄을
  * 넘기지 않기 위함이고, 첫 해보다 앞서가지는 않는다.
  */
-export function reportYears(thisYear: number, back: number, firstYear = FIRST_RECORD_YEAR): number[] {
+export function reportYears(
+  thisYear: number,
+  back: number,
+  firstYear = FIRST_RECORD_YEAR,
+): number[] {
   if (back < 1) return [];
   // 아직 첫 해가 오지 않았다면(시계가 틀어진 기기) 올해 하나만 준다 — 빈 줄을 보여 주지 않는다
   if (thisYear < firstYear) return [thisYear];

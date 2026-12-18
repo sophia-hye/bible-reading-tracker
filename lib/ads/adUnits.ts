@@ -29,7 +29,8 @@ function testId(kind: AdUnitKind): string {
   if (!hasTurboModule(ADS_NATIVE_MODULE)) return FALLBACK_TEST_IDS[kind];
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const sdk = require('react-native-google-mobile-ads') as typeof import('react-native-google-mobile-ads');
+    const sdk =
+      require('react-native-google-mobile-ads') as typeof import('react-native-google-mobile-ads');
     return kind === 'interstitial' ? sdk.TestIds.INTERSTITIAL : sdk.TestIds.NATIVE;
   } catch {
     return FALLBACK_TEST_IDS[kind];

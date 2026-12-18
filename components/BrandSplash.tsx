@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '../lib/i18n';
+import { useStyles, type Colors } from '../lib/theme';
 
 /**
  * 네이티브 스플래시를 이어받는 화면.
@@ -42,6 +43,7 @@ interface Props {
 }
 
 export default function BrandSplash({ ready, onDone }: Props) {
+  const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const t = useT();
 
@@ -99,14 +101,28 @@ export default function BrandSplash({ ready, onDone }: Props) {
   const from = (value: Animated.Value, distance: number) => ({
     opacity: value,
     transform: [
-      { translateY: value.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) },
+      {
+        translateY: value.interpolate({
+          inputRange: [0, 1],
+          outputRange: [distance, 0],
+        }),
+      },
     ],
   });
 
-  const logoScale = grow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] });
+  const logoScale = grow.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.06],
+  });
   // 걷힐 때 화면이 살짝 다가오며 사라진다 - 그냥 흐려지는 것보다 "넘어간다"는 느낌이 산다
-  const leaveScale = leave.interpolate({ inputRange: [0, 1], outputRange: [1.04, 1] });
-  const ruleWidth = rule.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
+  const leaveScale = leave.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1.04, 1],
+  });
+  const ruleWidth = rule.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
 
   return (
     <Animated.View
@@ -138,9 +154,7 @@ export default function BrandSplash({ ready, onDone }: Props) {
         </View>
       </View>
 
-      <Animated.View
-        style={[styles.verseWrap, { bottom: insets.bottom + 40 }, from(verse, 12)]}
-      >
+      <Animated.View style={[styles.verseWrap, { bottom: insets.bottom + 40 }, from(verse, 12)]}>
         <Text style={styles.verse}>{t('splash.verse')}</Text>
         <Text style={styles.verseRef}>{t('splash.verseRef')}</Text>
       </Animated.View>
@@ -148,53 +162,80 @@ export default function BrandSplash({ ready, onDone }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  // zIndex를 못박는다 - 형제로 뒤에 놓는 것만으로는 부족하다. expo-router가 쓰는
-  // 네이티브 화면 컨테이너(react-native-screens)가 그 위를 덮어, 화면은 멀쩡히 그려지고
-  // 애니메이션도 끝까지 도는데 눈에는 아무것도 안 보이는 일이 생긴다.
-  // 종이색은 네이티브 스플래시와 같아야 한다 - 다르면 넘어가는 순간 색이 한 번 번쩍인다
-  fill: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 100,
-    elevation: 100,
-    backgroundColor: '#FAF9F6',
-  },
-  center: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logo: { width: LOGO_SIZE, height: LOGO_SIZE },
-  // 이름과 영문은 로고에 겹쳐 놓는다 - 흐름에 넣으면 로고가 밀려 네이티브 쪽과 어긋난다.
-  // 좌우로 넉넉히 넓혀 글자가 잘리지 않게 한다
-  nameWrap: {
-    position: 'absolute',
-    bottom: LOGO_SIZE + 22,
-    left: -140,
-    right: -140,
-    alignItems: 'center',
-  },
-  name: { fontSize: 34, fontWeight: '700', color: '#141414', letterSpacing: 3 },
-  belowLogo: { position: 'absolute', top: LOGO_SIZE + 18, left: -140, right: -140, alignItems: 'center' },
-  tagline: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: '#8A8782',
-    letterSpacing: 4,
-    textTransform: 'uppercase',
-  },
-  // 선은 폭을 0에서 늘리는 대신 가로로 눌러 둔 것을 편다 - 네이티브 드라이버로 돌리려면
-  // width가 아니라 scaleX여야 한다
-  rule: { marginTop: 18, width: 56, height: 1, backgroundColor: '#D7D2CA' },
-  verseWrap: { position: 'absolute', left: 36, right: 36, alignItems: 'center' },
-  verse: { fontSize: 15, lineHeight: 25, color: '#67635E', textAlign: 'center' },
-  verseRef: { marginTop: 10, fontSize: 11, color: '#A8A39C', letterSpacing: 1.5 },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    // zIndex를 못박는다 - 형제로 뒤에 놓는 것만으로는 부족하다. expo-router가 쓰는
+    // 네이티브 화면 컨테이너(react-native-screens)가 그 위를 덮어, 화면은 멀쩡히 그려지고
+    // 애니메이션도 끝까지 도는데 눈에는 아무것도 안 보이는 일이 생긴다.
+    // 종이색은 네이티브 스플래시와 같아야 한다 - 다르면 넘어가는 순간 색이 한 번 번쩍인다
+    fill: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      zIndex: 100,
+      elevation: 100,
+      backgroundColor: c.bg,
+    },
+    center: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    logo: { width: LOGO_SIZE, height: LOGO_SIZE },
+    // 이름과 영문은 로고에 겹쳐 놓는다 - 흐름에 넣으면 로고가 밀려 네이티브 쪽과 어긋난다.
+    // 좌우로 넉넉히 넓혀 글자가 잘리지 않게 한다
+    nameWrap: {
+      position: 'absolute',
+      bottom: LOGO_SIZE + 22,
+      left: -140,
+      right: -140,
+      alignItems: 'center',
+    },
+    name: { fontSize: 34, fontWeight: '700', color: c.text, letterSpacing: 3 },
+    belowLogo: {
+      position: 'absolute',
+      top: LOGO_SIZE + 18,
+      left: -140,
+      right: -140,
+      alignItems: 'center',
+    },
+    tagline: {
+      fontSize: 11,
+      fontWeight: '500',
+      color: c.muted,
+      letterSpacing: 4,
+      textTransform: 'uppercase',
+    },
+    // 선은 폭을 0에서 늘리는 대신 가로로 눌러 둔 것을 편다 - 네이티브 드라이버로 돌리려면
+    // width가 아니라 scaleX여야 한다
+    rule: {
+      marginTop: 18,
+      width: 56,
+      height: 1,
+      backgroundColor: c.borderStrong,
+    },
+    verseWrap: {
+      position: 'absolute',
+      left: 36,
+      right: 36,
+      alignItems: 'center',
+    },
+    verse: {
+      fontSize: 15,
+      lineHeight: 25,
+      color: c.muted,
+      textAlign: 'center',
+    },
+    verseRef: {
+      marginTop: 10,
+      fontSize: 11,
+      color: c.faint,
+      letterSpacing: 1.5,
+    },
+  });

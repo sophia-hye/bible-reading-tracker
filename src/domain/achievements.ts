@@ -284,17 +284,41 @@ const SINGLE_BOOKS: readonly SingleBook[] = [
   { order: 20, bookKo: '잠언', bookEn: 'Proverbs', ko: '잠언을 마치고', en: 'Proverbs Finished' },
   { order: 21, bookKo: '전도서', bookEn: 'Ecclesiastes', ko: '헛됨을 지나', en: 'Past the Vanity' },
   { order: 22, bookKo: '아가', bookEn: 'Song of Songs', ko: '아가를 읽다', en: 'The Song Read' },
-  { order: 23, bookKo: '이사야', bookEn: 'Isaiah', ko: '이사야 예순여섯 장', en: "Isaiah's Sixty-Six" },
-  { order: 24, bookKo: '예레미야', bookEn: 'Jeremiah', ko: '예레미야를 끝까지', en: 'Jeremiah to the End' },
+  {
+    order: 23,
+    bookKo: '이사야',
+    bookEn: 'Isaiah',
+    ko: '이사야 예순여섯 장',
+    en: "Isaiah's Sixty-Six",
+  },
+  {
+    order: 24,
+    bookKo: '예레미야',
+    bookEn: 'Jeremiah',
+    ko: '예레미야를 끝까지',
+    en: 'Jeremiah to the End',
+  },
   { order: 26, bookKo: '에스겔', bookEn: 'Ezekiel', ko: '에스겔을 지나', en: 'Through Ezekiel' },
   { order: 27, bookKo: '다니엘', bookEn: 'Daniel', ko: '다니엘을 읽다', en: 'Daniel Read' },
   { order: 40, bookKo: '마태복음', bookEn: 'Matthew', ko: '마태를 마치고', en: 'Matthew Finished' },
   { order: 43, bookKo: '요한복음', bookEn: 'John', ko: '요한을 마치고', en: 'John Finished' },
   { order: 44, bookKo: '사도행전', bookEn: 'Acts', ko: '사도행전까지', en: 'Through Acts' },
   { order: 45, bookKo: '로마서', bookEn: 'Romans', ko: '로마서를 끝까지', en: 'Romans to the End' },
-  { order: 58, bookKo: '히브리서', bookEn: 'Hebrews', ko: '히브리서를 지나', en: 'Through Hebrews' },
+  {
+    order: 58,
+    bookKo: '히브리서',
+    bookEn: 'Hebrews',
+    ko: '히브리서를 지나',
+    en: 'Through Hebrews',
+  },
   { order: 59, bookKo: '야고보서', bookEn: 'James', ko: '야고보를 읽다', en: 'James Read' },
-  { order: 66, bookKo: '요한계시록', bookEn: 'Revelation', ko: '마지막 장까지', en: 'To the Final Chapter' },
+  {
+    order: 66,
+    bookKo: '요한계시록',
+    bookEn: 'Revelation',
+    ko: '마지막 장까지',
+    en: 'To the Final Chapter',
+  },
 ];
 
 /** 날짜가 말해 주는 것들 — 꾸준함과 다른 종류의 발자취다 */
@@ -337,21 +361,59 @@ function plural(n: number, one: string, many: string): string {
 }
 
 export const BADGES: readonly BadgeDef[] = [
-  ...steps('chapters', 'chapters', (n) => ({ ko: `${n}장 읽기`, en: `Read ${n} ${plural(n, 'chapter', 'chapters')}` }), CHAPTER_STEPS),
-  ...steps('streak', 'streak', (n) => ({ ko: `${n}일 연속 읽기`, en: `Read ${n} days in a row` }), STREAK_STEPS),
+  ...steps(
+    'chapters',
+    'chapters',
+    (n) => ({ ko: `${n}장 읽기`, en: `Read ${n} ${plural(n, 'chapter', 'chapters')}` }),
+    CHAPTER_STEPS,
+  ),
+  ...steps(
+    'streak',
+    'streak',
+    (n) => ({ ko: `${n}일 연속 읽기`, en: `Read ${n} days in a row` }),
+    STREAK_STEPS,
+  ),
   ...steps('days', 'days', (n) => ({ ko: `${n}일 읽기`, en: `Read on ${n} days` }), DAY_STEPS),
-  ...steps('day', 'bestday', (n) => ({ ko: `하루에 ${n}장 읽기`, en: `Read ${n} chapters in one day` }), BEST_DAY_STEPS),
-  ...steps('books', 'books', (n) => ({ ko: `${n}권 완독`, en: `${n} ${plural(n, 'book', 'books')} finished` }), BOOK_COUNT_STEPS),
+  ...steps(
+    'day',
+    'bestday',
+    (n) => ({ ko: `하루에 ${n}장 읽기`, en: `Read ${n} chapters in one day` }),
+    BEST_DAY_STEPS,
+  ),
+  ...steps(
+    'books',
+    'books',
+    (n) => ({ ko: `${n}권 완독`, en: `${n} ${plural(n, 'book', 'books')} finished` }),
+    BOOK_COUNT_STEPS,
+  ),
   ...BOOK_GROUPS.map(({ key, name, desc }) => ({ key, name, desc, group: 'groups' as const })),
-  ...steps('cycles', 'cycle', (n) => ({ ko: `성경 ${n}독 완료`, en: `Finished the Bible ${n} ${plural(n, 'time', 'times')}` }), CYCLE_STEPS),
+  ...steps(
+    'cycles',
+    'cycle',
+    (n) => ({
+      ko: `성경 ${n}독 완료`,
+      en: `Finished the Bible ${n} ${plural(n, 'time', 'times')}`,
+    }),
+    CYCLE_STEPS,
+  ),
   ...SINGLE_BOOKS.map(({ order, bookKo, bookEn, ko, en }) => ({
     key: `book_${order}`,
     name: { ko, en },
     desc: { ko: `${bookKo} 완독`, en: `${bookEn} finished` },
     group: 'book' as const,
   })),
-  ...steps('marks', 'notes', (n) => ({ ko: `메모 ${n}개`, en: `${n} ${plural(n, 'note', 'notes')}` }), NOTE_STEPS),
-  ...steps('marks', 'highlights', (n) => ({ ko: `하이라이트 ${n}개`, en: `${n} ${plural(n, 'highlight', 'highlights')}` }), HIGHLIGHT_STEPS),
+  ...steps(
+    'marks',
+    'notes',
+    (n) => ({ ko: `메모 ${n}개`, en: `${n} ${plural(n, 'note', 'notes')}` }),
+    NOTE_STEPS,
+  ),
+  ...steps(
+    'marks',
+    'highlights',
+    (n) => ({ ko: `하이라이트 ${n}개`, en: `${n} ${plural(n, 'highlight', 'highlights')}` }),
+    HIGHLIGHT_STEPS,
+  ),
   ...TRAIL_BADGES,
 ];
 
@@ -442,7 +504,12 @@ export function earnedBadges(input: BadgeInput): Set<string> {
   reached(earned, 'chapters', CHAPTER_STEPS, input.readCount);
   reached(earned, 'streak', STREAK_STEPS, input.streak);
   reached(earned, 'days', DAY_STEPS, new Set(input.days.map((d) => d.date)).size);
-  reached(earned, 'bestday', BEST_DAY_STEPS, input.days.reduce((max, d) => Math.max(max, d.chapters), 0));
+  reached(
+    earned,
+    'bestday',
+    BEST_DAY_STEPS,
+    input.days.reduce((max, d) => Math.max(max, d.chapters), 0),
+  );
   reached(earned, 'books', BOOK_COUNT_STEPS, input.completedBooks.size);
   reached(earned, 'cycle', CYCLE_STEPS, input.completedCycles);
   reached(earned, 'notes', NOTE_STEPS, input.noteCount);

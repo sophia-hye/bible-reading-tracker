@@ -6,8 +6,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
 import { defaultMissionTarget, MISSION_LADDER } from '../src/domain/cycle';
+import { useStyles, useColors, type Colors } from '../lib/theme';
 
 export default function MissionScreen() {
+  const styles = useStyles(makeStyles);
+  const c = useColors();
   const router = useRouter();
   const t = useT();
   const { completed, settings, setMission } = useReadingStore();
@@ -29,30 +32,37 @@ export default function MissionScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="close" size={26} color="#222" />
+          <Ionicons name="close" size={26} color={c.textSoft} />
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{t('mission.title')}</Text>
         <Text style={styles.sub}>{t('mission.sub')}</Text>
 
-        <Pressable style={[styles.row, current === null && styles.rowOn]} onPress={() => choose(null)}>
+        <Pressable
+          style={[styles.row, current === null && styles.rowOn]}
+          onPress={() => choose(null)}
+        >
           <View style={styles.rowText}>
             <Text style={styles.rowTitle}>{t('mission.auto')}</Text>
             <Text style={styles.rowSub}>
               {auto != null ? t('mission.autoNow', { n: auto }) : t('mission.autoDone')}
             </Text>
           </View>
-          {current === null && <Ionicons name="checkmark-circle" size={22} color="#B91C1C" />}
+          {current === null && <Ionicons name="checkmark-circle" size={22} color={c.accent} />}
         </Pressable>
 
         {options.map((v) => (
-          <Pressable key={v} style={[styles.row, current === v && styles.rowOn]} onPress={() => choose(v)}>
+          <Pressable
+            key={v}
+            style={[styles.row, current === v && styles.rowOn]}
+            onPress={() => choose(v)}
+          >
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>{t('mission.round', { n: v })}</Text>
               <Text style={styles.rowSub}>{t('mission.roundSub', { n: v })}</Text>
             </View>
-            {current === v && <Ionicons name="checkmark-circle" size={22} color="#B91C1C" />}
+            {current === v && <Ionicons name="checkmark-circle" size={22} color={c.accent} />}
           </Pressable>
         ))}
       </ScrollView>
@@ -60,15 +70,25 @@ export default function MissionScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FAF9F6' },
-  header: { paddingHorizontal: 16, paddingTop: 4 },
-  content: { padding: 24, paddingTop: 8 },
-  title: { fontSize: 28, fontWeight: '700', color: '#111' },
-  sub: { fontSize: 14, color: '#8A8780', marginTop: 6, marginBottom: 20 },
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF', borderRadius: 14, borderWidth: 1.5, borderColor: '#EFEDE7', padding: 16, marginBottom: 10 },
-  rowOn: { borderColor: '#111' },
-  rowText: { flex: 1 },
-  rowTitle: { fontSize: 16, fontWeight: '600', color: '#111' },
-  rowSub: { fontSize: 13, color: '#8A8780', marginTop: 2 },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    header: { paddingHorizontal: 16, paddingTop: 4 },
+    content: { padding: 24, paddingTop: 8 },
+    title: { fontSize: 28, fontWeight: '700', color: c.text },
+    sub: { fontSize: 14, color: c.muted, marginTop: 6, marginBottom: 20 },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: c.surface,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      borderColor: c.border,
+      padding: 16,
+      marginBottom: 10,
+    },
+    rowOn: { borderColor: c.text },
+    rowText: { flex: 1 },
+    rowTitle: { fontSize: 16, fontWeight: '600', color: c.text },
+    rowSub: { fontSize: 13, color: c.muted, marginTop: 2 },
+  });

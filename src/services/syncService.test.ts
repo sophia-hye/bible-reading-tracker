@@ -25,8 +25,24 @@ describe('pushDirty', () => {
   it('sends dirty rows and clears the dirty flag', async () => {
     const d = newDevice();
     const remote = createFakeRemote();
-    setChapterRead(d, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, read: true, now: 'T1' });
-    setChapterRead(d, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 2, read: true, now: 'T1' });
+    setChapterRead(d, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      read: true,
+      now: 'T1',
+    });
+    setChapterRead(d, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 2,
+      read: true,
+      now: 'T1',
+    });
 
     expect(await pushDirty(d, remote, U)).toBe(2);
     expect(getDirtyReadingLogs(d, U)).toHaveLength(0);
@@ -42,7 +58,15 @@ describe('multi-device round-trip', () => {
     const a = newDevice();
     const b = newDevice();
 
-    setChapterRead(a, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, read: true, now: 'T1' });
+    setChapterRead(a, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      read: true,
+      now: 'T1',
+    });
     await pushDirty(a, remote, U);
 
     const res = await pull(b, remote, U);
@@ -59,7 +83,15 @@ describe('multi-device round-trip', () => {
     const remote = createFakeRemote();
     const a = newDevice();
     const b = newDevice();
-    setChapterRead(a, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, read: true, now: '2026-06-20T01:00:00Z' });
+    setChapterRead(a, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      read: true,
+      now: '2026-06-20T01:00:00Z',
+    });
     await pushDirty(a, remote, U);
 
     expect((await pull(b, remote, U)).pulled).toBe(1);
@@ -74,10 +106,27 @@ describe('multi-device round-trip', () => {
     const a = newDevice();
     // remote already has chapter read=true from another device
     remote.seed([
-      { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, read: true, readAt: 'R', updatedAt: '2026-06-20T05:00:00Z' },
+      {
+        userId: U,
+        version: V,
+        cycle: 1,
+        bookOrder: 1,
+        chapter: 1,
+        read: true,
+        readAt: 'R',
+        updatedAt: '2026-06-20T05:00:00Z',
+      },
     ]);
     // local device A just unchecked it (dirty), newer is irrelevant — dirty must win
-    setChapterRead(a, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, read: false, now: '2026-06-20T01:00:00Z' });
+    setChapterRead(a, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      read: false,
+      now: '2026-06-20T01:00:00Z',
+    });
 
     const res = await pull(a, remote, U);
     expect(res.skipped).toBe(1);
@@ -90,7 +139,15 @@ describe('sync (push then pull then recompute)', () => {
   it('round-trips and recomputes cycle state', async () => {
     const remote = createFakeRemote();
     const a = newDevice();
-    setChapterRead(a, { userId: U, version: V, cycle: 1, bookOrder: 1, chapter: 1, read: true, now: 'T1' });
+    setChapterRead(a, {
+      userId: U,
+      version: V,
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      read: true,
+      now: 'T1',
+    });
 
     const result = await sync(a, remote, U, 'T2');
     expect(result.pushed).toBe(1);
@@ -104,7 +161,15 @@ describe('recomputeCycleState — full cycle advances to next', () => {
     const d = newDevice();
     for (const book of BIBLE_BOOKS) {
       for (let ch = 1; ch <= book.chapterCount; ch++) {
-        setChapterRead(d, { userId: U, version: V, cycle: 1, bookOrder: book.order, chapter: ch, read: true, now: 'T1' });
+        setChapterRead(d, {
+          userId: U,
+          version: V,
+          cycle: 1,
+          bookOrder: book.order,
+          chapter: ch,
+          read: true,
+          now: 'T1',
+        });
       }
     }
     recomputeCycleState(d, U, 'T2');
@@ -117,11 +182,32 @@ describe('동기화는 역본을 섞지 않는다', () => {
   it('같은 장을 두 역본에서 읽으면 서버에도 두 행으로 올라간다', async () => {
     const remote = createFakeRemote();
     const a = newDevice();
-    setChapterRead(a, { userId: U, version: 'KRV', cycle: 1, bookOrder: 1, chapter: 1, read: true, now: 'T1' });
-    setChapterRead(a, { userId: U, version: 'WEB', cycle: 1, bookOrder: 1, chapter: 1, read: true, now: 'T1' });
+    setChapterRead(a, {
+      userId: U,
+      version: 'KRV',
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      read: true,
+      now: 'T1',
+    });
+    setChapterRead(a, {
+      userId: U,
+      version: 'WEB',
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      read: true,
+      now: 'T1',
+    });
 
     expect(await pushDirty(a, remote, U)).toBe(2);
-    expect(remote.rows().map((r) => r.version).sort()).toEqual(['KRV', 'WEB']);
+    expect(
+      remote
+        .rows()
+        .map((r) => r.version)
+        .sort(),
+    ).toEqual(['KRV', 'WEB']);
     a.close();
   });
 
@@ -129,7 +215,15 @@ describe('동기화는 역본을 섞지 않는다', () => {
     const remote = createFakeRemote();
     const a = newDevice();
     const b = newDevice();
-    setChapterRead(a, { userId: U, version: 'WEB', cycle: 1, bookOrder: 1, chapter: 1, read: true, now: 'T1' });
+    setChapterRead(a, {
+      userId: U,
+      version: 'WEB',
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      read: true,
+      now: 'T1',
+    });
     await pushDirty(a, remote, U);
 
     await pull(b, remote, U);
@@ -144,10 +238,26 @@ describe('동기화는 역본을 섞지 않는다', () => {
     const d = newDevice();
     for (const book of BIBLE_BOOKS) {
       for (let ch = 1; ch <= book.chapterCount; ch++) {
-        setChapterRead(d, { userId: U, version: 'KRV', cycle: 1, bookOrder: book.order, chapter: ch, read: true, now: 'T1' });
+        setChapterRead(d, {
+          userId: U,
+          version: 'KRV',
+          cycle: 1,
+          bookOrder: book.order,
+          chapter: ch,
+          read: true,
+          now: 'T1',
+        });
       }
     }
-    setChapterRead(d, { userId: U, version: 'WEB', cycle: 1, bookOrder: 1, chapter: 1, read: true, now: 'T1' });
+    setChapterRead(d, {
+      userId: U,
+      version: 'WEB',
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      read: true,
+      now: 'T1',
+    });
 
     recomputeCycleState(d, U, 'T2');
 
@@ -158,14 +268,23 @@ describe('동기화는 역본을 섞지 않는다', () => {
 
   it('읽은 적 없는 역본에는 회차 행을 만들지 않는다', () => {
     const d = newDevice();
-    setChapterRead(d, { userId: U, version: 'KRV', cycle: 1, bookOrder: 1, chapter: 1, read: true, now: 'T1' });
+    setChapterRead(d, {
+      userId: U,
+      version: 'KRV',
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      read: true,
+      now: 'T1',
+    });
 
     recomputeCycleState(d, U, 'T2');
 
     const rows = d.all<{ version: string }>('SELECT version FROM reading_cycle');
     expect(rows.map((r) => r.version)).toEqual(['KRV']);
     // 그래도 모든 역본을 물어볼 수 있다 — 없으면 기본값
-    for (const version of BIBLE_VERSIONS) expect(getCycleState(d, U, version).currentCycle).toBeGreaterThan(0);
+    for (const version of BIBLE_VERSIONS)
+      expect(getCycleState(d, U, version).currentCycle).toBeGreaterThan(0);
     d.close();
   });
 });
@@ -176,7 +295,15 @@ describe('pushDirty는 밀린 행을 나눠 보낸다', () => {
     let left = chapters;
     for (const b of BIBLE_BOOKS) {
       for (let ch = 1; ch <= b.chapterCount && left > 0; ch++, left--) {
-        setChapterRead(d, { userId: U, version: V, cycle: 1, bookOrder: b.order, chapter: ch, read: true, now: 'T1' });
+        setChapterRead(d, {
+          userId: U,
+          version: V,
+          cycle: 1,
+          bookOrder: b.order,
+          chapter: ch,
+          read: true,
+          now: 'T1',
+        });
       }
       if (left === 0) break;
     }

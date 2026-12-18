@@ -1,7 +1,7 @@
 // 진행률 계산 — 순수 함수 (Domain).
 // 모든 진행률은 "현재 회차(current cycle)" 기준 (DM-6: cycle 미필터 시 100% 초과 버그).
 
-import { LAST_OT_ORDER, ReadingLogEntry, TOTAL_CHAPTERS } from '../types/bible';
+import { BibleBook, LAST_OT_ORDER, ReadingLogEntry, TOTAL_CHAPTERS } from '../types/bible';
 import { chapterKey } from './chapterKey';
 
 export interface ProgressSummary {
@@ -66,4 +66,37 @@ export function bookProgress(
     total: chapterCount,
     percent: chapterCount === 0 ? 0 : read / chapterCount,
   };
+}
+
+/**
+ * 여러 책의 진도를 한 번에 센다.
+ *
+ * 전체보기는 66권을 한 화면에 그린다. 권마다 bookProgress를 부르면 읽은 기록 전체를
+ * 66번 다시 훑는다 - 오래 읽어 기록이 쌓인 사람일수록 그 화면이 느려진다.
+ * 여기서는 한 번만 훑고 권별로 나눈다.
+ *
+ * 한 장도 읽지 않은 책도 0으로 담아 돌려준다. 화면이 66권을 모두 그리므로,
+ * 빠진 책이 있으면 그 줄만 진도가 비어 보인다.
+ */
+export function allBookProgress(
+  entries: ReadingLogEntry[],
+  cycle: number,
+  books: readonly Pick<BibleBook, 'order' | 'chapterCount'>[],
+): Map<number, BookProgress> {
+  const read = new Map<number, number>();
+  for (const bookOrder of readKeysForCycle(entries, cycle).values()) {
+    read.set(bookOrder, (read.get(bookOrder) ?? 0) + 1);
+  }
+
+  const out = new Map<number, BookProgress>();
+  for (const book of books) {
+    const n = read.get(book.order) ?? 0;
+    out.set(book.order, {
+      bookOrder: book.order,
+      read: n,
+      total: book.chapterCount,
+      percent: book.chapterCount === 0 ? 0 : n / book.chapterCount,
+    });
+  }
+  return out;
 }

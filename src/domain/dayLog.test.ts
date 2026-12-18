@@ -2,10 +2,14 @@ import { chapterRanges, verseRanges } from './dayLog';
 
 // 모형: 1권(창세기류) 3장, 각 장 5절 / 19권(시편류) 2장, 각 장 3절
 const LAST_VERSE: Record<string, number> = {
-  '1:1': 5, '1:2': 5, '1:3': 5,
-  '19:1': 3, '19:2': 3,
+  '1:1': 5,
+  '1:2': 5,
+  '1:3': 5,
+  '19:1': 3,
+  '19:2': 3,
 };
-const lastVerseOf = (bookOrder: number, chapter: number) => LAST_VERSE[`${bookOrder}:${chapter}`] ?? 0;
+const lastVerseOf = (bookOrder: number, chapter: number) =>
+  LAST_VERSE[`${bookOrder}:${chapter}`] ?? 0;
 
 describe('chapterRanges — 장 단위로 읽은 것을 묶는다', () => {
   it('이어진 장은 한 덩이로 묶는다', () => {

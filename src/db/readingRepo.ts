@@ -99,7 +99,10 @@ export function getReadingEntries(
   version: BibleVersion,
 ): ReadingLogEntry[] {
   return driver
-    .all<ReadingLogRow>('SELECT * FROM reading_log WHERE user_id = ? AND version = ?', [userId, version])
+    .all<ReadingLogRow>('SELECT * FROM reading_log WHERE user_id = ? AND version = ?', [
+      userId,
+      version,
+    ])
     .map(rowToEntry);
 }
 
@@ -124,8 +127,10 @@ export function hasOtherUserReading(driver: SqliteDriver, userId: string): boole
 
 export function getReadDates(driver: SqliteDriver, userId: string): string[] {
   return driver
-    .all<{ d: string }>(
-      "SELECT DISTINCT substr(read_at, 1, 10) AS d FROM reading_log WHERE user_id = ? AND read = 1 AND read_at IS NOT NULL ORDER BY d",
+    .all<{
+      d: string;
+    }>(
+      'SELECT DISTINCT substr(read_at, 1, 10) AS d FROM reading_log WHERE user_id = ? AND read = 1 AND read_at IS NOT NULL ORDER BY d',
       [userId],
     )
     .map((r) => r.d);
@@ -138,7 +143,10 @@ export function getReadDates(driver: SqliteDriver, userId: string): string[] {
  * 같은 장을 다른 역본으로 또 읽으면 그날 수가 둘로 센다. 하루에 몇 장을 지나갔는지를
  * 묻는 배지이므로 그것이 맞다.
  */
-export function getReadDayCounts(driver: SqliteDriver, userId: string): Array<{ date: string; chapters: number }> {
+export function getReadDayCounts(
+  driver: SqliteDriver,
+  userId: string,
+): Array<{ date: string; chapters: number }> {
   return driver
     .all<{ d: string; n: number }>(
       `SELECT substr(read_at, 1, 10) AS d, COUNT(*) AS n FROM reading_log
@@ -277,11 +285,18 @@ export function setVerseRead(driver: SqliteDriver, input: SetVerseInput): void {
  * 한 절씩 돌면 드래그 중 점마다 수백 번의 왕복이 쌓여 제스처가 끊긴다.
  * 절 번호는 중복이 없어야 한다(한 문장 안에서 같은 행을 두 번 UPSERT할 수 없다).
  */
-export function setVersesRead(driver: SqliteDriver, input: Omit<SetVerseInput, 'verse'>, verses: number[]): void {
+export function setVersesRead(
+  driver: SqliteDriver,
+  input: Omit<SetVerseInput, 'verse'>,
+  verses: number[],
+): void {
   for (let start = 0; start < verses.length; start += VERSE_ROWS_PER_STATEMENT) {
     const chunk = verses.slice(start, start + VERSE_ROWS_PER_STATEMENT);
     const sql = VERSE_INSERT_HEAD + chunk.map(() => VERSE_ROW).join(', ') + VERSE_CONFLICT;
-    driver.run(sql, chunk.flatMap((verse) => verseParams(input, verse)));
+    driver.run(
+      sql,
+      chunk.flatMap((verse) => verseParams(input, verse)),
+    );
   }
 }
 
@@ -427,6 +442,8 @@ const REASSIGN_TABLES: ReadonlyArray<{ table: string; idExpr: string | null }> =
     table: 'verse_highlight',
     idExpr: `? || ':' || book_order || ':' || chapter || ':' || verse`,
   },
+  // QT 키는 날짜 하나다 (src/db/qtRepo.ts qtEntryKey) — 게스트가 쓴 QT도 로그인하면 따라온다
+  { table: 'qt_entry', idExpr: `? || ':' || qt_on` },
 ];
 
 /**
@@ -550,7 +567,12 @@ export function getReadEventsInYear(
        ORDER BY read_at`,
       [userId, String(year)],
     )
-    .map((r) => ({ date: r.date, version: r.version, bookOrder: r.book_order, chapter: r.chapter }));
+    .map((r) => ({
+      date: r.date,
+      version: r.version,
+      bookOrder: r.book_order,
+      chapter: r.chapter,
+    }));
 }
 
 /**
@@ -567,7 +589,10 @@ export function getMonthReadEvents(
   driver: SqliteDriver,
   userId: string,
   month: string,
-): { chapters: Array<{ date: string; bookOrder: number; chapter: number }>; verses: Array<{ date: string; bookOrder: number; chapter: number; verse: number }> } {
+): {
+  chapters: Array<{ date: string; bookOrder: number; chapter: number }>;
+  verses: Array<{ date: string; bookOrder: number; chapter: number; verse: number }>;
+} {
   const chapters = driver
     .all<{ date: string; book_order: number; chapter: number }>(
       `SELECT substr(read_at, 1, 10) AS date, book_order, chapter

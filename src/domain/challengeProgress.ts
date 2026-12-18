@@ -1,3 +1,4 @@
+import { daysBetween } from './day';
 // 그룹 챌린지의 진행 — 순수 함수 (Domain).
 //
 // 챌린지도 그룹과 같은 규칙을 쓴다: 참여한 **그 시점의 누적을 기준선으로 박고**,
@@ -27,13 +28,6 @@ export interface ChallengeView {
   /** 오늘까지의 제 몫만큼은 읽었는가 */
   onTrack: boolean;
   done: boolean;
-}
-
-function daysBetween(from: string, to: string): number {
-  const a = Date.parse(`${from}T00:00:00Z`);
-  const b = Date.parse(`${to}T00:00:00Z`);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
-  return Math.round((b - a) / 86_400_000);
 }
 
 export function challengeProgress(

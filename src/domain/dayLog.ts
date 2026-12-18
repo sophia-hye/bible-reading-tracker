@@ -36,10 +36,18 @@ export function chapterRanges(reads: readonly ChapterRead[]): ReadRange[] {
   for (const read of sorted) {
     const last = ranges[ranges.length - 1];
     // 같은 장이 두 번 들어오는 일이 있다(역본이 다르거나 같은 날 다시 체크) — 한 번만 센다
-    if (last !== undefined && last.bookOrder === read.bookOrder && last.toChapter === read.chapter) {
+    if (
+      last !== undefined &&
+      last.bookOrder === read.bookOrder &&
+      last.toChapter === read.chapter
+    ) {
       continue;
     }
-    if (last !== undefined && last.bookOrder === read.bookOrder && last.toChapter + 1 === read.chapter) {
+    if (
+      last !== undefined &&
+      last.bookOrder === read.bookOrder &&
+      last.toChapter + 1 === read.chapter
+    ) {
       last.toChapter = read.chapter;
       continue;
     }

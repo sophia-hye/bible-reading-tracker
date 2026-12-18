@@ -159,7 +159,9 @@ describe('메모 동기화 — 충돌', () => {
     const remote = createFakeRemote();
     const d = newDevice();
 
-    remote.seedNotes([{ userId: U, ...GEN1, body: '서버의 옛 글', deleted: false, updatedAt: 'T1' }]);
+    remote.seedNotes([
+      { userId: U, ...GEN1, body: '서버의 옛 글', deleted: false, updatedAt: 'T1' },
+    ]);
     note(d, '내가 방금 쓴 글', 'T5');
     await sync(d, remote, U, 'T5');
 
@@ -195,7 +197,9 @@ describe('메모 동기화 — 충돌', () => {
     note(d, '', 'T1'); // 같은 시각에 지움
     await sync(d, remote, U, 'T1');
     // 서버에 같은 시각의 "글 있는" 판이 들어온다
-    remote.seedNotes([{ userId: U, ...GEN1, body: '다른 기기의 글', deleted: false, updatedAt: 'T1' }]);
+    remote.seedNotes([
+      { userId: U, ...GEN1, body: '다른 기기의 글', deleted: false, updatedAt: 'T1' },
+    ]);
     // 커서를 비워 그 행을 다시 받게 한다
     d.run('DELETE FROM sync_meta');
     await sync(d, remote, U, 'T2');
@@ -211,7 +215,13 @@ describe('메모 동기화 — 서버 값을 그대로 믿지 않는다', () => 
     const d = newDevice();
 
     remote.seedNotes([
-      { userId: U, ...GEN1, body: 'ㄱ'.repeat(NOTE_MAX_LENGTH + 500), deleted: false, updatedAt: 'T1' },
+      {
+        userId: U,
+        ...GEN1,
+        body: 'ㄱ'.repeat(NOTE_MAX_LENGTH + 500),
+        deleted: false,
+        updatedAt: 'T1',
+      },
     ]);
     await sync(d, remote, U, 'T1');
 
@@ -255,7 +265,12 @@ describe('메모 동기화 — 실패 범위', () => {
     setChapterRead(d, { userId: U, version: 'KRV', cycle: 1, ...GEN1, read: true, now: 'T1' });
     note(d, '창조', 'T1');
 
-    const broken = { ...remote, pushChapterNotes: async () => { throw new Error('notes table missing'); } };
+    const broken = {
+      ...remote,
+      pushChapterNotes: async () => {
+        throw new Error('notes table missing');
+      },
+    };
     await expect(sync(d, broken, U, 'T1')).rejects.toThrow('notes table missing');
 
     expect(remote.rows()).toHaveLength(1); // 진도는 서버에 있다

@@ -2,7 +2,14 @@ import type { ReadRange } from './dayLog';
 import { rangeLabel } from './readingLabel';
 
 function range(partial: Partial<ReadRange>): ReadRange {
-  return { bookOrder: 19, fromChapter: 1, fromVerse: null, toChapter: 1, toVerse: null, ...partial };
+  return {
+    bookOrder: 19,
+    fromChapter: 1,
+    fromVerse: null,
+    toChapter: 1,
+    toVerse: null,
+    ...partial,
+  };
 }
 
 describe('rangeLabel — 읽은 덩이를 한 줄로', () => {

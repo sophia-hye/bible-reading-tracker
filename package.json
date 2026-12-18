@@ -12,7 +12,8 @@
     "test:watch": "jest --watch",
     "typecheck": "tsc -p tsconfig.jest.json --noEmit",
     "typecheck:app": "tsc --noEmit",
-    "build:bible": "node scripts/build-bible-text.mjs"
+    "build:bible": "node scripts/build-bible-text.mjs",
+    "release-check": "jest --config jest.release.config.js"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
@@ -34,7 +35,9 @@
     "expo-font": "~58.0.12",
     "expo-linking": "~58.0.17",
     "expo-notifications": "~58.1.11",
+    "expo-print": "~58.0.9",
     "expo-router": "~58.1.0",
+    "expo-sharing": "~58.0.24",
     "expo-splash-screen": "~58.0.15",
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",

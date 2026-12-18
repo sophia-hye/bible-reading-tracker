@@ -71,8 +71,9 @@ export function pickFallerIndices(depths: readonly number[], count: number): num
   if (byDepth.length <= count) return byDepth.map((g) => g.index);
 
   const bucket = byDepth.length / count;
-  return Array.from({ length: count }, (_, i) =>
-    byDepth[Math.min(byDepth.length - 1, Math.floor(bucket * (i + 0.5)))]!.index,
+  return Array.from(
+    { length: count },
+    (_, i) => byDepth[Math.min(byDepth.length - 1, Math.floor(bucket * (i + 0.5)))]!.index,
   );
 }
 

@@ -51,7 +51,9 @@ function cancelledIds(): string[] {
 
 /** 현재 OS에 예약돼 있다고 가정할 알림 목록 설정 */
 function existing(...identifiers: string[]) {
-  api.getAllScheduledNotificationsAsync.mockResolvedValue(identifiers.map((identifier) => ({ identifier })));
+  api.getAllScheduledNotificationsAsync.mockResolvedValue(
+    identifiers.map((identifier) => ({ identifier })),
+  );
 }
 
 beforeEach(() => {

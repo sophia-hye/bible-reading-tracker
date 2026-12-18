@@ -7,7 +7,12 @@
 // 같은 횟수를 읽고 둘 다 통과한다. 그래서 claim을 한 줄로 **직렬화**한다. 전면광고 두 장이
 // 겹쳐 뜨는 것은 AdMob 과다 노출 위반(송출 중지 사유)이다.
 
-import { AdFrequency, NO_ADS_SHOWN, afterInterstitial, canShowInterstitial } from '../domain/adPolicy';
+import {
+  AdFrequency,
+  NO_ADS_SHOWN,
+  afterInterstitial,
+  canShowInterstitial,
+} from '../domain/adPolicy';
 import { KeyValueStore } from './keyValue';
 
 const FREQUENCY_KEY = 'brt_ad_frequency';

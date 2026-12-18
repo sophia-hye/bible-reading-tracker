@@ -21,11 +21,7 @@ describe('recommendNext (오늘 읽을 분량)', () => {
 
   it('does not span across books', () => {
     // Genesis(50장) 49,50만 안 읽음 → 49–50 (2장)에서 멈춤
-    const r = recommendNext(
-      BIBLE_BOOKS,
-      (b, c) => !(b === 1 && (c === 49 || c === 50)),
-      3,
-    );
+    const r = recommendNext(BIBLE_BOOKS, (b, c) => !(b === 1 && (c === 49 || c === 50)), 3);
     expect(r!.bookOrder).toBe(1);
     expect(r!.startChapter).toBe(49);
     expect(r!.endChapter).toBe(50);

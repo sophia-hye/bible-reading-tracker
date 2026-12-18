@@ -3,9 +3,11 @@
 
 import { RemoteReadingLog } from '../../src/db/readingRepo';
 import { RemoteChapterNote, RemoteVerseHighlight } from '../../src/db/noteSyncRepo';
+import { RemoteQtEntry } from '../../src/db/qtSyncRepo';
 import type { DeviceSlot } from '../../src/domain/deviceKind';
 import type { PremiumGrant } from '../../src/domain/premiumGrant';
 import type { GroupMemberStat } from '../../src/domain/groupProgress';
+import type { PostSummary } from '../../src/domain/post';
 import type { ReadingStat } from '../../src/domain/readingStat';
 import type {
   ChallengeSummary,
@@ -15,17 +17,54 @@ import type {
 } from '../../src/domain/group';
 import { isBibleVersion } from '../../src/types/bible';
 import {
+  BlockedPerson,
+  ReportedItem,
   RemoteAccountApi,
   RemoteApi,
   RemoteCommunityApi,
   RemoteDeviceApi,
   RemotePremiumApi,
   RemotePullPage,
+  RemoteSettingsApi,
+  RemoteUserSettings,
+  SharedQtFields,
 } from '../../src/services/remote';
+import type { ReportDraft, ReportTarget } from '../../src/domain/report';
+import { TERMS_UNKNOWN, type TermsState } from '../../src/domain/terms';
+
+/** brt_terms_accepted가 돌려주는 행 */
+interface TermsRow {
+  version: string;
+  accepted_at: string;
+}
+
+/** brt_my_reports가 돌려주는 행 */
+interface ReportRow {
+  target: string;
+  target_id: string;
+  reason: string;
+  note: string | null;
+  snapshot: string | null;
+  author_nickname: string | null;
+  created_at: string;
+}
+
+/** brt_my_blocks가 돌려주는 행 */
+interface BlockRow {
+  blocked_id: string;
+  nickname: string | null;
+  created_at: string;
+}
+import type { SharedQt } from '../../src/domain/sharedQt';
 import { getSupabase } from '../supabase';
 
 interface ServerRow {
   updated_at: string;
+}
+
+interface UserSettingsRow extends ServerRow {
+  user_id: string;
+  settings: Record<string, unknown> | null;
 }
 
 interface ReadingLogRow extends ServerRow {
@@ -62,7 +101,56 @@ interface VerseHighlightRow extends NoteKeyRow {
  * upsert에 넘길 수 있는 행. 제네릭으로 두면 supabase-js의 upsert 타입이 열 이름을
  * 좁히지 못해 통째로 거부한다 — 그래서 실제로 쓰는 표들의 합집합으로 못박는다.
  */
-type PushRow = ReadingLogRow | ChapterNoteRow | VerseHighlightRow;
+/** QT 한 편이 오가는 모양 — 역본도 회차도 없고 날짜 하나가 키다 (src/domain/qt.ts) */
+/** brt_group_qt가 돌려주는 행 - 나눈 QT는 사본이라 dirty·deleted가 없다 */
+interface SharedQtRow {
+  id: string;
+  author_id: string;
+  author_nickname: string | null;
+  verse_ref: string;
+  title: string;
+  summary: string;
+  question: string;
+  body: string;
+  application: string;
+  prayer: string;
+  qt_on: string | null;
+  created_at: string;
+}
+
+function toSharedQt(row: SharedQtRow): SharedQt {
+  return {
+    id: row.id,
+    authorId: row.author_id,
+    authorNickname: row.author_nickname,
+    qtOn: row.qt_on,
+    verseRef: row.verse_ref,
+    title: row.title,
+    summary: row.summary,
+    question: row.question,
+    body: row.body,
+    application: row.application,
+    prayer: row.prayer,
+    createdAt: row.created_at,
+  };
+}
+
+interface QtEntryRow extends ServerRow {
+  user_id: string;
+  qt_on: string;
+  verse_ref: string;
+  title: string | null;
+  summary: string | null;
+  question: string | null;
+  /** 묵상 — 까닭은 src/domain/qt.ts의 QtFields에 적어 두었다 */
+  body: string;
+  application: string | null;
+  prayer: string | null;
+  shared_group_id: string | null;
+  deleted: boolean;
+}
+
+type PushRow = ReadingLogRow | ChapterNoteRow | VerseHighlightRow | QtEntryRow | UserSettingsRow;
 
 function toReadingLogRow(r: RemoteReadingLog): ReadingLogRow {
   return {
@@ -96,6 +184,24 @@ function fromReadingLogRow(row: ReadingLogRow): RemoteReadingLog | null {
     readAt: row.read_at,
     updatedAt: row.updated_at,
     source: row.source,
+  };
+}
+
+function toQtEntryRow(r: RemoteQtEntry): QtEntryRow {
+  return {
+    user_id: r.userId,
+    qt_on: r.qtOn,
+    verse_ref: r.verseRef,
+    title: r.title,
+    summary: r.summary,
+    question: r.question,
+    body: r.body,
+    application: r.application,
+    prayer: r.prayer,
+    // 빈 문자열 대신 null로 보낸다 — 서버에서 "안 나눔"은 값이 없는 것이지 빈 글자가 아니다
+    shared_group_id: r.sharedGroupId === '' ? null : r.sharedGroupId,
+    deleted: r.deleted,
+    updated_at: r.updatedAt,
   };
 }
 
@@ -181,6 +287,7 @@ interface GroupRow {
   member_count: number;
   read_chapters: number;
   total_chapters: number;
+  show_ranking: boolean;
 }
 
 interface MemberRow {
@@ -191,6 +298,8 @@ interface MemberRow {
   chapters_total: number;
   chapters_month: number;
   streak: number;
+  read_today: boolean;
+  joined_at: string | null;
 }
 
 interface ChallengeRow {
@@ -203,6 +312,32 @@ interface ChallengeRow {
   member_count: number;
   joined: boolean;
   start_chapters: number;
+}
+
+interface PostRow {
+  id: string;
+  author_id: string;
+  author_nickname: string | null;
+  body: string;
+  expires_on: string | null;
+  answered_on: string | null;
+  created_at: string;
+  pray_count: number;
+  i_prayed: boolean;
+}
+
+function toPostSummary(row: PostRow): PostSummary {
+  return {
+    id: row.id,
+    authorId: row.author_id,
+    authorNickname: row.author_nickname,
+    body: row.body,
+    expiresOn: row.expires_on,
+    answeredOn: row.answered_on,
+    createdAt: row.created_at,
+    prayCount: row.pray_count,
+    iPrayed: row.i_prayed,
+  };
 }
 
 function toGroupSummary(row: GroupRow): GroupSummary {
@@ -219,6 +354,8 @@ function toGroupSummary(row: GroupRow): GroupSummary {
     memberCount: row.member_count,
     readChapters: row.read_chapters,
     totalChapters: row.total_chapters,
+    // 옛 서버가 안 주면 순위를 쓰는 것으로 본다 - 전까지의 동작이다
+    showRanking: row.show_ranking !== false,
   };
 }
 
@@ -231,6 +368,10 @@ function toMemberStat(row: MemberRow): GroupMemberStat {
     chaptersTotal: row.chapters_total,
     chaptersMonth: row.chapters_month,
     streak: row.streak,
+    // 옛 서버가 안 주면 모른다는 뜻이다 — 읽은 것으로 꾸미지 않는다
+    readToday: row.read_today === true,
+    // 옛 서버가 안 주면 빈 값 - 모르는 값으로 '새로 왔다'고 말하지 않는다
+    joinedAt: row.joined_at ?? '',
   };
 }
 
@@ -252,7 +393,8 @@ export function createSupabaseRemote(): RemoteApi &
   RemoteAccountApi &
   RemoteDeviceApi &
   RemotePremiumApi &
-  RemoteCommunityApi {
+  RemoteCommunityApi &
+  RemoteSettingsApi {
   return {
     /**
      * 내 요약을 올린다(FR-69). 본인 행만 쓸 수 있으므로(RLS) 대상을 따로 넘기지
@@ -270,6 +412,7 @@ export function createSupabaseRemote(): RemoteApi &
             chapters_month: stat.chaptersMonth,
             month: stat.month,
             streak: stat.streak,
+            last_read_on: stat.lastReadOn === '' ? null : stat.lastReadOn,
             updated_at: new Date().toISOString(),
           },
           { onConflict: 'user_id' },
@@ -296,6 +439,7 @@ export function createSupabaseRemote(): RemoteApi &
         p_goal_kind: input.goalKind,
         p_goal_chapters: input.goalChapters,
         p_goal_days: input.goalDays,
+        p_show_ranking: input.showRanking,
       });
       if (error) throw new Error(`createGroup failed: ${error.message}`);
       if (typeof data !== 'string') throw new Error('createGroup failed: no group id');
@@ -345,6 +489,136 @@ export function createSupabaseRemote(): RemoteApi &
      * 결제 없이 준 프리미엄(supabase/migrations/0007_premium_grant.sql).
      * 본인 행만 보이므로(RLS) 대상을 따로 거르지 않는다. 행이 없으면 부여가 없는 것이다.
      */
+    // ── 기도제목 (FR-33) ──
+
+    async groupPosts(groupId: string, includeArchived = false): Promise<PostSummary[]> {
+      const { data, error } = await client().rpc('brt_group_posts', {
+        p_group: groupId,
+        p_include_archived: includeArchived,
+      });
+      if (error) throw new Error(`groupPosts failed: ${error.message}`);
+      return ((data ?? []) as PostRow[]).map(toPostSummary);
+    },
+
+    async createPost(groupId: string, body: string, expiresOn: string | null): Promise<string> {
+      const { data, error } = await client().rpc('brt_create_post', {
+        p_group: groupId,
+        p_body: body,
+        p_expires_on: expiresOn,
+      });
+      if (error) throw new Error(`createPost failed: ${error.message}`);
+      if (typeof data !== 'string') throw new Error('createPost failed: no post id');
+      return data;
+    },
+
+    async shareQt(groupId: string, fields: SharedQtFields, qtOn: string): Promise<string> {
+      const { data, error } = await client().rpc('brt_share_qt', {
+        p_group: groupId,
+        p_body: fields.body,
+        p_verse_ref: fields.verseRef,
+        p_title: fields.title,
+        p_summary: fields.summary,
+        p_question: fields.question,
+        p_application: fields.application,
+        p_prayer: fields.prayer,
+        p_qt_on: qtOn,
+      });
+      if (error) throw new Error(`shareQt failed: ${error.message}`);
+      if (typeof data !== 'string') throw new Error('shareQt failed: no post id');
+      return data;
+    },
+
+    async groupQt(groupId: string): Promise<SharedQt[]> {
+      const { data, error } = await client().rpc('brt_group_qt', { p_group: groupId });
+      if (error) throw new Error(`groupQt failed: ${error.message}`);
+      return ((data ?? []) as SharedQtRow[]).map(toSharedQt);
+    },
+
+    /** 돌려주는 값은 서버가 다시 센 중보 수다 — 화면의 낙관적 숫자를 여기로 맞춘다 */
+    async pray(postId: string, on: boolean): Promise<number> {
+      const { data, error } = await client().rpc('brt_pray', { p_post: postId, p_on: on });
+      if (error) throw new Error(`pray failed: ${error.message}`);
+      return typeof data === 'number' ? data : 0;
+    },
+
+    async answerPost(postId: string, answered: boolean): Promise<void> {
+      const { error } = await client().rpc('brt_answer_post', {
+        p_post: postId,
+        p_answered: answered,
+      });
+      if (error) throw new Error(`answerPost failed: ${error.message}`);
+    },
+
+    async deletePost(postId: string): Promise<void> {
+      const { error } = await client().rpc('brt_delete_post', { p_post: postId });
+      if (error) throw new Error(`deletePost failed: ${error.message}`);
+    },
+
+    async reportContent(draft: ReportDraft): Promise<void> {
+      // 다듬기는 도메인에서 이미 했다. 서버도 같은 길이로 한 번 더 막는다(0020)
+      const { error } = await client().rpc('brt_report_create', {
+        p_target: draft.target,
+        p_target_id: draft.targetId,
+        p_reason: draft.reason,
+        p_note: draft.note,
+      });
+      if (error) throw new Error(`reportContent failed: ${error.message}`);
+    },
+
+    async setBlock(userId: string, on: boolean): Promise<void> {
+      const { error } = await client().rpc('brt_block_set', { p_user: userId, p_on: on });
+      if (error) throw new Error(`setBlock failed: ${error.message}`);
+    },
+
+    async withdrawReport(target: ReportTarget, targetId: string): Promise<void> {
+      const { error } = await client().rpc('brt_report_withdraw', {
+        p_target: target,
+        p_target_id: targetId,
+      });
+      if (error) throw new Error(`withdrawReport failed: ${error.message}`);
+    },
+
+    async myReports(): Promise<ReportedItem[]> {
+      const { data, error } = await client().rpc('brt_my_reports');
+      if (error) throw new Error(`myReports failed: ${error.message}`);
+      const rows = (data ?? []) as ReportRow[];
+      return rows.map((row) => ({
+        target: row.target as ReportTarget,
+        targetId: row.target_id,
+        reason: row.reason,
+        note: row.note ?? '',
+        snapshot: row.snapshot ?? '',
+        authorNickname: row.author_nickname ?? null,
+        reportedAt: row.created_at,
+      }));
+    },
+
+    async acceptTerms(version: string): Promise<void> {
+      const { error } = await client().rpc('brt_terms_accept_set', { p_version: version });
+      if (error) throw new Error(`acceptTerms failed: ${error.message}`);
+    },
+
+    async termsState(): Promise<TermsState> {
+      const { data, error } = await client().rpc('brt_terms_accepted');
+      if (error) throw new Error(`termsState failed: ${error.message}`);
+      const rows = (data ?? []) as TermsRow[];
+      // 동의한 적이 없으면 빈 줄이 온다. 그것을 "동의 필요"로 읽는다
+      const row = rows[0];
+      if (row === undefined) return TERMS_UNKNOWN;
+      return { version: row.version, acceptedAt: row.accepted_at };
+    },
+
+    async myBlocks(): Promise<BlockedPerson[]> {
+      const { data, error } = await client().rpc('brt_my_blocks');
+      if (error) throw new Error(`myBlocks failed: ${error.message}`);
+      const rows = (data ?? []) as BlockRow[];
+      return rows.map((row) => ({
+        userId: row.blocked_id,
+        nickname: row.nickname ?? null,
+        blockedAt: row.created_at,
+      }));
+    },
+
     async premiumGrant(): Promise<PremiumGrant | null> {
       // 로그인하지 않았으면 묻지 않는다. anon에게는 이 표를 읽을 권한이 아예 없어서
       // (0007_premium_grant.sql) 호출하면 permission denied가 돌아온다 - 뜻은 "부여가
@@ -412,6 +686,34 @@ export function createSupabaseRemote(): RemoteApi &
       return pullRows('brt_reading_log', userId, since, fromReadingLogRow, 'pullReadingLogs');
     },
 
+    async pushQtEntries(rows: RemoteQtEntry[]): Promise<void> {
+      await pushRows('brt_qt', 'user_id,qt_on', rows.map(toQtEntryRow), 'pushQtEntries');
+    },
+
+    async pullQtEntries(userId, since): Promise<RemotePullPage<RemoteQtEntry>> {
+      return pullRows<QtEntryRow, RemoteQtEntry>(
+        'brt_qt',
+        userId,
+        since,
+        (row) => ({
+          userId: row.user_id,
+          qtOn: row.qt_on,
+          verseRef: row.verse_ref,
+          // 0018 전에 올라간 행은 네 칸이, 0019 전에 올라간 행은 질문이 null이다 — 빈 값으로 읽는다
+          title: row.title ?? '',
+          summary: row.summary ?? '',
+          question: row.question ?? '',
+          body: row.body,
+          application: row.application ?? '',
+          prayer: row.prayer ?? '',
+          sharedGroupId: row.shared_group_id ?? '',
+          deleted: row.deleted,
+          updatedAt: row.updated_at,
+        }),
+        'pullQtEntries',
+      );
+    },
+
     async pushChapterNotes(rows: RemoteChapterNote[]): Promise<void> {
       await pushRows(
         'brt_chapter_note',
@@ -436,6 +738,40 @@ export function createSupabaseRemote(): RemoteApi &
           updatedAt: row.updated_at,
         }),
         'pullChapterNotes',
+      );
+    },
+
+    /**
+     * 이 계정의 설정 한 행. 없으면 null — 아직 어느 기기도 올린 적이 없다는 뜻이다.
+     * maybeSingle은 행이 없을 때 오류 대신 null을 준다 (single은 던진다).
+     */
+    async pullUserSettings(userId: string): Promise<RemoteUserSettings | null> {
+      const { data, error } = await client()
+        .from('brt_user_settings')
+        .select('*')
+        .eq('user_id', userId)
+        .maybeSingle<UserSettingsRow>();
+      if (error) throw new Error(`pullUserSettings failed: ${error.message}`);
+      if (!data) return null;
+      return {
+        userId: data.user_id,
+        // 서버가 jsonb에 무엇을 담아 두었든 객체가 아니면 빈 설정으로 본다
+        settings:
+          typeof data.settings === 'object' &&
+          data.settings !== null &&
+          !Array.isArray(data.settings)
+            ? data.settings
+            : {},
+        updatedAt: data.updated_at,
+      };
+    },
+
+    async pushUserSettings(row: RemoteUserSettings): Promise<void> {
+      await pushRows(
+        'brt_user_settings',
+        'user_id',
+        [{ user_id: row.userId, settings: row.settings, updated_at: row.updatedAt }],
+        'pushUserSettings',
       );
     },
 

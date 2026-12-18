@@ -1,4 +1,12 @@
-import { formatDay, formatTime, formatWhen, mondayIndex, weekdayLabel, weekdayLabels } from './clockText';
+import {
+  formatDay,
+  formatMonth,
+  formatTime,
+  formatWhen,
+  mondayIndex,
+  weekdayLabel,
+  weekdayLabels,
+} from './clockText';
 
 describe('formatTime', () => {
   it('한국어는 오전·오후를 앞에 둔다', () => {
@@ -71,5 +79,21 @@ describe('formatDay — 날 하나', () => {
     const day = new Date(2026, 11, 14);
     expect(formatDay(day, 'ko')).toBe('2026년 12월 14일');
     expect(formatDay(day, 'en')).toBe('December 14, 2026');
+  });
+});
+
+describe('formatMonth', () => {
+  it('한국어는 YYYY년 M월', () => {
+    expect(formatMonth('2026-12', 'ko')).toBe('2026년 12월');
+    expect(formatMonth('2026-01', 'ko')).toBe('2026년 1월');
+  });
+
+  it('영어는 달 이름과 해', () => {
+    expect(formatMonth('2026-12', 'en')).toBe('December 2026');
+  });
+
+  it('모양이 아니면 받은 글자를 그대로 — 머리글이 비는 것보다 낫다', () => {
+    expect(formatMonth('2026-13', 'ko')).toBe('2026-13');
+    expect(formatMonth('', 'ko')).toBe('');
   });
 });
