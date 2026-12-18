@@ -18,6 +18,7 @@ import type {
 import { isBibleVersion } from '../../src/types/bible';
 import {
   BlockedPerson,
+  ReportedItem,
   RemoteAccountApi,
   RemoteApi,
   RemoteCommunityApi,
@@ -28,7 +29,18 @@ import {
   RemoteUserSettings,
   SharedQtFields,
 } from '../../src/services/remote';
-import type { ReportDraft } from '../../src/domain/report';
+import type { ReportDraft, ReportTarget } from '../../src/domain/report';
+
+/** brt_my_reports가 돌려주는 행 */
+interface ReportRow {
+  target: string;
+  target_id: string;
+  reason: string;
+  note: string | null;
+  snapshot: string | null;
+  author_nickname: string | null;
+  created_at: string;
+}
 
 /** brt_my_blocks가 돌려주는 행 */
 interface BlockRow {
@@ -549,6 +561,29 @@ export function createSupabaseRemote(): RemoteApi &
     async setBlock(userId: string, on: boolean): Promise<void> {
       const { error } = await client().rpc('brt_block_set', { p_user: userId, p_on: on });
       if (error) throw new Error(`setBlock failed: ${error.message}`);
+    },
+
+    async withdrawReport(target: ReportTarget, targetId: string): Promise<void> {
+      const { error } = await client().rpc('brt_report_withdraw', {
+        p_target: target,
+        p_target_id: targetId,
+      });
+      if (error) throw new Error(`withdrawReport failed: ${error.message}`);
+    },
+
+    async myReports(): Promise<ReportedItem[]> {
+      const { data, error } = await client().rpc('brt_my_reports');
+      if (error) throw new Error(`myReports failed: ${error.message}`);
+      const rows = (data ?? []) as ReportRow[];
+      return rows.map((row) => ({
+        target: row.target as ReportTarget,
+        targetId: row.target_id,
+        reason: row.reason,
+        note: row.note ?? '',
+        snapshot: row.snapshot ?? '',
+        authorNickname: row.author_nickname ?? null,
+        reportedAt: row.created_at,
+      }));
     },
 
     async myBlocks(): Promise<BlockedPerson[]> {

@@ -218,6 +218,14 @@ export default function MoreScreen() {
               <Ionicons name="chevron-forward" size={16} color={c.dim} />
             </Pressable>
           )}
+          {/* 신고한 글 (FR-38). 신고를 거두는 유일한 자리다 - 그 글은 이미 감춰져 있다 */}
+          {signedIn && (
+            <Pressable style={styles.row} onPress={() => router.push('/reports')}>
+              <Ionicons name="flag-outline" size={20} color={c.muted} style={{ width: 28 }} />
+              <Text style={styles.label}>{t('report.listTitle')}</Text>
+              <Ionicons name="chevron-forward" size={16} color={c.dim} />
+            </Pressable>
+          )}
           {/* 테마는 기기마다 따로 둔다 - 동기화하지 않는다 (lib/settings.ts) */}
           <Pressable style={styles.row} onPress={onTheme}>
             <Ionicons name="contrast-outline" size={20} color={c.muted} style={{ width: 28 }} />

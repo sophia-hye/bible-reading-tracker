@@ -9,7 +9,7 @@
 
 import { create } from 'zustand';
 import { communityErrorKey } from '../../src/domain/communityError';
-import type { BlockedPerson } from '../../src/services/remote';
+import type { BlockedPerson, ReportedItem } from '../../src/services/remote';
 import type { GroupMemberStat } from '../../src/domain/groupProgress';
 import type {
   ChallengeSummary,
@@ -18,7 +18,7 @@ import type {
   GroupSummary,
 } from '../../src/domain/group';
 import { blockedKey, withBlocks } from '../../src/domain/block';
-import { normalizeReport, type ReportDraft } from '../../src/domain/report';
+import { normalizeReport, type ReportDraft, type ReportTarget } from '../../src/domain/report';
 import {
   expiresOn as computeExpiry,
   type PostSummary,
@@ -65,6 +65,8 @@ interface CommunityStore {
   hidden: ReadonlySet<string>;
   /** 내가 차단한 사람들. 아직 받아 오지 않았으면 null */
   blocks: readonly BlockedPerson[] | null;
+  /** 내가 신고한 것들. 아직 받아 오지 않았으면 null */
+  reports: readonly ReportedItem[] | null;
   /** 그룹에 올라온 QT. 그룹 고를 때 함께 읽지 않는다 - 그 화면에 들어갈 때 읽는다 */
   qt: Record<string, SharedQt[]>;
   /** 내 요약을 올리고 그룹들을 다시 읽는다 */
@@ -106,6 +108,10 @@ interface CommunityStore {
   setBlock: (userId: string, on: boolean) => Promise<boolean>;
   /** 차단 목록을 받아 온다 - 차단 목록 화면에서 쓴다 */
   loadBlocks: () => Promise<void>;
+  /** 신고를 거둔다 (FR-38). 거두면 그 글이 다시 보인다 */
+  withdrawReport: (target: ReportTarget, targetId: string) => Promise<boolean>;
+  /** 내가 신고한 것들을 받아 온다 - 신고한 글 화면에서 쓴다 */
+  loadReports: () => Promise<void>;
   clearError: () => void;
   /** 로그아웃·계정 전환 때 비운다 — 남의 그룹이 화면에 남아 있으면 안 된다 */
   reset: () => void;
@@ -147,6 +153,7 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
   posts: {},
   hidden: new Set<string>(),
   blocks: null,
+  reports: null,
   qt: {},
 
   async load(): Promise<void> {
@@ -520,6 +527,48 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
           rows.map((r) => r.userId),
         ),
       });
+    } catch (error) {
+      set({ error: failed(error) });
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  async withdrawReport(target: ReportTarget, targetId: string): Promise<boolean> {
+    if (remote === null || !signedIn()) {
+      set({ error: 'comm.errSignedOut' });
+      return false;
+    }
+    set({ busy: true, error: null });
+    try {
+      await remote.withdrawReport(target, targetId);
+      const next = new Set(get().hidden);
+      next.delete(`post:${targetId}`);
+      const list = get().reports;
+      set({
+        hidden: next,
+        reports:
+          list === null
+            ? null
+            : list.filter((item) => !(item.target === target && item.targetId === targetId)),
+      });
+      return true;
+    } catch (error) {
+      set({ error: failed(error) });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  async loadReports(): Promise<void> {
+    if (remote === null || !signedIn()) {
+      set({ reports: [] });
+      return;
+    }
+    set({ loading: true, error: null });
+    try {
+      set({ reports: await remote.myReports() });
     } catch (error) {
       set({ error: failed(error) });
     } finally {

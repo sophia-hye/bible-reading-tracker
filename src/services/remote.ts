@@ -8,7 +8,7 @@ import type { DeviceSlot } from '../domain/deviceKind';
 import type { PremiumGrant } from '../domain/premiumGrant';
 import type { GroupMemberStat } from '../domain/groupProgress';
 import type { PostSummary } from '../domain/post';
-import type { ReportDraft } from '../domain/report';
+import type { ReportDraft, ReportTarget } from '../domain/report';
 import type { SharedQt } from '../domain/sharedQt';
 import type { ReadingStat } from '../domain/readingStat';
 import type {
@@ -192,6 +192,27 @@ export interface RemoteCommunityApi {
   setBlock(userId: string, on: boolean): Promise<void>;
   /** 내가 차단한 사람들. 나를 차단한 사람은 주지 않는다 */
   myBlocks(): Promise<BlockedPerson[]>;
+  /**
+   * 신고를 거둔다 (FR-38). 잘못 눌렀거나 오해였던 신고를 되돌리는 길이다.
+   *
+   * 거두면 그 글이 다시 보인다 - 신고한 글은 서버가 걸러 내고 있기 때문이다(0022).
+   */
+  withdrawReport(target: ReportTarget, targetId: string): Promise<void>;
+  /** 내가 신고한 것들. 거두려면 목록이 있어야 한다 - 그 글은 이미 감춰져 있다 */
+  myReports(): Promise<ReportedItem[]>;
+}
+
+/** 신고 목록 한 줄. 본문은 신고 당시의 사본이다 */
+export interface ReportedItem {
+  readonly target: ReportTarget;
+  readonly targetId: string;
+  readonly reason: string;
+  readonly note: string;
+  /** 신고 당시의 본문. 사람 신고면 비어 있다 */
+  readonly snapshot: string;
+  /** 같은 그룹에 더는 없으면 null */
+  readonly authorNickname: string | null;
+  readonly reportedAt: string;
 }
 
 /** 차단 목록 한 줄 */
