@@ -2,9 +2,9 @@
 // 찾는 일 자체는 src/domain/verseSearch.ts가 하고, 여기서는 "어느 책을 어떤 차례로,
 // 화면을 멈추지 않으면서" 훑을지를 맡는다.
 
-import { bundledChapters } from "../src/data/bundledText";
-import { searchChapters, type VerseHit } from "../src/domain/verseSearch";
-import type { Translation } from "./bibleText";
+import { bundledChapters } from '../src/data/bundledText';
+import { searchChapters, type VerseHit } from '../src/domain/verseSearch';
+import type { Translation } from './bibleText';
 
 /**
  * 한 번에 모을 수 있는 가장 많은 수.
@@ -42,12 +42,7 @@ export async function searchBible(
     const order = bookOrders[i]!;
     let hits: VerseHit[] = [];
     try {
-      hits = searchChapters(
-        bundledChapters(version, order),
-        needle,
-        order,
-        limit - found,
-      );
+      hits = searchChapters(bundledChapters(version, order), needle, order, limit - found);
     } catch (error) {
       console.warn(`본문을 읽지 못했습니다: ${version} ${order}권`, error);
     }

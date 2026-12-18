@@ -140,7 +140,9 @@ describe('orderBooks — custom (사용자 지정)', () => {
 
   it('지정이 비면 정경 순서와 같다', () => {
     expect(orders(orderBooks(pick(40, 1, 19), 'custom', []))).toEqual([1, 19, 40]);
-    expect(orders(orderBooks(BIBLE_BOOKS, 'custom'))).toEqual(orders(orderBooks(BIBLE_BOOKS, 'canonical')));
+    expect(orders(orderBooks(BIBLE_BOOKS, 'custom'))).toEqual(
+      orders(orderBooks(BIBLE_BOOKS, 'canonical')),
+    );
   });
 
   it('66권 전체를 지정해도 빠짐·중복이 없다', () => {
@@ -153,7 +155,9 @@ describe('orderBooks — custom (사용자 지정)', () => {
 
 describe('readingSequence — 고른 범위에 정경의 차례를 적용', () => {
   it('사용자 지정은 고른 권에만 적용된다', () => {
-    expect(orders(readingSequence(BIBLE_BOOKS, pick(1, 19, 40), 'custom', [40, 19]))).toEqual([40, 19, 1]);
+    expect(orders(readingSequence(BIBLE_BOOKS, pick(1, 19, 40), 'custom', [40, 19]))).toEqual([
+      40, 19, 1,
+    ]);
   });
 
   it('장르 차례가 고른 권에 따라 흔들리지 않는다', () => {
@@ -199,7 +203,9 @@ describe('편집 화면과 홈이 같은 차례를 본다', () => {
     const full = [43, 19, 20, 1];
     expect(orders(readingSequence(BIBLE_BOOKS, pick(19, 20), 'custom', full))).toEqual([19, 20]);
     // 범위를 되돌리면 짜 둔 차례가 그대로 살아난다
-    expect(orders(readingSequence(BIBLE_BOOKS, pick(1, 19, 20, 43), 'custom', full))).toEqual([43, 19, 20, 1]);
+    expect(orders(readingSequence(BIBLE_BOOKS, pick(1, 19, 20, 43), 'custom', full))).toEqual([
+      43, 19, 20, 1,
+    ]);
   });
 });
 
@@ -207,18 +213,30 @@ describe('순서 → 오늘 읽을 분량 추천', () => {
   const nothingRead = () => false;
 
   it('성경순은 창세기부터', () => {
-    const next = recommendNext(readingSequence(BIBLE_BOOKS, BIBLE_BOOKS, 'canonical'), nothingRead, 3);
+    const next = recommendNext(
+      readingSequence(BIBLE_BOOKS, BIBLE_BOOKS, 'canonical'),
+      nothingRead,
+      3,
+    );
     expect(next?.bookNameKo).toBe('창세기');
     expect(next?.startChapter).toBe(1);
   });
 
   it('신약 먼저는 마태복음부터', () => {
-    const next = recommendNext(readingSequence(BIBLE_BOOKS, BIBLE_BOOKS, 'nt-first'), nothingRead, 3);
+    const next = recommendNext(
+      readingSequence(BIBLE_BOOKS, BIBLE_BOOKS, 'nt-first'),
+      nothingRead,
+      3,
+    );
     expect(next?.bookNameKo).toBe('마태복음');
   });
 
   it('사용자 지정은 내가 맨 앞에 둔 권부터', () => {
-    const next = recommendNext(readingSequence(BIBLE_BOOKS, BIBLE_BOOKS, 'custom', [43]), nothingRead, 3);
+    const next = recommendNext(
+      readingSequence(BIBLE_BOOKS, BIBLE_BOOKS, 'custom', [43]),
+      nothingRead,
+      3,
+    );
     expect(next?.bookNameKo).toBe('요한복음');
   });
 
@@ -231,7 +249,11 @@ describe('순서 → 오늘 읽을 분량 추천', () => {
   it('앞 권을 다 읽으면 순서상 다음 권으로 넘어간다', () => {
     // 요한복음(43) 21장을 다 읽은 뒤, 사용자 지정 차례의 다음 권은 마태복음(40)
     const read = (book: number) => book === 43;
-    const next = recommendNext(readingSequence(BIBLE_BOOKS, BIBLE_BOOKS, 'custom', [43, 40]), read, 3);
+    const next = recommendNext(
+      readingSequence(BIBLE_BOOKS, BIBLE_BOOKS, 'custom', [43, 40]),
+      read,
+      3,
+    );
     expect(next?.bookNameKo).toBe('마태복음');
   });
 });

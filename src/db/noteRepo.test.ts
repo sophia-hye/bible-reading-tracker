@@ -66,7 +66,9 @@ describe('setChapterNote', () => {
 
   it('does not leak another user’s note', () => {
     setChapterNote(driver, { ...ref(1, 1), body: '내 메모', now: at(1) });
-    expect(getChapterNote(driver, { userId: 'other', bookOrder: 1, chapter: 1, verse: 0 })).toBeNull();
+    expect(
+      getChapterNote(driver, { userId: 'other', bookOrder: 1, chapter: 1, verse: 0 }),
+    ).toBeNull();
   });
 
   it('is not scoped to a version or a cycle — 역본을 바꿔도 같은 메모를 본다', () => {

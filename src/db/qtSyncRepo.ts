@@ -31,6 +31,7 @@ interface QtSyncRow {
   verse_ref: string;
   title: string;
   summary: string;
+  question: string;
   body: string;
   application: string;
   prayer: string;
@@ -52,13 +53,22 @@ export function getDirtyQtEntries(
       row: {
         userId: r.user_id,
         qtOn: r.qt_on,
-        // 지운 글은 여섯 칸을 모두 비워 보낸다 — 지운 사실만 가면 된다
+        // 지운 글은 일곱 칸을 모두 비워 보낸다 — 지운 사실만 가면 된다
         ...(r.deleted === 1
-          ? { verseRef: '', title: '', summary: '', body: '', application: '', prayer: '' }
+          ? {
+              verseRef: '',
+              title: '',
+              summary: '',
+              question: '',
+              body: '',
+              application: '',
+              prayer: '',
+            }
           : {
               verseRef: r.verse_ref,
               title: r.title,
               summary: r.summary,
+              question: r.question,
               body: r.body,
               application: r.application,
               prayer: r.prayer,
@@ -85,13 +95,14 @@ export function markQtEntriesSynced(driver: SqliteDriver, rows: readonly SyncedR
 
 const QT_MERGE_SQL = `
 INSERT INTO qt_entry
-  (id, user_id, qt_on, verse_ref, title, summary, body, application, prayer,
+  (id, user_id, qt_on, verse_ref, title, summary, question, body, application, prayer,
    shared_group_id, updated_at, deleted, dirty)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
 ON CONFLICT (user_id, qt_on) DO UPDATE SET
   verse_ref = excluded.verse_ref,
   title = excluded.title,
   summary = excluded.summary,
+  question = excluded.question,
   body = excluded.body,
   application = excluded.application,
   prayer = excluded.prayer,
@@ -109,7 +120,7 @@ ON CONFLICT (user_id, qt_on) DO UPDATE SET
  * - 더 최신이면 적용. 시각이 같으면 **글이 있는 쪽**이 이긴다 —
  *   사람이 쓴 글을 잃는 쪽이 지운 상태를 하루 늦게 받는 쪽보다 아프다
  *
- * 여섯 칸을 로컬 규칙으로 다시 다듬는다: 모두 비면 "지움"이고 상한을 넘는 글은 자른다 —
+ * 일곱 칸을 로컬 규칙으로 다시 다듬는다: 모두 비면 "지움"이고 상한을 넘는 글은 자른다 —
  * 서버를 믿고 그대로 넣으면 상한이 로컬에만 있는 셈이 된다.
  *
  * 달력에 없는 날짜는 받지 않는다. 그런 행을 넣으면 목록 정렬 끝에 영영 남는다.
@@ -122,12 +133,13 @@ export function mergeRemoteQtEntry(driver: SqliteDriver, remote: RemoteQtEntry):
     remote.qtOn,
   ]);
   const fields = normalizeQtFields(remote);
-  // 서버가 지웠다고 했거나 여섯 칸이 모두 비었으면 지운 것이다
+  // 서버가 지웠다고 했거나 일곱 칸이 모두 비었으면 지운 것이다
   const gone = remote.deleted || isQtEmpty(fields);
   const blank: QtFields = {
     verseRef: '',
     title: '',
     summary: '',
+    question: '',
     body: '',
     application: '',
     prayer: '',
@@ -141,6 +153,7 @@ export function mergeRemoteQtEntry(driver: SqliteDriver, remote: RemoteQtEntry):
       kept.verseRef,
       kept.title,
       kept.summary,
+      kept.question,
       kept.body,
       kept.application,
       kept.prayer,

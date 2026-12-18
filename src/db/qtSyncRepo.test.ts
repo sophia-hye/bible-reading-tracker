@@ -31,6 +31,7 @@ describe('getDirtyQtEntries', () => {
       verseRef: '시편 23:1',
       title: '',
       summary: '',
+      question: '',
       body: '오늘의 묵상',
       application: '',
       prayer: '',
@@ -42,7 +43,9 @@ describe('getDirtyQtEntries', () => {
 
   it('지운 글도 올린다 — 지운 사실이 다른 기기에 가야 한다', () => {
     write('2026-12-17', '지울 글');
-    markQtEntriesSynced(driver, [{ id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T01:00:00.000Z' }]);
+    markQtEntriesSynced(driver, [
+      { id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T01:00:00.000Z' },
+    ]);
     deleteQtEntry(driver, { userId: ME, qtOn: '2026-12-17', now: '2026-12-18T00:00:00.000Z' });
     const dirty = getDirtyQtEntries(driver, ME);
     expect(dirty).toHaveLength(1);
@@ -52,7 +55,9 @@ describe('getDirtyQtEntries', () => {
 
   it('나눈 표시도 올린다 — 다른 기기가 두 번 올리면 안 된다', () => {
     write('2026-12-17', '나눌 글');
-    markQtEntriesSynced(driver, [{ id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T01:00:00.000Z' }]);
+    markQtEntriesSynced(driver, [
+      { id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T01:00:00.000Z' },
+    ]);
     setQtShared(driver, {
       userId: ME,
       qtOn: '2026-12-17',
@@ -77,14 +82,18 @@ describe('getDirtyQtEntries', () => {
 describe('markQtEntriesSynced', () => {
   it('보낸 판이 그대로인 행만 깨끗해진다', () => {
     write('2026-12-17', '처음');
-    markQtEntriesSynced(driver, [{ id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T01:00:00.000Z' }]);
+    markQtEntriesSynced(driver, [
+      { id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T01:00:00.000Z' },
+    ]);
     expect(getDirtyQtEntries(driver, ME)).toEqual([]);
   });
 
   it('보내는 사이에 고쳤으면 그 변경은 아직 안 올라갔다', () => {
     write('2026-12-17', '처음');
     write('2026-12-17', '보내는 중에 고침', '2026-12-17T02:00:00.000Z');
-    markQtEntriesSynced(driver, [{ id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T01:00:00.000Z' }]);
+    markQtEntriesSynced(driver, [
+      { id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T01:00:00.000Z' },
+    ]);
     expect(getDirtyQtEntries(driver, ME)).toHaveLength(1);
   });
 });
@@ -96,6 +105,7 @@ describe('mergeRemoteQtEntry', () => {
     verseRef: '요한복음 3:16',
     title: '',
     summary: '',
+    question: '',
     body: '서버에서 온 글',
     application: '',
     prayer: '',
@@ -118,21 +128,27 @@ describe('mergeRemoteQtEntry', () => {
 
   it('서버가 더 최신이면 적용한다', () => {
     write('2026-12-17', '옛 글');
-    markQtEntriesSynced(driver, [{ id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T01:00:00.000Z' }]);
+    markQtEntriesSynced(driver, [
+      { id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T01:00:00.000Z' },
+    ]);
     expect(mergeRemoteQtEntry(driver, remote())).toBe('updated');
     expect(getQtEntry(driver, ME, '2026-12-17')?.body).toBe('서버에서 온 글');
   });
 
   it('서버가 더 낡았으면 두고 본다', () => {
     write('2026-12-17', '새 글', '2026-12-17T09:00:00.000Z');
-    markQtEntriesSynced(driver, [{ id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T09:00:00.000Z' }]);
+    markQtEntriesSynced(driver, [
+      { id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T09:00:00.000Z' },
+    ]);
     expect(mergeRemoteQtEntry(driver, remote())).toBe('skipped');
     expect(getQtEntry(driver, ME, '2026-12-17')?.body).toBe('새 글');
   });
 
   it('지운 글이 서버에서 오면 로컬에서도 사라진다', () => {
     write('2026-12-17', '지워질 글');
-    markQtEntriesSynced(driver, [{ id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T01:00:00.000Z' }]);
+    markQtEntriesSynced(driver, [
+      { id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T01:00:00.000Z' },
+    ]);
     mergeRemoteQtEntry(driver, remote({ deleted: true, body: '' }));
     expect(getQtEntry(driver, ME, '2026-12-17')).toBeNull();
   });
@@ -140,7 +156,9 @@ describe('mergeRemoteQtEntry', () => {
   it('시각이 같으면 글이 있는 쪽이 이긴다 — 사람이 쓴 글을 잃는 쪽이 더 아프다', () => {
     write('2026-12-17', '지워질 글');
     deleteQtEntry(driver, { userId: ME, qtOn: '2026-12-17', now: '2026-12-17T05:00:00.000Z' });
-    markQtEntriesSynced(driver, [{ id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T05:00:00.000Z' }]);
+    markQtEntriesSynced(driver, [
+      { id: `${ME}:2026-12-17`, updatedAt: '2026-12-17T05:00:00.000Z' },
+    ]);
     expect(mergeRemoteQtEntry(driver, remote())).toBe('updated');
     expect(getQtEntry(driver, ME, '2026-12-17')?.body).toBe('서버에서 온 글');
   });
@@ -155,7 +173,7 @@ describe('mergeRemoteQtEntry', () => {
   });
 });
 
-describe('mergeRemoteQtEntry — 여섯 칸', () => {
+describe('mergeRemoteQtEntry — 일곱 칸', () => {
   let driver: SqliteDriver & { close(): void };
 
   beforeEach(() => {
@@ -171,6 +189,7 @@ describe('mergeRemoteQtEntry — 여섯 칸', () => {
     verseRef: '시편 23:1',
     title: '나의 목자',
     summary: '다윗의 고백',
+    question: '나는 무엇을 부족하다 여기나',
     body: '부족함이 없다',
     application: '불평을 세지 않기',
     prayer: '이끌어 주세요',
@@ -179,15 +198,27 @@ describe('mergeRemoteQtEntry — 여섯 칸', () => {
     updatedAt: '2026-12-17T05:00:00.000Z',
   };
 
-  it('여섯 칸을 모두 받는다', () => {
+  it('일곱 칸을 모두 받는다', () => {
     expect(mergeRemoteQtEntry(driver, six)).toBe('inserted');
     expect(getQtEntry(driver, ME, '2026-12-17')).toMatchObject({
       verseRef: '시편 23:1',
       title: '나의 목자',
       summary: '다윗의 고백',
+      question: '나는 무엇을 부족하다 여기나',
       body: '부족함이 없다',
       application: '불평을 세지 않기',
       prayer: '이끌어 주세요',
+    });
+  });
+
+  it('질문이 없는 옛 서버 행도 받는다 — 0019 전에 올라간 글', () => {
+    // 0019 전 서버 행에는 question 칸이 없다 - 포트가 빈 값으로 채워 넘긴다
+    expect(mergeRemoteQtEntry(driver, { ...six, question: '', qtOn: '2026-12-15' })).toBe(
+      'inserted',
+    );
+    expect(getQtEntry(driver, ME, '2026-12-15')).toMatchObject({
+      question: '',
+      body: '부족함이 없다',
     });
   });
 
@@ -209,7 +240,7 @@ describe('mergeRemoteQtEntry — 여섯 칸', () => {
     });
   });
 
-  it('여섯 칸이 모두 빈 행은 지운 것으로 본다', () => {
+  it('일곱 칸이 모두 빈 행은 지운 것으로 본다', () => {
     mergeRemoteQtEntry(driver, six);
     expect(
       mergeRemoteQtEntry(driver, {
@@ -217,6 +248,7 @@ describe('mergeRemoteQtEntry — 여섯 칸', () => {
         verseRef: '',
         title: '',
         summary: '',
+        question: '',
         body: '',
         application: '',
         prayer: '',
@@ -226,7 +258,7 @@ describe('mergeRemoteQtEntry — 여섯 칸', () => {
     expect(getQtEntry(driver, ME, '2026-12-17')).toBeNull();
   });
 
-  it('지운 글은 여섯 칸을 모두 버리고 올린다', () => {
+  it('지운 글은 일곱 칸을 모두 버리고 올린다', () => {
     mergeRemoteQtEntry(driver, six);
     deleteQtEntry(driver, { userId: ME, qtOn: '2026-12-17', now: '2026-12-17T07:00:00.000Z' });
     const dirty = getDirtyQtEntries(driver, ME);

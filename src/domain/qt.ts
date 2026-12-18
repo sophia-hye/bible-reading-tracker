@@ -6,7 +6,10 @@
 // 혼자 쓰는 것이 먼저고 그룹 공유는 선택이다(계획 2.56). 그래서 QT는 그룹을 모른다 —
 // 나눌 때 비로소 brt_post에 kind='qt'로 올라간다. 이 파일에는 그룹이 나오지 않는다.
 //
-// 여섯 칸으로 쓴다 — 말씀 구절 / 제목 / 요약 / 묵상 / 적용하기 / 기도하기 (2026-12-17).
+// 일곱 칸으로 쓴다 — 말씀 구절 / 제목 / 요약 / 질문하기 / 묵상 / 적용하기 / 기도하기.
+// (여섯 칸 2026-12-17, 질문하기 2026-12-18.) 질문이 묵상 앞에 오는 것은 순서가 아니라
+// 방법이다: 본문에 묻고 나서 묵상이 나온다. 물음 없이 바로 묵상 칸을 보면 떠오른 생각을
+// 적게 되고, 그건 본문이 아니라 내 생각을 적은 것이 된다.
 // 교회에서 쓰는 QT 양식 그대로다. 한 칸짜리 자유 글로 두면 "오늘 뭘 적지"에서 멈추는데,
 // 칸이 물어보면 적게 된다. 다만 **어느 칸도 필수가 아니다**: 제목만 적어 두고 나가도 남고,
 // 여섯 칸이 모두 비어야 지운 것으로 본다(isQtEmpty). 양식이 숙제가 되면 안 쓰게 된다.
@@ -33,11 +36,11 @@ export const QT_TITLE_MAX = 80;
 /** 요약의 길이 상한 — 본문이 무슨 이야기인지 한두 문장 */
 export const QT_SUMMARY_MAX = 500;
 
-/** 적용하기·기도하기의 길이 상한 — 묵상보다는 짧지만 여러 줄로 적는다 */
+/** 질문하기·적용하기·기도하기의 길이 상한 — 묵상보다는 짧지만 여러 줄로 적는다 */
 export const QT_SECTION_MAX = 2000;
 
 /**
- * QT 한 편을 이루는 여섯 칸.
+ * QT 한 편을 이루는 일곱 칸.
  *
  * `body`가 묵상이다. 칸 이름을 `meditation`으로 바꾸지 않은 이유는 저장 쪽 칸 이름이
  * `body`이기 때문이다(qt_entry·brt_qt, 0017에서 이미 적용됐다). 이름 하나를 맞추자고
@@ -47,6 +50,8 @@ export interface QtFields {
   verseRef: string;
   title: string;
   summary: string;
+  /** 질문하기 — 본문에 던지는 물음. 묵상 앞에 온다 */
+  question: string;
   /** 묵상 — QT의 본문 */
   body: string;
   application: string;
@@ -110,7 +115,7 @@ export function normalizeQtLine(raw: string, max: number): string {
 }
 
 /**
- * 여러 줄로 쓰는 칸(적용하기·기도하기)을 다듬는다. 줄바꿈은 지킨다.
+ * 여러 줄로 쓰는 칸(질문하기·적용하기·기도하기)을 다듬는다. 줄바꿈은 지킨다.
  * 빈 글은 빈 문자열이다 — 이 칸들은 없어도 QT가 지워지지 않는다.
  */
 function normalizeQtBlock(raw: string, max: number): string {
@@ -120,14 +125,15 @@ function normalizeQtBlock(raw: string, max: number): string {
 }
 
 /**
- * 여섯 칸을 한꺼번에 다듬는다. 없는 칸은 빈 값으로 채운다 —
- * 네 칸이 생기기 전(0017)에 쓴 기록에는 제목·요약·적용·기도가 없다.
+ * 일곱 칸을 한꺼번에 다듬는다. 없는 칸은 빈 값으로 채운다 — 칸이 뒤에 생겼기 때문이다.
+ * 0017 전에 쓴 기록에는 제목·요약·적용·기도가, 0019 전에 쓴 기록에는 질문이 없다.
  */
 export function normalizeQtFields(raw: Partial<QtFields>): QtFields {
   return {
     verseRef: normalizeVerseRef(raw.verseRef ?? ''),
     title: normalizeQtLine(raw.title ?? '', QT_TITLE_MAX),
     summary: normalizeQtBlock(raw.summary ?? '', QT_SUMMARY_MAX),
+    question: normalizeQtBlock(raw.question ?? '', QT_SECTION_MAX),
     body: normalizeQtBody(raw.body ?? '') ?? '',
     application: normalizeQtBlock(raw.application ?? '', QT_SECTION_MAX),
     prayer: normalizeQtBlock(raw.prayer ?? '', QT_SECTION_MAX),
@@ -135,7 +141,7 @@ export function normalizeQtFields(raw: Partial<QtFields>): QtFields {
 }
 
 /**
- * 빈 QT인가 — 여섯 칸이 모두 비었을 때만 그렇다. 호출부는 그것을 "지움"으로 읽는다.
+ * 빈 QT인가 — 일곱 칸이 모두 비었을 때만 그렇다. 호출부는 그것을 "지움"으로 읽는다.
  *
  * 묵상 한 칸만 보지 않는 이유: 구절과 제목만 적어 두고 저녁에 이어 쓰려던 사람의 글이
  * 저장하는 순간 지워진다. 어느 칸이든 적혀 있으면 사람이 남긴 것이다.
@@ -145,6 +151,7 @@ export function isQtEmpty(fields: QtFields): boolean {
     fields.verseRef === '' &&
     fields.title === '' &&
     fields.summary === '' &&
+    fields.question === '' &&
     fields.body === '' &&
     fields.application === '' &&
     fields.prayer === ''
@@ -163,7 +170,7 @@ export function qtHeading(entry: Partial<QtFields>, max: number): string {
   const ref = normalizeVerseRef(entry.verseRef ?? '');
   if (ref.length > 0) return ref;
   // 묵상이 비어 있어도 적용이나 기도는 적혔을 수 있다 — 적힌 글을 보여 준다
-  for (const text of [entry.body, entry.summary, entry.application, entry.prayer]) {
+  for (const text of [entry.body, entry.summary, entry.question, entry.application, entry.prayer]) {
     const flat = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '';
     if (flat.length > 0) return flat.length > max ? `${flat.slice(0, max)}…` : flat;
   }

@@ -11,7 +11,13 @@ import {
   type ReadingGoal,
 } from './goal';
 
-const WHOLE: ReadingGoal = { kind: 'whole', preset: null, books: [], days: 365, startedOn: '2027-01-01' };
+const WHOLE: ReadingGoal = {
+  kind: 'whole',
+  preset: null,
+  books: [],
+  days: 365,
+  startedOn: '2027-01-01',
+};
 
 function goal(patch: Partial<ReadingGoal>): ReadingGoal {
   return { ...WHOLE, ...patch };
@@ -55,7 +61,9 @@ describe('goalChapterTotal', () => {
   });
 
   it('시편·잠언은 150 + 31 = 181장이다', () => {
-    expect(goalChapterTotal(goal({ kind: 'preset', preset: 'psalms-proverbs' }), BIBLE_BOOKS)).toBe(181);
+    expect(goalChapterTotal(goal({ kind: 'preset', preset: 'psalms-proverbs' }), BIBLE_BOOKS)).toBe(
+      181,
+    );
   });
 });
 
@@ -90,7 +98,12 @@ describe('goalDeadline', () => {
 });
 
 describe('goalProgress', () => {
-  const psalmsGoal = goal({ kind: 'preset', preset: 'psalms-proverbs', days: 30, startedOn: '2027-01-01' });
+  const psalmsGoal = goal({
+    kind: 'preset',
+    preset: 'psalms-proverbs',
+    days: 30,
+    startedOn: '2027-01-01',
+  });
 
   it('시작한 날은 1일째이고 아직 읽은 것이 없다', () => {
     const p = goalProgress(psalmsGoal, BIBLE_BOOKS, () => false, '2027-01-01');
@@ -167,7 +180,12 @@ describe('goalProgress', () => {
   });
 
   it('시작일이 비어 있으면 오늘을 시작일로 본다', () => {
-    const p = goalProgress(goal({ startedOn: '', days: 30 }), BIBLE_BOOKS, () => false, '2027-03-09');
+    const p = goalProgress(
+      goal({ startedOn: '', days: 30 }),
+      BIBLE_BOOKS,
+      () => false,
+      '2027-03-09',
+    );
     expect(p.elapsedDays).toBe(1);
     expect(p.daysLeft).toBe(30);
   });
@@ -182,7 +200,12 @@ describe('goalProgress', () => {
 
 describe('legacyPlanToGoal', () => {
   it('1년 통독은 전체 365일이다', () => {
-    expect(legacyPlanToGoal({ planId: 'year-1' })).toEqual({ kind: 'whole', preset: null, books: [], days: 365 });
+    expect(legacyPlanToGoal({ planId: 'year-1' })).toEqual({
+      kind: 'whole',
+      preset: null,
+      books: [],
+      days: 365,
+    });
   });
 
   it('90일 통독은 전체 90일이다', () => {
@@ -190,7 +213,11 @@ describe('legacyPlanToGoal', () => {
   });
 
   it('신약 90일은 신약 프리셋이 된다', () => {
-    expect(legacyPlanToGoal({ planId: 'nt-90' })).toMatchObject({ kind: 'preset', preset: 'nt', days: 90 });
+    expect(legacyPlanToGoal({ planId: 'nt-90' })).toMatchObject({
+      kind: 'preset',
+      preset: 'nt',
+      days: 90,
+    });
   });
 
   it('시편·잠언 한 달은 해당 프리셋이 된다', () => {
@@ -202,7 +229,14 @@ describe('legacyPlanToGoal', () => {
   });
 
   it('직접 설정은 시작~끝 권을 고른 목표가 된다', () => {
-    expect(legacyPlanToGoal({ planId: 'custom', customStartOrder: 19, customEndOrder: 21, customDays: 60 })).toEqual({
+    expect(
+      legacyPlanToGoal({
+        planId: 'custom',
+        customStartOrder: 19,
+        customEndOrder: 21,
+        customDays: 60,
+      }),
+    ).toEqual({
       kind: 'books',
       preset: null,
       books: [19, 20, 21],
@@ -211,7 +245,11 @@ describe('legacyPlanToGoal', () => {
   });
 
   it('끝 권이 시작 권보다 앞서면 범위를 비워 전체로 되돌아가게 한다', () => {
-    const migrated = legacyPlanToGoal({ planId: 'custom', customStartOrder: 40, customEndOrder: 2 });
+    const migrated = legacyPlanToGoal({
+      planId: 'custom',
+      customStartOrder: 40,
+      customEndOrder: 2,
+    });
     expect(migrated.books).toEqual([]);
     expect(goalBookOrders({ ...migrated, startedOn: '' }, BIBLE_BOOKS)).toHaveLength(66);
   });
@@ -254,7 +292,13 @@ describe('effectiveGoal', () => {
 
   it('does not touch the goals that stay free', () => {
     const whole: ReadingGoal = { kind: 'whole', preset: null, books: [], days: 365, startedOn: '' };
-    const preset: ReadingGoal = { kind: 'preset', preset: 'nt', books: [], days: 90, startedOn: '' };
+    const preset: ReadingGoal = {
+      kind: 'preset',
+      preset: 'nt',
+      books: [],
+      days: 90,
+      startedOn: '',
+    };
     expect(effectiveGoal(whole, false)).toBe(whole);
     expect(effectiveGoal(preset, false)).toBe(preset);
   });

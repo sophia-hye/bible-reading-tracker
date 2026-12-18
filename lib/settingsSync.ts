@@ -91,7 +91,10 @@ export function mergeSettings(
 ): SettingsMerge {
   if (remote === null) return { patch: null, push: local.updatedAt !== '' };
   if (remote.updatedAt > local.updatedAt) {
-    return { patch: { ...sanitizeRemote(remote.settings), updatedAt: remote.updatedAt }, push: false };
+    return {
+      patch: { ...sanitizeRemote(remote.settings), updatedAt: remote.updatedAt },
+      push: false,
+    };
   }
   return { patch: null, push: remote.updatedAt < local.updatedAt };
 }

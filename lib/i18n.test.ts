@@ -50,7 +50,10 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
 /** 화면이 실제로 부르는 키 → 어느 파일에서 */
 function usedKeys(): Map<string, string> {
   const found = new Map<string, string>();
-  for (const file of [...sourceFiles(join(ROOT, 'app')), ...sourceFiles(join(ROOT, 'components'))]) {
+  for (const file of [
+    ...sourceFiles(join(ROOT, 'app')),
+    ...sourceFiles(join(ROOT, 'components')),
+  ]) {
     const src = readFileSync(file, 'utf8');
     for (const m of src.matchAll(/\bt\(\s*'([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)'/g)) {
       found.set(m[1] as string, relative(ROOT, file));

@@ -106,7 +106,8 @@ export function yearReport(
   let busiestMonth: { month: number; chapters: number } | null = null;
   for (const month of [...months.keys()].sort((a, b) => a - b)) {
     const count = months.get(month)!;
-    if (busiestMonth === null || count > busiestMonth.chapters) busiestMonth = { month, chapters: count };
+    if (busiestMonth === null || count > busiestMonth.chapters)
+      busiestMonth = { month, chapters: count };
   }
 
   const byVersion = [...versions.entries()]

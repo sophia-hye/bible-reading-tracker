@@ -99,7 +99,9 @@ describe('구형 DB 마이그레이션', () => {
     initSchema(driver);
 
     expect(schemaVersion(driver)).toBe(SCHEMA_VERSION);
-    const logs = driver.all<{ version: string; dirty: number }>('SELECT version, dirty FROM reading_log');
+    const logs = driver.all<{ version: string; dirty: number }>(
+      'SELECT version, dirty FROM reading_log',
+    );
     expect(logs).toHaveLength(1);
     expect(logs[0]!.version).toBe('');
     // 이미 서버에 올라간 행을 다시 dirty로 만들지 않는다 (불필요한 재업로드)
@@ -116,7 +118,9 @@ describe('구형 DB 마이그레이션', () => {
 
     expect(getReadingEntries(driver, U, 'WEB')).toHaveLength(1);
     expect(getReadingEntries(driver, U, 'KRV')).toHaveLength(0);
-    expect(getReadVerses(driver, { userId: U, version: 'WEB', cycle: 1, bookOrder: 1, chapter: 1 })).toEqual([1]);
+    expect(
+      getReadVerses(driver, { userId: U, version: 'WEB', cycle: 1, bookOrder: 1, chapter: 1 }),
+    ).toEqual([1]);
     expect(getCycleState(driver, U, 'WEB')).toEqual({ currentCycle: 2, completedCycles: 1 });
     expect(getCycleState(driver, U, 'KRV')).toEqual({ currentCycle: 1, completedCycles: 0 });
   });
@@ -126,7 +130,9 @@ describe('구형 DB 마이그레이션', () => {
     initSchema(driver);
     claimLegacyVersion(driver, 'WEB');
 
-    const dirty = driver.all<{ n: number }>('SELECT COUNT(*) AS n FROM reading_log WHERE dirty = 1');
+    const dirty = driver.all<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM reading_log WHERE dirty = 1',
+    );
     expect(dirty[0]!.n).toBe(1);
   });
 
@@ -212,7 +218,9 @@ describe('이전 중간에 앱이 죽었을 때', () => {
 
     expect(schemaVersion(driver)).toBe(SCHEMA_VERSION);
     expect(driver.all('SELECT * FROM reading_log')).toHaveLength(1);
-    expect(driver.all("SELECT name FROM sqlite_master WHERE name = 'reading_log_v1'")).toHaveLength(0);
+    expect(driver.all("SELECT name FROM sqlite_master WHERE name = 'reading_log_v1'")).toHaveLength(
+      0,
+    );
     expect(claimLegacyVersion(driver, 'KRV')).toBe(3);
     expect(getReadingEntries(driver, U, 'KRV')).toHaveLength(1);
   });
@@ -235,7 +243,9 @@ describe('이전 중간에 앱이 죽었을 때', () => {
     initSchema(driver);
 
     expect(driver.all('SELECT * FROM verse_log')).toHaveLength(1);
-    expect(driver.all("SELECT name FROM sqlite_master WHERE name = 'verse_log_v1'")).toHaveLength(0);
+    expect(driver.all("SELECT name FROM sqlite_master WHERE name = 'verse_log_v1'")).toHaveLength(
+      0,
+    );
   });
 });
 
@@ -249,7 +259,15 @@ describe('이전 판정은 유일 키를 본다', () => {
 
     // 역본이 든 유일 키가 생겼으므로 같은 장을 두 역본에서 쓸 수 있다
     claimLegacyVersion(driver, 'KRV');
-    setChapterRead(driver, { userId: U, version: 'WEB', cycle: 1, bookOrder: 1, chapter: 1, read: true, now: 'T3' });
+    setChapterRead(driver, {
+      userId: U,
+      version: 'WEB',
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      read: true,
+      now: 'T3',
+    });
     expect(getReadingEntries(driver, U, 'KRV')).toHaveLength(1);
     expect(getReadingEntries(driver, U, 'WEB')).toHaveLength(1);
   });
@@ -260,7 +278,15 @@ describe('확정 중 충돌', () => {
     legacyDb();
     initSchema(driver);
     // 업그레이드 후 사용자가 같은 장을 KRV로 다시 체크해 둔 상태
-    setChapterRead(driver, { userId: U, version: 'KRV', cycle: 1, bookOrder: 1, chapter: 1, read: false, now: 'T3' });
+    setChapterRead(driver, {
+      userId: U,
+      version: 'KRV',
+      cycle: 1,
+      bookOrder: 1,
+      chapter: 1,
+      read: false,
+      now: 'T3',
+    });
 
     // 장 1건은 충돌로 버려지고, 절·회차 2건만 확정된다
     expect(claimLegacyVersion(driver, 'KRV')).toBe(2);
@@ -385,9 +411,9 @@ describe('v5 → v6 (QT에 네 칸)', () => {
   it('칸을 더한다', () => {
     initSchema(legacy);
     const columns = legacy.all<{ name: string }>('PRAGMA table_info(qt_entry)').map((c) => c.name);
-    expect(columns).toEqual(
-      expect.arrayContaining(['title', 'summary', 'application', 'prayer']),
-    );
+    expect(columns).toEqual(expect.arrayContaining(['title', 'summary', 'application', 'prayer']));
+    // v5에서 한 번에 올라와도 v7의 칸까지 붙는다
+    expect(columns).toContain('question');
     expect(schemaVersion(legacy)).toBe(SCHEMA_VERSION);
   });
 
@@ -405,7 +431,76 @@ describe('v5 → v6 (QT에 네 칸)', () => {
     initSchema(legacy);
     expect(() => initSchema(legacy)).not.toThrow();
     expect(
-      legacy.all('PRAGMA table_info(qt_entry)').filter((c) => (c as { name: string }).name === 'title'),
+      legacy
+        .all('PRAGMA table_info(qt_entry)')
+        .filter((c) => (c as { name: string }).name === 'title'),
+    ).toHaveLength(1);
+  });
+});
+
+const V6_QT_SQL = `
+CREATE TABLE qt_entry (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  qt_on TEXT NOT NULL,
+  verse_ref TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  application TEXT NOT NULL DEFAULT '',
+  prayer TEXT NOT NULL DEFAULT '',
+  shared_group_id TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (user_id, qt_on)
+);
+`;
+
+describe('v6 → v7 (QT에 질문하기)', () => {
+  let legacy: SqliteDriver & { close(): void };
+
+  beforeEach(() => {
+    legacy = createNodeSqliteDriver();
+    legacy.exec(V6_QT_SQL);
+    legacy.exec('PRAGMA user_version = 6');
+    legacy.run(
+      `INSERT INTO qt_entry (id, user_id, qt_on, verse_ref, title, body, shared_group_id, updated_at, deleted, dirty)
+       VALUES ('me:2026-12-18', 'me', '2026-12-18', '시편 23:1', '나의 목자', '여섯 칸 시절에 쓴 묵상', '', 'T1', 0, 0)`,
+    );
+  });
+
+  afterEach(() => legacy.close());
+
+  it('질문 칸을 더한다', () => {
+    initSchema(legacy);
+    const columns = legacy.all<{ name: string }>('PRAGMA table_info(qt_entry)').map((c) => c.name);
+    expect(columns).toContain('question');
+    expect(schemaVersion(legacy)).toBe(SCHEMA_VERSION);
+  });
+
+  it('쓰여 있던 글이 그대로 남는다 — 질문만 비어 있다', () => {
+    initSchema(legacy);
+    const row = legacy.get<{ body: string; title: string; question: string; dirty: number }>(
+      'SELECT body, title, question, dirty FROM qt_entry WHERE user_id = ?',
+      ['me'],
+    );
+    // 이미 맞춰 둔 행은 칸이 늘었다고 다시 올리지 않는다(dirty=0 유지)
+    expect(row).toEqual({
+      body: '여섯 칸 시절에 쓴 묵상',
+      title: '나의 목자',
+      question: '',
+      dirty: 0,
+    });
+  });
+
+  it('두 번 돌려도 같다', () => {
+    initSchema(legacy);
+    expect(() => initSchema(legacy)).not.toThrow();
+    expect(
+      legacy
+        .all('PRAGMA table_info(qt_entry)')
+        .filter((c) => (c as { name: string }).name === 'question'),
     ).toHaveLength(1);
   });
 });

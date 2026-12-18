@@ -1,8 +1,4 @@
-import {
-  chapterSizeStep,
-  computeChapterSizeThresholds,
-  verseSizeSteps,
-} from './dotSize';
+import { chapterSizeStep, computeChapterSizeThresholds, verseSizeSteps } from './dotSize';
 import { BIBLE_BOOKS, getBook, getVerseStepsString } from '../data/bibleData';
 
 describe('chapter size (점 크기 = 장 길이, C-1)', () => {

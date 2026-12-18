@@ -17,6 +17,8 @@ export interface SharedQt {
   readonly verseRef: string;
   readonly title: string;
   readonly summary: string;
+  /** 질문하기 - 묵상 앞에 온다 */
+  readonly question: string;
   /** 묵상 */
   readonly body: string;
   readonly application: string;
@@ -34,6 +36,7 @@ export interface SharedQtSection {
 /** 양식 차례. 구절과 제목은 빠진다 - 그 둘은 머리글이라 따로 보여 준다 */
 const ORDER: ReadonlyArray<readonly [string, keyof SharedQt]> = [
   ['qt.summaryLabel', 'summary'],
+  ['qt.questionLabel', 'question'],
   ['qt.bodyLabel', 'body'],
   ['qt.applicationLabel', 'application'],
   ['qt.prayerLabel', 'prayer'],
@@ -42,7 +45,7 @@ const ORDER: ReadonlyArray<readonly [string, keyof SharedQt]> = [
 /**
  * 적힌 칸만 양식 차례로 추린다.
  *
- * 빈 칸을 빼는 이유: 여섯 칸 가운데 어느 것도 필수가 아니라서(src/domain/qt.ts),
+ * 빈 칸을 빼는 이유: 일곱 칸 가운데 어느 것도 필수가 아니라서(src/domain/qt.ts),
  * 그대로 늘어놓으면 쓰지 않은 칸의 이름표만 줄줄이 남는다.
  */
 export function sharedQtSections(qt: SharedQt): SharedQtSection[] {

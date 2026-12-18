@@ -7,7 +7,7 @@ import { BibleVersion } from '../types/bible';
 import { SqliteDriver, withTransaction } from './driver';
 
 /** 올릴 때마다 migrate()에 그 단계를 더한다. PRAGMA user_version에 적힌다. */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 /** 역본을 모르는 기록(1.0.x 이전 설치본)에 붙는 표시 — claimLegacyVersion이 걷어낸다 */
 export const UNKNOWN_VERSION = '';
@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS qt_entry (
   verse_ref TEXT NOT NULL DEFAULT '',
   title TEXT NOT NULL DEFAULT '',
   summary TEXT NOT NULL DEFAULT '',
+  question TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL,
   application TEXT NOT NULL DEFAULT '',
   prayer TEXT NOT NULL DEFAULT '',
@@ -310,13 +311,20 @@ function migrateToV4(driver: SqliteDriver): void {
  * 이미 칸이 있으면 아무것도 하지 않는다 — 여러 번 돌려도 같다.
  */
 function migrateToV6(driver: SqliteDriver): void {
-  if (!tableExists(driver, 'qt_entry')) return; // 아래 SCHEMA_SQL이 여섯 칸으로 만든다
+  if (!tableExists(driver, 'qt_entry')) return; // 아래 SCHEMA_SQL이 일곱 칸으로 만든다
   const have = columnsOf(driver, 'qt_entry');
   for (const column of ['title', 'summary', 'application', 'prayer']) {
     if (!have.includes(column)) {
       driver.exec(`ALTER TABLE qt_entry ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
     }
   }
+}
+
+/** v7: QT에 질문하기 한 칸. v6과 같은 모양이다 — CREATE TABLE IF NOT EXISTS는 칸을 더하지 않는다 */
+function migrateToV7(driver: SqliteDriver): void {
+  if (!tableExists(driver, 'qt_entry')) return;
+  if (columnsOf(driver, 'qt_entry').includes('question')) return;
+  driver.exec(`ALTER TABLE qt_entry ADD COLUMN question TEXT NOT NULL DEFAULT ''`);
 }
 
 export function initSchema(driver: SqliteDriver): void {
@@ -327,9 +335,11 @@ export function initSchema(driver: SqliteDriver): void {
   // v4: 메모 키에 절을 넣는 이전(옮길 데이터가 있다).
   // v5: QT 표 추가 — 새 표뿐이라 CREATE TABLE IF NOT EXISTS로 끝난다(v3과 같다).
   // v6: QT에 네 칸 추가 — 이미 있는 표에는 ALTER가 필요하다(옮길 데이터는 없다).
+  // v7: QT에 질문하기 한 칸 — v6과 같다.
   if (schemaVersion(driver) < 2) withTransaction(driver, () => migrateToV2(driver));
   if (schemaVersion(driver) < 4) withTransaction(driver, () => migrateToV4(driver));
   if (schemaVersion(driver) < 6) withTransaction(driver, () => migrateToV6(driver));
+  if (schemaVersion(driver) < 7) withTransaction(driver, () => migrateToV7(driver));
   driver.exec(SCHEMA_SQL);
   driver.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }

@@ -62,7 +62,11 @@ function dayOf(nowMs: number): string {
  * 하루 횟수 상한과 쿨다운을 둘 다 지킨다. 쿨다운은 절대 시간이라 자정을 넘어도 이어진다 —
  * 날이 바뀌었다고 5분 전에 본 광고를 또 띄우지 않는다.
  */
-export function canShowInterstitial(frequency: AdFrequency, nowISO: string, premium: boolean): boolean {
+export function canShowInterstitial(
+  frequency: AdFrequency,
+  nowISO: string,
+  premium: boolean,
+): boolean {
   if (premium) return false;
   const now = instantOf(nowISO);
   // 시계를 읽을 수 없으면 빈도를 지킬 수 없다 — 띄우지 않는다

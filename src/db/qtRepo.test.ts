@@ -31,6 +31,7 @@ describe('saveQtEntry / getQtEntry', () => {
       verseRef: '시편 23:1',
       title: '',
       summary: '',
+      question: '',
       body: '여호와는 나의 목자시니',
       application: '',
       prayer: '',
@@ -86,13 +87,14 @@ describe('saveQtEntry / getQtEntry', () => {
     expect(got?.body).toBe('');
   });
 
-  it('여섯 칸을 모두 쓰고 모두 돌려받는다', () => {
+  it('일곱 칸을 모두 쓰고 모두 돌려받는다', () => {
     saveQtEntry(driver, {
       userId: ME,
       qtOn: '2026-12-17',
       verseRef: '시편 23:1',
       title: '나의 목자',
       summary: '다윗이 하나님을 목자로 고백한다',
+      question: '나는 무엇을 부족하다 여기고 있나',
       body: '부족함이 없다는 말이 오늘 걸렸다',
       application: '오늘은 불평을 세지 않기로 한다',
       prayer: '목자 되신 주님, 오늘도 이끌어 주세요',
@@ -102,9 +104,23 @@ describe('saveQtEntry / getQtEntry', () => {
       verseRef: '시편 23:1',
       title: '나의 목자',
       summary: '다윗이 하나님을 목자로 고백한다',
+      question: '나는 무엇을 부족하다 여기고 있나',
       body: '부족함이 없다는 말이 오늘 걸렸다',
       application: '오늘은 불평을 세지 않기로 한다',
       prayer: '목자 되신 주님, 오늘도 이끌어 주세요',
+    });
+  });
+
+  it('질문만 적어 두고 나가도 남는다 — 묵상은 저녁에 이어 쓴다', () => {
+    saveQtEntry(driver, {
+      userId: ME,
+      qtOn: '2026-12-18',
+      question: '나는 무엇을 붙들고 있나?',
+      now: '2026-12-18T01:00:00.000Z',
+    });
+    expect(getQtEntry(driver, ME, '2026-12-18')).toMatchObject({
+      question: '나는 무엇을 붙들고 있나?',
+      body: '',
     });
   });
 

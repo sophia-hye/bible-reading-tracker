@@ -1,4 +1,11 @@
-import { formatDay, formatTime, formatWhen, mondayIndex, weekdayLabel, weekdayLabels } from './clockText';
+import {
+  formatDay,
+  formatTime,
+  formatWhen,
+  mondayIndex,
+  weekdayLabel,
+  weekdayLabels,
+} from './clockText';
 
 describe('formatTime', () => {
   it('한국어는 오전·오후를 앞에 둔다', () => {

@@ -3,13 +3,13 @@
 // 왜 날짜가 아니라 성경 순서인가: 사람은 "지난 화요일에 뭘 색칠했지"로 찾지 않고
 // "그 구절 어디 있었지"로 찾는다. 날짜는 기억에 남지 않는다.
 
-import type { ChapterNote, VerseHighlight } from "../db/noteRepo";
-import type { HighlightColor } from "./note";
+import type { ChapterNote, VerseHighlight } from '../db/noteRepo';
+import type { HighlightColor } from './note';
 
 /** 본문에 남겨 둔 표식 한 건 — 메모이거나 하이라이트다 */
 export type Mark =
   | {
-      readonly kind: "note";
+      readonly kind: 'note';
       readonly bookOrder: number;
       readonly chapter: number;
       /** 0이면 장 전체 메모 (noteRepo의 WHOLE_CHAPTER) */
@@ -18,7 +18,7 @@ export type Mark =
       readonly updatedAt: string;
     }
   | {
-      readonly kind: "highlight";
+      readonly kind: 'highlight';
       readonly bookOrder: number;
       readonly chapter: number;
       readonly verse: number;
@@ -27,7 +27,7 @@ export type Mark =
     };
 
 /** 같은 절에서는 메모가 먼저 — 메모에는 쓴 사람의 말이 있고, 하이라이트는 표시일 뿐이다 */
-const KIND_RANK: Record<Mark["kind"], number> = { note: 0, highlight: 1 };
+const KIND_RANK: Record<Mark['kind'], number> = { note: 0, highlight: 1 };
 
 function compare(a: Mark, b: Mark): number {
   return (
@@ -46,7 +46,7 @@ export function mergeMarks(
   const marks: Mark[] = [
     ...notes.map(
       (n): Mark => ({
-        kind: "note",
+        kind: 'note',
         bookOrder: n.bookOrder,
         chapter: n.chapter,
         verse: n.verse,
@@ -56,7 +56,7 @@ export function mergeMarks(
     ),
     ...highlights.map(
       (h): Mark => ({
-        kind: "highlight",
+        kind: 'highlight',
         bookOrder: h.bookOrder,
         chapter: h.chapter,
         verse: h.verse,

@@ -44,7 +44,9 @@ describe('deleteAccount', () => {
   it('서버 삭제가 실패하면 로컬을 지우지 않고 오류를 올린다 — 서버에 남은 계정의 기록을 기기에서만 지우면 복구할 길이 없다', async () => {
     const rec: Recorder = { steps: [] };
 
-    await expect(deleteAccount(ports(rec, { remoteFails: true }))).rejects.toThrow('서버가 거절했습니다');
+    await expect(deleteAccount(ports(rec, { remoteFails: true }))).rejects.toThrow(
+      '서버가 거절했습니다',
+    );
 
     expect(rec.steps).toEqual(['remote']);
   });

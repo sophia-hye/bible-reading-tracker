@@ -9,13 +9,23 @@ const LABELS = {
 
 const EMPTY = emptyWidget(LABELS);
 
-function snap(input: { readChapters: number; totalChapters: number; streak: number; todayLabel?: string }) {
+function snap(input: {
+  readChapters: number;
+  totalChapters: number;
+  streak: number;
+  todayLabel?: string;
+}) {
   return widgetSnapshot({ ...LABELS, todayLabel: '', ...input });
 }
 
 describe('widgetSnapshot', () => {
   it('builds the lines the widget shows', () => {
-    const s = snap({ readChapters: 300, totalChapters: 1189, streak: 12, todayLabel: '창세기 13-15장' });
+    const s = snap({
+      readChapters: 300,
+      totalChapters: 1189,
+      streak: 12,
+      todayLabel: '창세기 13-15장',
+    });
     expect(s).toEqual({
       percent: 25,
       totalChapters: 1189,
@@ -58,7 +68,9 @@ describe('widgetSnapshot', () => {
   it('refuses values that are not finite numbers', () => {
     // 위젯은 격리 런타임에서 돌고 오류를 보여 줄 자리가 없다 — NaN이 넘어가면 빈 칸만 남는다
     expect(snap({ readChapters: Number.NaN, totalChapters: 1189, streak: 0 })).toEqual(EMPTY);
-    expect(snap({ readChapters: 10, totalChapters: Number.POSITIVE_INFINITY, streak: 0 })).toEqual(EMPTY);
+    expect(snap({ readChapters: 10, totalChapters: Number.POSITIVE_INFINITY, streak: 0 })).toEqual(
+      EMPTY,
+    );
   });
 
   it('keeps the title and the hint in the empty state — 빈 위젯은 고장으로 보인다', () => {
@@ -74,12 +86,22 @@ describe('widgetSnapshot', () => {
   });
 
   it('cuts an overlong label — 위젯은 작고 줄바꿈이 없다', () => {
-    const s = snap({ readChapters: 1, totalChapters: 1189, streak: 0, todayLabel: 'ㄱ'.repeat(200) });
+    const s = snap({
+      readChapters: 1,
+      totalChapters: 1189,
+      streak: 0,
+      todayLabel: 'ㄱ'.repeat(200),
+    });
     expect(s.todayLabel.length).toBeLessThanOrEqual(40);
   });
 
   it('flattens newlines — 위젯 한 줄에 두 줄을 넣으면 뒤가 잘린다', () => {
-    const s = snap({ readChapters: 1, totalChapters: 1189, streak: 0, todayLabel: '창세기\n1-3장' });
+    const s = snap({
+      readChapters: 1,
+      totalChapters: 1189,
+      streak: 0,
+      todayLabel: '창세기\n1-3장',
+    });
     expect(s.todayLabel).toBe('창세기 1-3장');
   });
 

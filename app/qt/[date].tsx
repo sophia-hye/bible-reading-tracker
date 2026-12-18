@@ -60,13 +60,14 @@ export default function QtEditScreen() {
   const [verseRef, setVerseRef] = useState(saved?.verseRef ?? '');
   const [title, setTitle] = useState(saved?.title ?? '');
   const [summary, setSummary] = useState(saved?.summary ?? '');
+  const [question, setQuestion] = useState(saved?.question ?? '');
   const [body, setBody] = useState(saved?.body ?? '');
   const [application, setApplication] = useState(saved?.application ?? '');
   const [prayer, setPrayer] = useState(saved?.prayer ?? '');
   const [sharedGroupId, setSharedGroupId] = useState(saved?.sharedGroupId ?? '');
   const [busy, setBusy] = useState(false);
 
-  const fields = { verseRef, title, summary, body, application, prayer };
+  const fields = { verseRef, title, summary, question, body, application, prayer };
   // 한 칸이라도 적혔으면 저장할 것이 있다 - 묵상만 보지 않는다
   const canSave = !isQtEmpty(normalizeQtFields(fields)) && !busy;
 
@@ -82,7 +83,7 @@ export default function QtEditScreen() {
       return false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, qtOn, verseRef, title, summary, body, application, prayer, sync, t]);
+  }, [userId, qtOn, verseRef, title, summary, question, body, application, prayer, sync, t]);
 
   const onSave = () => {
     if (!canSave) return;
@@ -195,6 +196,16 @@ export default function QtEditScreen() {
           placeholder={t('qt.summaryPlaceholder')}
           max={QT_SUMMARY_MAX}
           minHeight={90}
+        />
+        {/* 질문이 묵상 앞에 온다 - 본문에 묻고 나서 묵상이 나온다 (src/domain/qt.ts) */}
+        <Field
+          label={t('qt.questionLabel')}
+          hint={t('qt.questionHint')}
+          value={question}
+          onChange={setQuestion}
+          placeholder={t('qt.questionPlaceholder')}
+          max={QT_SECTION_MAX}
+          minHeight={110}
         />
         <Field
           label={t('qt.bodyLabel')}

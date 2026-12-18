@@ -4,9 +4,7 @@
 import * as SQLite from 'expo-sqlite';
 import { SqliteDriver, SqlValue } from '../../src/db/driver';
 
-export function createExpoSqliteDriver(
-  databaseName = 'bible-tracker.db',
-): SqliteDriver {
+export function createExpoSqliteDriver(databaseName = 'bible-tracker.db'): SqliteDriver {
   const db = SQLite.openDatabaseSync(databaseName);
   return {
     exec(sql: string): void {

@@ -11,7 +11,9 @@ describe('monthGrid — 달력 칸 배치', () => {
   });
 
   it('그 달의 날짜를 하나도 빠뜨리지 않는다', () => {
-    const dates = monthGrid('2026-02').flat().filter((d) => d !== null);
+    const dates = monthGrid('2026-02')
+      .flat()
+      .filter((d) => d !== null);
     expect(dates).toHaveLength(28);
     expect(dates[0]).toBe('2026-02-01');
     expect(dates[27]).toBe('2026-02-28');

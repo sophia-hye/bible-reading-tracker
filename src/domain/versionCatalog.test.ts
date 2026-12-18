@@ -56,10 +56,15 @@ describe('isVersionProduct', () => {
 });
 
 describe('ownedVersionIds', () => {
-  const owned = (productId: string, expiresAt: string | null = null): OwnedPurchase => ({ productId, expiresAt });
+  const owned = (productId: string, expiresAt: string | null = null): OwnedPurchase => ({
+    productId,
+    expiresAt,
+  });
 
   it('산 역본만 돌려준다', () => {
-    expect(ownedVersionIds([owned('version.niv'), owned('premium.lifetime')], NOW)).toEqual(['NIV']);
+    expect(ownedVersionIds([owned('version.niv'), owned('premium.lifetime')], NOW)).toEqual([
+      'NIV',
+    ]);
   });
 
   it('프리미엄만 산 사용자는 역본을 갖지 않는다 — 구독에 역본이 포함되지 않는다', () => {
@@ -69,7 +74,9 @@ describe('ownedVersionIds', () => {
 
   it('만료가 지난 구매는 열어 주지 않는다 — 환불을 만료로 알려 오는 스토어가 있다', () => {
     expect(ownedVersionIds([owned('version.niv', '2026-01-01T00:00:00.000Z')], NOW)).toEqual([]);
-    expect(ownedVersionIds([owned('version.niv', '2099-01-01T00:00:00.000Z')], NOW)).toEqual(['NIV']);
+    expect(ownedVersionIds([owned('version.niv', '2099-01-01T00:00:00.000Z')], NOW)).toEqual([
+      'NIV',
+    ]);
   });
 
   it('같은 역본이 두 번 와도 한 번만 센다', () => {

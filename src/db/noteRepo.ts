@@ -7,12 +7,8 @@
 // 아직 동기화 경로는 reading_log 하나뿐이다(분석서 G-1). 그래서 이 표의 dirty는 쓰이지
 // 않지만 행마다 세워 둔다 — 동기화를 붙일 때 스키마를 또 바꾸지 않도록.
 
-import {
-  HighlightColor,
-  isHighlightColor,
-  normalizeNoteBody,
-} from "../domain/note";
-import { SqliteDriver } from "./driver";
+import { HighlightColor, isHighlightColor, normalizeNoteBody } from '../domain/note';
+import { SqliteDriver } from './driver';
 
 /** 메모·하이라이트가 붙는 자리 — 장까지 */
 export interface NoteRef {
@@ -84,10 +80,7 @@ ON CONFLICT (user_id, book_order, chapter, verse) DO UPDATE SET
  * 지울 때 body를 비워 두는 이유: 지운 메모의 글이 DB에 남아 있으면 기기를 넘겨준 뒤에도
  * 읽을 수 있다. "지웠다"는 사실만 남기고 내용은 버린다.
  */
-export function setChapterNote(
-  driver: SqliteDriver,
-  input: SetChapterNoteInput,
-): void {
+export function setChapterNote(driver: SqliteDriver, input: SetChapterNoteInput): void {
   const { userId, bookOrder, chapter, verse, now } = input;
   const body = normalizeNoteBody(input.body);
   driver.run(NOTE_UPSERT_SQL, [
@@ -96,16 +89,13 @@ export function setChapterNote(
     bookOrder,
     chapter,
     verse,
-    body ?? "",
+    body ?? '',
     now,
     body === null ? 1 : 0,
   ]);
 }
 
-export function getChapterNote(
-  driver: SqliteDriver,
-  at: NoteAt,
-): string | null {
+export function getChapterNote(driver: SqliteDriver, at: NoteAt): string | null {
   const row = driver.get<{ body: string }>(
     `SELECT body FROM chapter_note
      WHERE user_id = ? AND book_order = ? AND chapter = ? AND verse = ? AND deleted = 0`,
@@ -119,10 +109,7 @@ export function getChapterNote(
  * 한 장에 적힌 절 메모들 — 절 번호로 찾아 쓴다 (본문 화면이 "메모 있음" 표시를 그린다).
  * 장 전체 메모(verse 0)도 함께 담는다.
  */
-export function getChapterNotes(
-  driver: SqliteDriver,
-  ref: NoteRef,
-): Record<number, string> {
+export function getChapterNotes(driver: SqliteDriver, ref: NoteRef): Record<number, string> {
   const rows = driver.all<{ verse: number; body: string }>(
     `SELECT verse, body FROM chapter_note
      WHERE user_id = ? AND book_order = ? AND chapter = ? AND deleted = 0 AND body <> ''`,
@@ -134,10 +121,7 @@ export function getChapterNotes(
 }
 
 /** 메모 목록 — 성경 차례대로 (목록 화면·연말 리포트용) */
-export function listChapterNotes(
-  driver: SqliteDriver,
-  userId: string,
-): ChapterNote[] {
+export function listChapterNotes(driver: SqliteDriver, userId: string): ChapterNote[] {
   return driver
     .all<{
       book_order: number;
@@ -175,10 +159,7 @@ export interface VerseHighlight extends NoteAt {
  *
  * 팔레트 밖 색은 걸러낸다 (getChapterHighlights와 같은 까닭).
  */
-export function listVerseHighlights(
-  driver: SqliteDriver,
-  userId: string,
-): VerseHighlight[] {
+export function listVerseHighlights(driver: SqliteDriver, userId: string): VerseHighlight[] {
   return driver
     .all<{
       book_order: number;
@@ -209,12 +190,9 @@ export function listVerseHighlights(
 }
 
 /** 그어 둔 하이라이트 수 (배지용). 뗀 것은 세지 않는다 */
-export function countVerseHighlights(
-  driver: SqliteDriver,
-  userId: string,
-): number {
+export function countVerseHighlights(driver: SqliteDriver, userId: string): number {
   const row = driver.get<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM verse_highlight WHERE user_id = ? AND deleted = 0",
+    'SELECT COUNT(*) AS n FROM verse_highlight WHERE user_id = ? AND deleted = 0',
     [userId],
   );
   return row?.n ?? 0;
@@ -236,10 +214,7 @@ ON CONFLICT (user_id, book_order, chapter, verse) DO UPDATE SET
  * 팔레트 밖 값을 저장하지 않고 "뗀다"로 받는 이유: 거부하면 호출부마다 오류 처리를 달아야
  * 하는데, 하이라이트는 실패해도 되돌릴 것이 없는 가벼운 동작이다.
  */
-export function setVerseHighlight(
-  driver: SqliteDriver,
-  input: SetVerseHighlightInput,
-): void {
+export function setVerseHighlight(driver: SqliteDriver, input: SetVerseHighlightInput): void {
   const { userId, bookOrder, chapter, verse, now } = input;
   const color = isHighlightColor(input.color) ? input.color : null;
   driver.run(HIGHLIGHT_UPSERT_SQL, [
@@ -248,7 +223,7 @@ export function setVerseHighlight(
     bookOrder,
     chapter,
     verse,
-    color ?? "",
+    color ?? '',
     now,
     color === null ? 1 : 0,
   ]);

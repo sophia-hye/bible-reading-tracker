@@ -35,6 +35,7 @@ interface QtRow {
   verse_ref: string;
   title: string;
   summary: string;
+  question: string;
   body: string;
   application: string;
   prayer: string;
@@ -44,7 +45,7 @@ interface QtRow {
 
 /** 읽을 때마다 똑같이 적는 칸 목록 — 한 군데서만 고치도록 */
 const QT_COLUMNS =
-  'qt_on, verse_ref, title, summary, body, application, prayer, shared_group_id, updated_at';
+  'qt_on, verse_ref, title, summary, question, body, application, prayer, shared_group_id, updated_at';
 
 export function qtEntryKey(userId: string, qtOn: string): string {
   return `${userId}:${qtOn}`;
@@ -52,13 +53,14 @@ export function qtEntryKey(userId: string, qtOn: string): string {
 
 const QT_UPSERT_SQL = `
 INSERT INTO qt_entry
-  (id, user_id, qt_on, verse_ref, title, summary, body, application, prayer,
+  (id, user_id, qt_on, verse_ref, title, summary, question, body, application, prayer,
    shared_group_id, updated_at, deleted, dirty)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, 1)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, 1)
 ON CONFLICT (user_id, qt_on) DO UPDATE SET
   verse_ref = excluded.verse_ref,
   title = excluded.title,
   summary = excluded.summary,
+  question = excluded.question,
   body = excluded.body,
   application = excluded.application,
   prayer = excluded.prayer,
@@ -92,6 +94,7 @@ export function saveQtEntry(driver: SqliteDriver, input: SaveQtInput): void {
     fields.verseRef,
     fields.title,
     fields.summary,
+    fields.question,
     fields.body,
     fields.application,
     fields.prayer,
@@ -100,7 +103,7 @@ export function saveQtEntry(driver: SqliteDriver, input: SaveQtInput): void {
 }
 
 /**
- * QT 지우기 (soft-delete). 지운 사실만 남기고 **여섯 칸을 모두 버린다** —
+ * QT 지우기 (soft-delete). 지운 사실만 남기고 **일곱 칸을 모두 버린다** —
  * 지운 글이 DB에 남아 있으면 기기를 넘겨준 뒤에도 읽을 수 있다(setChapterNote와 같은 판단).
  *
  * 없는 글을 지우면 아무 일도 일어나지 않는다. 지운 적 없는 날을 "지웠다"고 서버에 올려
@@ -109,7 +112,7 @@ export function saveQtEntry(driver: SqliteDriver, input: SaveQtInput): void {
 export function deleteQtEntry(driver: SqliteDriver, ref: QtRef): void {
   driver.run(
     `UPDATE qt_entry
-       SET verse_ref = '', title = '', summary = '', body = '',
+       SET verse_ref = '', title = '', summary = '', question = '', body = '',
            application = '', prayer = '',
            deleted = 1, updated_at = ?, dirty = 1
      WHERE user_id = ? AND qt_on = ?`,
@@ -161,6 +164,7 @@ function toEntry(row: QtRow): QtEntry {
     verseRef: row.verse_ref,
     title: row.title,
     summary: row.summary,
+    question: row.question,
     body: row.body,
     application: row.application,
     prayer: row.prayer,

@@ -28,29 +28,37 @@ describe('entitlementOf', () => {
   });
 
   it('lifetime never expires', () => {
-    expect(entitlementOf([{ productId: PREMIUM_PRODUCTS.lifetime, expiresAt: null }], NOW)).toEqual({
-      premium: true,
-      plan: 'lifetime',
-      expiresAt: null,
-    });
+    expect(entitlementOf([{ productId: PREMIUM_PRODUCTS.lifetime, expiresAt: null }], NOW)).toEqual(
+      {
+        premium: true,
+        plan: 'lifetime',
+        expiresAt: null,
+      },
+    );
   });
 
   it('a live subscription grants premium with its expiry', () => {
     const until = '2027-01-07T00:00:00.000Z';
-    expect(entitlementOf([{ productId: PREMIUM_PRODUCTS.monthly, expiresAt: until }], NOW)).toEqual({
-      premium: true,
-      plan: 'monthly',
-      expiresAt: until,
-    });
+    expect(entitlementOf([{ productId: PREMIUM_PRODUCTS.monthly, expiresAt: until }], NOW)).toEqual(
+      {
+        premium: true,
+        plan: 'monthly',
+        expiresAt: until,
+      },
+    );
   });
 
   it('an expired subscription grants nothing', () => {
     const past = '2026-12-07T23:59:59.000Z';
-    expect(entitlementOf([{ productId: PREMIUM_PRODUCTS.yearly, expiresAt: past }], NOW)).toEqual(FREE);
+    expect(entitlementOf([{ productId: PREMIUM_PRODUCTS.yearly, expiresAt: past }], NOW)).toEqual(
+      FREE,
+    );
   });
 
   it('expiry exactly at now has run out', () => {
-    expect(entitlementOf([{ productId: PREMIUM_PRODUCTS.monthly, expiresAt: NOW }], NOW)).toEqual(FREE);
+    expect(entitlementOf([{ productId: PREMIUM_PRODUCTS.monthly, expiresAt: NOW }], NOW)).toEqual(
+      FREE,
+    );
   });
 
   it('lifetime wins over a live subscription', () => {
@@ -73,7 +81,11 @@ describe('entitlementOf', () => {
       ],
       NOW,
     );
-    expect(result).toEqual({ premium: true, plan: 'yearly', expiresAt: '2027-11-20T00:00:00.000Z' });
+    expect(result).toEqual({
+      premium: true,
+      plan: 'yearly',
+      expiresAt: '2027-11-20T00:00:00.000Z',
+    });
   });
 
   it('ignores products it does not know', () => {
@@ -81,8 +93,12 @@ describe('entitlementOf', () => {
   });
 
   it('a subscription with no expiry cannot be verified, so it grants nothing', () => {
-    expect(entitlementOf([{ productId: PREMIUM_PRODUCTS.monthly, expiresAt: null }], NOW)).toEqual(FREE);
-    expect(entitlementOf([{ productId: PREMIUM_PRODUCTS.monthly, expiresAt: 'soon' }], NOW)).toEqual(FREE);
+    expect(entitlementOf([{ productId: PREMIUM_PRODUCTS.monthly, expiresAt: null }], NOW)).toEqual(
+      FREE,
+    );
+    expect(
+      entitlementOf([{ productId: PREMIUM_PRODUCTS.monthly, expiresAt: 'soon' }], NOW),
+    ).toEqual(FREE);
   });
 
   it('an unreadable clock does not lock a paying user out', () => {

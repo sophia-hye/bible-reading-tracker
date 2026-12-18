@@ -57,9 +57,9 @@ describe('claimInterstitial', () => {
   it('grants the second one after the cooldown', async () => {
     const store = createMemoryStore();
     await claimInterstitial(store, NOON, false);
-    await expect(claimInterstitial(store, later(NOON, INTERSTITIAL_COOLDOWN_MS), false)).resolves.toBe(
-      true,
-    );
+    await expect(
+      claimInterstitial(store, later(NOON, INTERSTITIAL_COOLDOWN_MS), false),
+    ).resolves.toBe(true);
   });
 
   it('stops at the daily cap however long the day is', async () => {
@@ -69,7 +69,9 @@ describe('claimInterstitial', () => {
       await expect(claimInterstitial(store, at, false)).resolves.toBe(true);
       at = later(at, INTERSTITIAL_COOLDOWN_MS);
     }
-    await expect(claimInterstitial(store, later(at, INTERSTITIAL_COOLDOWN_MS), false)).resolves.toBe(false);
+    await expect(
+      claimInterstitial(store, later(at, INTERSTITIAL_COOLDOWN_MS), false),
+    ).resolves.toBe(false);
   });
 
   it('grants none to a premium user and records nothing', async () => {

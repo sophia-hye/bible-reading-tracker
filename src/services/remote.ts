@@ -34,6 +34,8 @@ export interface SharedQtFields {
   verseRef: string;
   title: string;
   summary: string;
+  /** 질문하기 - 묵상 앞에 온다 */
+  question: string;
   /** 묵상 */
   body: string;
   application: string;

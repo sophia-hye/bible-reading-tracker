@@ -21,7 +21,7 @@ const HEADING_MAX = 40;
  * 묵상만 보지 않는 이유: 제목과 기도만 적은 날에도 목록이 비어 보이면 안 된다.
  */
 function qtExcerpt(entry: QtEntry, heading: string): string {
-  for (const text of [entry.body, entry.summary, entry.application, entry.prayer]) {
+  for (const text of [entry.body, entry.summary, entry.question, entry.application, entry.prayer]) {
     const flat = text.replace(/\s+/g, ' ').trim();
     if (flat !== '' && !heading.startsWith(flat.slice(0, 12))) return flat;
   }

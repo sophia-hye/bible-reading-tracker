@@ -71,7 +71,12 @@ function toPosition(cell: Cell, layout: DotGridLayout): number | null {
  * 손가락을 내려놓은 점(`start`)에서 (dx, dy)만큼 움직였을 때 가리키는 점의 순번(1-based).
  * 격자 밖이거나 빈 칸이면 null.
  */
-export function dotFromDelta(start: number, dx: number, dy: number, layout: DotGridLayout): number | null {
+export function dotFromDelta(
+  start: number,
+  dx: number,
+  dy: number,
+  layout: DotGridLayout,
+): number | null {
   const from = toCell(start, layout);
   if (!from) return null;
   // 셀 안에서 정확히 어디를 눌렀는지는 알 수 없으므로 칸 중앙을 눌렀다고 본다

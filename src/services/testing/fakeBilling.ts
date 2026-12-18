@@ -69,7 +69,9 @@ export function createFakeBilling(options: { expiresAt?: string } = {}): FakeBil
         throw new Error(`unknown product: ${productId}`);
       }
       const expiresAt =
-        plan === null || plan === 'lifetime' ? null : (options.expiresAt ?? '2099-01-01T00:00:00.000Z');
+        plan === null || plan === 'lifetime'
+          ? null
+          : (options.expiresAt ?? '2099-01-01T00:00:00.000Z');
       owned = [...owned.filter((p) => p.productId !== productId), { productId, expiresAt }];
       return owned.map((purchase) => ({ ...purchase }));
     },

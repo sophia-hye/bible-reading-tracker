@@ -1,21 +1,13 @@
 // 설정 동기화의 병합 규칙. 기기를 바꿔도 목표가 따라오되, 기기의 것은 기기에 남아야 한다.
 
 import { DEFAULT_SETTINGS, type AppSettings } from './settings';
-import {
-  SYNCED_FIELDS,
-  mergeSettings,
-  syncedPart,
-  type RemoteUserSettings,
-} from './settingsSync';
+import { SYNCED_FIELDS, mergeSettings, syncedPart, type RemoteUserSettings } from './settingsSync';
 
 function local(patch: Partial<AppSettings> = {}): AppSettings {
   return { ...DEFAULT_SETTINGS, ...patch };
 }
 
-function remote(
-  settings: Record<string, unknown>,
-  updatedAt: string,
-): RemoteUserSettings {
+function remote(settings: Record<string, unknown>, updatedAt: string): RemoteUserSettings {
   return { userId: 'u1', settings, updatedAt };
 }
 

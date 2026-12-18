@@ -31,7 +31,9 @@ function labelEn(range: ReadRange, name: string): string {
   const { fromChapter, toChapter, fromVerse, toVerse } = range;
 
   if (fromVerse === null || toVerse === null) {
-    return fromChapter === toChapter ? `${name} ${fromChapter}` : `${name} ${fromChapter}-${toChapter}`;
+    return fromChapter === toChapter
+      ? `${name} ${fromChapter}`
+      : `${name} ${fromChapter}-${toChapter}`;
   }
   if (fromChapter === toChapter) {
     return fromVerse === toVerse

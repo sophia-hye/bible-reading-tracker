@@ -23,7 +23,11 @@ describe('yearReport — 한 해의 읽기를 센다', () => {
   });
 
   it('leaves out other years — 리포트는 그 해만 말한다', () => {
-    const r = yearReport([ev('2025-12-31', 1, 1), ev('2026-01-01', 1, 2), ev('2027-01-01', 1, 3)], BOOKS, 2026);
+    const r = yearReport(
+      [ev('2025-12-31', 1, 1), ev('2026-01-01', 1, 2), ev('2027-01-01', 1, 3)],
+      BOOKS,
+      2026,
+    );
     expect(r.chapters).toBe(1);
     expect(r.firstDate).toBe('2026-01-01');
     expect(r.lastDate).toBe('2026-01-01');
@@ -69,7 +73,11 @@ describe('yearReport — 한 해의 읽기를 센다', () => {
   });
 
   it('counts several reads on one day as one active day', () => {
-    const r = yearReport([ev('2026-05-05', 1, 1), ev('2026-05-05', 1, 2), ev('2026-05-05', 1, 3)], BOOKS, 2026);
+    const r = yearReport(
+      [ev('2026-05-05', 1, 1), ev('2026-05-05', 1, 2), ev('2026-05-05', 1, 3)],
+      BOOKS,
+      2026,
+    );
     expect(r.activeDays).toBe(1);
     expect(r.longestStreak).toBe(1);
     expect(r.perActiveDay).toBe(3);
@@ -77,7 +85,12 @@ describe('yearReport — 한 해의 읽기를 센다', () => {
 
   it('names the busiest month', () => {
     const r = yearReport(
-      [ev('2026-01-01', 1, 1), ev('2026-04-01', 1, 2), ev('2026-04-02', 1, 3), ev('2026-04-03', 2, 1)],
+      [
+        ev('2026-01-01', 1, 1),
+        ev('2026-04-01', 1, 2),
+        ev('2026-04-02', 1, 3),
+        ev('2026-04-03', 2, 1),
+      ],
       BOOKS,
       2026,
     );
@@ -91,7 +104,12 @@ describe('yearReport — 한 해의 읽기를 센다', () => {
 
   it('lists books whose every chapter was read that year', () => {
     const r = yearReport(
-      [ev('2026-01-01', 1, 1), ev('2026-01-02', 1, 2), ev('2026-01-03', 1, 3), ev('2026-01-04', 2, 1)],
+      [
+        ev('2026-01-01', 1, 1),
+        ev('2026-01-02', 1, 2),
+        ev('2026-01-03', 1, 3),
+        ev('2026-01-04', 2, 1),
+      ],
       BOOKS,
       2026,
     );

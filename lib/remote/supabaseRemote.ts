@@ -82,6 +82,7 @@ interface SharedQtRow {
   verse_ref: string;
   title: string;
   summary: string;
+  question: string;
   body: string;
   application: string;
   prayer: string;
@@ -98,6 +99,7 @@ function toSharedQt(row: SharedQtRow): SharedQt {
     verseRef: row.verse_ref,
     title: row.title,
     summary: row.summary,
+    question: row.question,
     body: row.body,
     application: row.application,
     prayer: row.prayer,
@@ -111,6 +113,7 @@ interface QtEntryRow extends ServerRow {
   verse_ref: string;
   title: string | null;
   summary: string | null;
+  question: string | null;
   /** 묵상 — 까닭은 src/domain/qt.ts의 QtFields에 적어 두었다 */
   body: string;
   application: string | null;
@@ -163,6 +166,7 @@ function toQtEntryRow(r: RemoteQtEntry): QtEntryRow {
     verse_ref: r.verseRef,
     title: r.title,
     summary: r.summary,
+    question: r.question,
     body: r.body,
     application: r.application,
     prayer: r.prayer,
@@ -486,6 +490,7 @@ export function createSupabaseRemote(): RemoteApi &
         p_verse_ref: fields.verseRef,
         p_title: fields.title,
         p_summary: fields.summary,
+        p_question: fields.question,
         p_application: fields.application,
         p_prayer: fields.prayer,
         p_qt_on: qtOn,
@@ -601,9 +606,10 @@ export function createSupabaseRemote(): RemoteApi &
           userId: row.user_id,
           qtOn: row.qt_on,
           verseRef: row.verse_ref,
-          // 0018 전에 올라간 행은 네 칸이 null이다 — 빈 값으로 읽는다
+          // 0018 전에 올라간 행은 네 칸이, 0019 전에 올라간 행은 질문이 null이다 — 빈 값으로 읽는다
           title: row.title ?? '',
           summary: row.summary ?? '',
+          question: row.question ?? '',
           body: row.body,
           application: row.application ?? '',
           prayer: row.prayer ?? '',

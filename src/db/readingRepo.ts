@@ -129,7 +129,10 @@ export function getReadDates(driver: SqliteDriver, userId: string): string[] {
   return driver
     .all<{
       d: string;
-    }>('SELECT DISTINCT substr(read_at, 1, 10) AS d FROM reading_log WHERE user_id = ? AND read = 1 AND read_at IS NOT NULL ORDER BY d', [userId])
+    }>(
+      'SELECT DISTINCT substr(read_at, 1, 10) AS d FROM reading_log WHERE user_id = ? AND read = 1 AND read_at IS NOT NULL ORDER BY d',
+      [userId],
+    )
     .map((r) => r.d);
 }
 
