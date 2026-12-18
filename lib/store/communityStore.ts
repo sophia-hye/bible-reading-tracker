@@ -9,6 +9,7 @@
 
 import { create } from 'zustand';
 import { communityErrorKey } from '../../src/domain/communityError';
+import type { BlockedPerson } from '../../src/services/remote';
 import type { GroupMemberStat } from '../../src/domain/groupProgress';
 import type {
   ChallengeSummary,
@@ -16,6 +17,7 @@ import type {
   CreateGroupInput,
   GroupSummary,
 } from '../../src/domain/group';
+import { blockedKey, withBlocks } from '../../src/domain/block';
 import { normalizeReport, type ReportDraft } from '../../src/domain/report';
 import {
   expiresOn as computeExpiry,
@@ -61,6 +63,8 @@ interface CommunityStore {
    * 앱을 다시 켜면 비워진다. 차단(Apple 1.2)은 따로 만들어야 한다.
    */
   hidden: ReadonlySet<string>;
+  /** 내가 차단한 사람들. 아직 받아 오지 않았으면 null */
+  blocks: readonly BlockedPerson[] | null;
   /** 그룹에 올라온 QT. 그룹 고를 때 함께 읽지 않는다 - 그 화면에 들어갈 때 읽는다 */
   qt: Record<string, SharedQt[]>;
   /** 내 요약을 올리고 그룹들을 다시 읽는다 */
@@ -98,6 +102,10 @@ interface CommunityStore {
   deletePost: (groupId: string, postId: string) => Promise<boolean>;
   /** 신고를 넣는다 (FR-38). 넣고 나면 그 글은 이 기기에서 감춘다 */
   report: (draft: ReportDraft) => Promise<boolean>;
+  /** 차단하거나 푼다 (FR-38). 차단은 양쪽을 끊고 거르는 일은 서버가 한다 */
+  setBlock: (userId: string, on: boolean) => Promise<boolean>;
+  /** 차단 목록을 받아 온다 - 차단 목록 화면에서 쓴다 */
+  loadBlocks: () => Promise<void>;
   clearError: () => void;
   /** 로그아웃·계정 전환 때 비운다 — 남의 그룹이 화면에 남아 있으면 안 된다 */
   reset: () => void;
@@ -138,6 +146,7 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
   challenges: {},
   posts: {},
   hidden: new Set<string>(),
+  blocks: null,
   qt: {},
 
   async load(): Promise<void> {
@@ -462,6 +471,59 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
       return false;
     } finally {
       set({ busy: false });
+    }
+  },
+
+  async setBlock(userId: string, on: boolean): Promise<boolean> {
+    if (remote === null || !signedIn()) {
+      set({ error: 'comm.errSignedOut' });
+      return false;
+    }
+    set({ busy: true, error: null });
+    try {
+      await remote.setBlock(userId, on);
+      // 화면이 곧바로 반응하게 거울을 맞춘다. 서버도 거르지만 목록을 다시 받아 올
+      // 때까지 그 사람 글이 남아 있으면 안 된다
+      const key = blockedKey(userId);
+      const next = new Set(get().hidden);
+      if (on) next.add(key);
+      else next.delete(key);
+      const list = get().blocks;
+      set({
+        hidden: next,
+        blocks:
+          list === null ? null : on ? list : list.filter((person) => person.userId !== userId),
+      });
+      // 차단을 걸면 목록을 다시 받는다 - 닉네임은 서버가 안다
+      if (on && list !== null) void get().loadBlocks();
+      return true;
+    } catch (error) {
+      set({ error: failed(error) });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  async loadBlocks(): Promise<void> {
+    if (remote === null || !signedIn()) {
+      set({ blocks: [] });
+      return;
+    }
+    set({ loading: true, error: null });
+    try {
+      const rows = await remote.myBlocks();
+      set({
+        blocks: rows,
+        hidden: withBlocks(
+          get().hidden,
+          rows.map((r) => r.userId),
+        ),
+      });
+    } catch (error) {
+      set({ error: failed(error) });
+    } finally {
+      set({ loading: false });
     }
   },
 

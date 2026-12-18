@@ -37,6 +37,7 @@ export default function PrayerListScreen() {
     answerPost,
     deletePost,
     hidden,
+    setBlock,
   } = useCommunityStore();
 
   useFocusEffect(
@@ -100,7 +101,27 @@ export default function PrayerListScreen() {
             params: { target: 'user', id: authorId, author: authorId, who },
           }),
       },
+      {
+        text: t('block.block'),
+        style: 'destructive',
+        onPress: () => confirmBlock(authorId, who),
+      },
       { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
+
+  /**
+   * 차단은 되돌릴 수 있지만 한 번 묻는다 - 그 사람 글이 통째로 사라지고 그쪽도
+   * 내 글을 못 보게 되는, 눈에 크게 보이는 변화이기 때문이다.
+   */
+  const confirmBlock = (authorId: string, who: string) => {
+    Alert.alert(t('block.blockTitle', { who }), t('block.blockBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('block.block'),
+        style: 'destructive',
+        onPress: () => void setBlock(authorId, true),
+      },
     ]);
   };
 

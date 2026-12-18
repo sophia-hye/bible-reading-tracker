@@ -205,6 +205,19 @@ export default function MoreScreen() {
             <Text style={styles.label}>{t('more.notifications')}</Text>
             <Ionicons name="chevron-forward" size={16} color={c.dim} />
           </Pressable>
+          {/* 차단 목록 (FR-38). 로그인해야 쓸 수 있는 자리라 계정이 있을 때만 보인다 */}
+          {signedIn && (
+            <Pressable style={styles.row} onPress={() => router.push('/blocks')}>
+              <Ionicons
+                name="person-remove-outline"
+                size={20}
+                color={c.muted}
+                style={{ width: 28 }}
+              />
+              <Text style={styles.label}>{t('block.listTitle')}</Text>
+              <Ionicons name="chevron-forward" size={16} color={c.dim} />
+            </Pressable>
+          )}
           {/* 테마는 기기마다 따로 둔다 - 동기화하지 않는다 (lib/settings.ts) */}
           <Pressable style={styles.row} onPress={onTheme}>
             <Ionicons name="contrast-outline" size={20} color={c.muted} style={{ width: 28 }} />

@@ -389,6 +389,20 @@ const KO: Dict = {
   'report.doneBody':
     '살펴보고 조치하겠습니다. 처리 결과를 따로 알려 드리지는 않지만 모든 신고를 확인합니다.',
   'report.memberHint': '눌러서 신고하기',
+  'report.alsoBlock': '이 사람도 차단하기',
+  'block.block': '차단하기',
+  'block.unblock': '차단 풀기',
+  'block.tag': '차단함',
+  'block.blockTitle': '{who} 님을 차단할까요?',
+  'block.blockBody':
+    '차단하면 서로의 기도제목과 묵상이 보이지 않습니다. 그룹 명단에는 남고, 설정에서 언제든 풀 수 있어요.',
+  'block.unblockTitle': '{who} 님의 차단을 풀까요?',
+  'block.unblockBody': '다시 서로의 글이 보이게 됩니다.',
+  'block.listTitle': '차단한 사람',
+  'block.listLead':
+    '차단하면 서로의 기도제목과 묵상이 보이지 않습니다. 상대는 차단된 사실을 알 수 없어요.',
+  'block.listEmpty': '차단한 사람이 없어요.',
+  'block.since': '{day}부터',
   'comm.qt': '나눈 QT',
   'qt.save': '저장',
   'qt.saveFailed': '저장하지 못했어요. 잠시 뒤에 다시 해 주세요.',
@@ -1103,6 +1117,20 @@ const EN: Dict = {
   'report.doneBody':
     "We'll look into it. We won't write back about the outcome, but we read every report.",
   'report.memberHint': 'Tap to report',
+  'report.alsoBlock': 'Also block this person',
+  'block.block': 'Block',
+  'block.unblock': 'Unblock',
+  'block.tag': 'Blocked',
+  'block.blockTitle': 'Block {who}?',
+  'block.blockBody':
+    "You won't see each other's prayer requests or reflections. They stay in the group list, and you can unblock from Settings anytime.",
+  'block.unblockTitle': 'Unblock {who}?',
+  'block.unblockBody': "You'll see each other's posts again.",
+  'block.listTitle': 'Blocked people',
+  'block.listLead':
+    "You won't see each other's prayer requests or reflections. They aren't told they were blocked.",
+  'block.listEmpty': "You haven't blocked anyone.",
+  'block.since': 'Since {day}',
   'comm.qt': 'Shared QT',
   'qt.save': 'Save',
   'qt.saveFailed': "Couldn't save. Please try again in a moment.",

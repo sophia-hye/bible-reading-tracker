@@ -47,8 +47,20 @@ export default function CommunityScreen() {
   const createLocked = premiumReady && !canCreate;
   const t = useT();
   const locale = useLocale();
-  const { ready, loading, error, groups, activeId, members, posts, load, selectGroup, leaveGroup } =
-    useCommunityStore();
+  const {
+    ready,
+    loading,
+    error,
+    groups,
+    activeId,
+    members,
+    posts,
+    load,
+    selectGroup,
+    leaveGroup,
+    hidden,
+    setBlock,
+  } = useCommunityStore();
 
   // 화면에 들어올 때마다 서버에 묻는다 — 그룹 숫자는 남들과 함께 보는 것이라
   // 어제의 값을 오늘의 것처럼 보여 주면 안 된다
@@ -95,6 +107,12 @@ export default function CommunityScreen() {
 
   const active = groups.find((g) => g.id === activeId) ?? null;
   const roster = active === null ? [] : (members[active.id] ?? []);
+
+  // 차단한 사람은 명단에서 지우지 않는다 - 사람 수가 어긋나고 풀 자리가 없어진다.
+  // 대신 표시를 붙이고 메뉴에서 풀 수 있게 한다(0021_block.sql)
+  const blockedIds = new Set(
+    [...hidden].filter((key) => key.startsWith('user:')).map((key) => key.slice(5)),
+  );
   const rows = active === null ? [] : groupMemberProgress(roster, active.goalChapters);
 
   // 새로 들어온 사람 — 지난번에 본 자리보다 뒤에 들어온 사람에게 표를 붙인다.
@@ -189,6 +207,24 @@ export default function CommunityScreen() {
             pathname: '/report',
             params: { target: 'user', id: memberId, author: memberId, who: nickname },
           }),
+      },
+      {
+        text: blockedIds.has(memberId) ? t('block.unblock') : t('block.block'),
+        style: blockedIds.has(memberId) ? 'default' : 'destructive',
+        onPress: () => {
+          if (blockedIds.has(memberId)) {
+            void setBlock(memberId, false);
+            return;
+          }
+          Alert.alert(t('block.blockTitle', { who: nickname }), t('block.blockBody'), [
+            { text: t('common.cancel'), style: 'cancel' },
+            {
+              text: t('block.block'),
+              style: 'destructive',
+              onPress: () => void setBlock(memberId, true),
+            },
+          ]);
+        },
       },
       { text: t('common.cancel'), style: 'cancel' },
     ]);
@@ -287,6 +323,9 @@ export default function CommunityScreen() {
                       </Text>
                       {fresh.has(m.userId) && (
                         <Text style={styles.freshTag}>{t('comm.memberNew')}</Text>
+                      )}
+                      {blockedIds.has(m.userId) && (
+                        <Text style={styles.blockedTag}>{t('block.tag')}</Text>
                       )}
                     </View>
                     {active.showRanking && (
@@ -543,6 +582,16 @@ const makeStyles = (c: Colors) =>
       paddingVertical: 2,
       overflow: 'hidden',
       marginLeft: 6,
+    },
+    blockedTag: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: c.muted,
+      backgroundColor: c.surfaceAlt,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 4,
+      overflow: 'hidden',
     },
     welcome: { fontSize: 13, color: c.accent, marginBottom: 10, lineHeight: 19 },
     memberRead: { color: c.accent, fontWeight: '700' },

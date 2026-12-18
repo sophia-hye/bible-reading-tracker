@@ -37,7 +37,7 @@ export default function ReportScreen() {
   const c = useColors();
   const router = useRouter();
   const t = useT();
-  const { report, busy } = useCommunityStore();
+  const { report, setBlock, busy } = useCommunityStore();
   const params = useLocalSearchParams<{
     target?: string;
     id?: string;
@@ -47,6 +47,8 @@ export default function ReportScreen() {
 
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
+  // 신고하는 사람은 대개 그 사람을 더 보고 싶지 않다. 두 화면을 오가게 하지 않는다
+  const [alsoBlock, setAlsoBlock] = useState(false);
 
   const target = (params.target ?? 'post') as ReportTarget;
   const targetId = params.id ?? '';
@@ -55,8 +57,10 @@ export default function ReportScreen() {
 
   const send = () => {
     if (reason === null || targetId === '' || authorId === '') return;
-    void report({ target, targetId, authorId, reason, note }).then((ok) => {
+    void report({ target, targetId, authorId, reason, note }).then(async (ok) => {
       if (!ok) return;
+      // 차단이 실패해도 신고는 들어갔다 - 신고가 됐다는 말을 거두지 않는다
+      if (alsoBlock) await setBlock(authorId, true);
       // 처리 상태를 보여 주지 않는다고 미리 말한다 - 기다리다 또 신고하지 않도록
       Alert.alert(t('report.doneTitle'), t('report.doneBody'), [
         { text: t('common.ok'), onPress: () => router.back() },
@@ -112,6 +116,20 @@ export default function ReportScreen() {
           maxLength={REPORT_NOTE_MAX}
           textAlignVertical="top"
         />
+
+        <Pressable
+          style={styles.alsoBlock}
+          onPress={() => setAlsoBlock(!alsoBlock)}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: alsoBlock }}
+        >
+          <Ionicons
+            name={alsoBlock ? 'checkbox' : 'square-outline'}
+            size={21}
+            color={alsoBlock ? c.accent : c.dim}
+          />
+          <Text style={styles.alsoBlockText}>{t('report.alsoBlock')}</Text>
+        </Pressable>
 
         <Text style={styles.hint}>{t('report.hint')}</Text>
 
@@ -178,6 +196,14 @@ const makeStyles = (c: Colors) =>
       color: c.textBody,
       lineHeight: 22,
     },
+    alsoBlock: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginTop: 20,
+      paddingVertical: 4,
+    },
+    alsoBlockText: { fontSize: 15, color: c.textBody, flex: 1 },
     hint: { fontSize: 12, color: c.muted, marginTop: 12, lineHeight: 18 },
     send: {
       marginTop: 24,

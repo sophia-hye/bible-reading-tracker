@@ -183,6 +183,23 @@ export interface RemoteCommunityApi {
    * 문제가 되기 때문이다(0020_report.sql).
    */
   reportContent(draft: ReportDraft): Promise<void>;
+  /**
+   * 차단하거나 푼다 (FR-38). 차단은 양쪽을 끊는다 - 서버가 목록에서 걸러 낸다.
+   *
+   * 같은 그룹 사람만 차단할 수 있다(0021). 차단한 뒤 그룹을 나가도 차단은 남는다 -
+   * 다시 들어왔을 때 풀려 있으면 안 된다.
+   */
+  setBlock(userId: string, on: boolean): Promise<void>;
+  /** 내가 차단한 사람들. 나를 차단한 사람은 주지 않는다 */
+  myBlocks(): Promise<BlockedPerson[]>;
+}
+
+/** 차단 목록 한 줄 */
+export interface BlockedPerson {
+  readonly userId: string;
+  /** 같은 그룹에 더는 없으면 null */
+  readonly nickname: string | null;
+  readonly blockedAt: string;
 }
 
 export interface RemotePullPage<T> {

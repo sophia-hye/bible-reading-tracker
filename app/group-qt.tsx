@@ -37,6 +37,7 @@ export default function GroupQtScreen() {
   const qtByGroup = useCommunityStore((s) => s.qt);
   const loading = useCommunityStore((s) => s.loading);
   const hidden = useCommunityStore((s) => s.hidden);
+  const setBlock = useCommunityStore((s) => s.setBlock);
   const error = useCommunityStore((s) => s.error);
   const loadGroupQt = useCommunityStore((s) => s.loadGroupQt);
   const userId = useReadingStore((s) => s.userId);
@@ -73,6 +74,19 @@ export default function GroupQtScreen() {
             pathname: '/report',
             params: { target: 'user', id: authorId, author: authorId, who },
           }),
+      },
+      {
+        text: t('block.block'),
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert(t('block.blockTitle', { who }), t('block.blockBody'), [
+            { text: t('common.cancel'), style: 'cancel' },
+            {
+              text: t('block.block'),
+              style: 'destructive',
+              onPress: () => void setBlock(authorId, true),
+            },
+          ]),
       },
       { text: t('common.cancel'), style: 'cancel' },
     ]);

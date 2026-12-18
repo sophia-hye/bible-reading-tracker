@@ -17,6 +17,7 @@ import type {
 } from '../../src/domain/group';
 import { isBibleVersion } from '../../src/types/bible';
 import {
+  BlockedPerson,
   RemoteAccountApi,
   RemoteApi,
   RemoteCommunityApi,
@@ -28,6 +29,13 @@ import {
   SharedQtFields,
 } from '../../src/services/remote';
 import type { ReportDraft } from '../../src/domain/report';
+
+/** brt_my_blocks가 돌려주는 행 */
+interface BlockRow {
+  blocked_id: string;
+  nickname: string | null;
+  created_at: string;
+}
 import type { SharedQt } from '../../src/domain/sharedQt';
 import { getSupabase } from '../supabase';
 
@@ -536,6 +544,22 @@ export function createSupabaseRemote(): RemoteApi &
         p_note: draft.note,
       });
       if (error) throw new Error(`reportContent failed: ${error.message}`);
+    },
+
+    async setBlock(userId: string, on: boolean): Promise<void> {
+      const { error } = await client().rpc('brt_block_set', { p_user: userId, p_on: on });
+      if (error) throw new Error(`setBlock failed: ${error.message}`);
+    },
+
+    async myBlocks(): Promise<BlockedPerson[]> {
+      const { data, error } = await client().rpc('brt_my_blocks');
+      if (error) throw new Error(`myBlocks failed: ${error.message}`);
+      const rows = (data ?? []) as BlockRow[];
+      return rows.map((row) => ({
+        userId: row.blocked_id,
+        nickname: row.nickname ?? null,
+        blockedAt: row.created_at,
+      }));
     },
 
     async premiumGrant(): Promise<PremiumGrant | null> {
