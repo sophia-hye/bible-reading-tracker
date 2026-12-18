@@ -15,13 +15,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { appName } from '../../lib/brand';
 import { getDriver } from '../../lib/db/database';
+import { qtPdfLabels, shareQtPdf } from '../../lib/qtPdf';
 import { useLocale, useT } from '../../lib/i18n';
 import { useCommunityStore } from '../../lib/store/communityStore';
 import { GUEST, useReadingStore } from '../../lib/store/readingStore';
 import { useColors, useStyles, type Colors } from '../../lib/theme';
 import { deleteQtEntry, getQtEntry, saveQtEntry, setQtShared } from '../../src/db/qtRepo';
-import { formatDay } from '../../src/domain/clockText';
-import { qtTextSections } from '../../src/domain/qtText';
+import { formatDay, formatMonth } from '../../src/domain/clockText';
+import { qtShareBrief, qtTextSections } from '../../src/domain/qtText';
 import {
   QT_BODY_MAX,
   QT_SECTION_MAX,
@@ -63,6 +64,7 @@ export default function QtEditScreen() {
   const [verseRef, setVerseRef] = useState(saved?.verseRef ?? '');
   const [title, setTitle] = useState(saved?.title ?? '');
   const [summary, setSummary] = useState(saved?.summary ?? '');
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [question, setQuestion] = useState(saved?.question ?? '');
   const [body, setBody] = useState(saved?.body ?? '');
   const [application, setApplication] = useState(saved?.application ?? '');
@@ -131,28 +133,66 @@ export default function QtEditScreen() {
     }
   };
 
+  /** 요약 공유에 담을 묵상 길이 — 채팅 한 화면에 들어가는 만큼 */
+  const BRIEF_MAX = 220;
+
   /**
    * 앱 밖으로 — 교회 단톡방이나 메모장에 붙여 넣는 길이다.
    *
    * 그룹에 나누기(onShare)와 다른 일이다. 그쪽은 앱 안에 사본이 남고 그룹 사람만 보지만,
-   * 이쪽은 글자만 나간다. 받는 쪽에는 이 글자밖에 없으므로 구절과 제목도 함께 담는다
-   * (src/domain/qtText.ts). 운영체제의 공유 시트라 복사도 거기서 된다.
+   * 이쪽은 앱을 떠난다.
+   *
+   * **요약을 기본으로 둔다.** 일곱 칸을 이름표째 내보내면 한 편만도 화면을 가득 채워서
+   * 단톡방에서는 읽히지 않고, 보내는 사람도 "이렇게 길게 올려도 되나" 하고 망설인다.
+   * 전부가 필요한 사람은 전체나 PDF를 고른다 - 셋 다 쓰임이 다르다(채팅 / 메모 / 간직).
    *
    * 묵상이 없어도 된다 - 밖으로 내보내는 것은 그룹에 올리는 것이 아니라서 "읽을 거리가
    * 있어야 한다"는 규칙이 걸리지 않는다. 다만 한 글자도 없으면 보낼 것이 없다.
    */
   const onShareOut = () => {
-    const sections = qtTextSections(normalizeQtFields(fields));
-    if (sections.length === 0) {
+    const normalized = normalizeQtFields(fields);
+    if (isQtEmpty(normalized)) {
       Alert.alert(t('qt.shareOutEmpty'));
       return;
     }
     save();
     const head = formatDay(new Date(`${qtOn}T12:00:00Z`), locale);
-    const bodyText = sections.map((s) => `[${t(s.labelKey)}]\n${s.text}`).join('\n\n');
-    void Share.share({
-      message: `${head}\n\n${bodyText}\n\n— ${appName(locale)}`,
-    });
+    const sign = `\n\n— ${appName(locale)}`;
+
+    const sendBrief = (): void => {
+      void Share.share({ message: `${qtShareBrief(normalized, BRIEF_MAX)}${sign}` });
+    };
+    const sendFull = (): void => {
+      const text = qtTextSections(normalized)
+        .map((s) => `[${t(s.labelKey)}]\n${s.text}`)
+        .join('\n\n');
+      void Share.share({ message: `${head}\n\n${text}${sign}` });
+    };
+    const sendPdf = (): void => {
+      setPdfBusy(true);
+      void shareQtPdf({
+        card: true,
+        entries: [
+          {
+            ...normalized,
+            qtOn,
+            dayLabel: head,
+            monthLabel: formatMonth(qtOn.slice(0, 7), locale),
+          },
+        ],
+        labels: qtPdfLabels(t, locale, head),
+        dialogTitle: head,
+      })
+        .catch(() => Alert.alert(t('qt.exportFailed')))
+        .finally(() => setPdfBusy(false));
+    };
+
+    Alert.alert(t('qt.shareOut'), t('qt.shareOutBody'), [
+      { text: t('qt.shareOutBrief'), onPress: sendBrief },
+      { text: t('qt.shareOutFull'), onPress: sendFull },
+      { text: t('qt.shareOutPdf'), onPress: sendPdf },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
   };
 
   const onShare = () => {
@@ -295,7 +335,11 @@ export default function QtEditScreen() {
           accessibilityRole="button"
           accessibilityLabel={t('qt.shareOut')}
         >
-          <Ionicons name="share-outline" size={17} color={c.muted} />
+          {pdfBusy ? (
+            <ActivityIndicator size="small" color={c.muted} />
+          ) : (
+            <Ionicons name="share-outline" size={17} color={c.muted} />
+          )}
           <Text style={styles.shareOutText}>{t('qt.shareOut')}</Text>
         </Pressable>
 

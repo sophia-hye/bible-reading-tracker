@@ -1,10 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { appName } from '../lib/brand';
 import { getDriver } from '../lib/db/database';
+import { qtPdfLabels, shareQtPdf } from '../lib/qtPdf';
 import { useLocale, useT } from '../lib/i18n';
 import { useReadingStore } from '../lib/store/readingStore';
 import { useColors, useStyles, type Colors } from '../lib/theme';
@@ -12,7 +20,6 @@ import { listQtEntries, type QtEntry } from '../src/db/qtRepo';
 import { formatDay, formatMonth } from '../src/domain/clockText';
 import { qtHeading } from '../src/domain/qt';
 import { groupQtByMonth, sameDayInPastYears } from '../src/domain/qtList';
-import { qtTextSections } from '../src/domain/qtText';
 import type { UiLocale } from '../src/domain/uiLocale';
 
 /** 돌아보기 줄의 머리글 길이 — 목록보다 짧다, 여기는 곁들이는 자리다 */
@@ -40,6 +47,7 @@ export default function QtLookBackScreen() {
   const locale = useLocale();
   const userId = useReadingStore((s) => s.userId);
   const [entries, setEntries] = useState<QtEntry[]>([]);
+  const [busyYear, setBusyYear] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -61,10 +69,13 @@ export default function QtLookBackScreen() {
   }, [entries]);
 
   /**
-   * 한 해치를 글자로 내보낸다.
+   * 한 해치를 PDF로 내보낸다.
    *
-   * 글자인 이유: 메일로도, 메모장으로도, 단톡방으로도 간다. PDF는 받는 자리가 좁고
-   * 고쳐 쓸 수가 없다 - 내가 쓴 글을 가져가는 일이라 손댈 수 있는 모양이 맞다.
+   * 글자로 쏟던 것을 종이로 바꿨다 - 일곱 칸을 이름표째 늘어놓으면 한 편만도 길고,
+   * 한 해치는 붙여 넣을 자리조차 없다. 종이는 길이가 문제가 되지 않는다(넘기면 된다).
+   *
+   * 틀은 src/domain/qtHtml.ts에 있다. 앱의 밝은 팔레트를 그대로 써서 종이도 같은
+   * 앱으로 보이게 했다.
    */
   const exportYear = (year: string) => {
     const rows = entries.filter((e) => e.qtOn.startsWith(year));
@@ -72,21 +83,21 @@ export default function QtLookBackScreen() {
       Alert.alert(t('qt.exportEmpty'));
       return;
     }
-    const blocks = groupQtByMonth(rows).flatMap((section) => [
-      `\n\n═══ ${formatMonth(section.month, locale)} ═══`,
-      ...section.data.map((e) => {
-        const head = formatDay(new Date(`${e.qtOn}T12:00:00Z`), locale);
-        const body = qtTextSections(e)
-          .map((s) => `[${t(s.labelKey)}]\n${s.text}`)
-          .join('\n\n');
-        return `\n${head}\n${body}`;
-      }),
-    ]);
-    void Share.share({
-      message: `${t('qt.exportTitle', { year, n: rows.length })}${blocks.join('\n')}\n\n— ${appName(
-        locale,
-      )}`,
-    });
+    setBusyYear(year);
+    const pages = groupQtByMonth(rows).flatMap((section) =>
+      section.data.map((e) => ({
+        ...e,
+        dayLabel: formatDay(new Date(`${e.qtOn}T12:00:00Z`), locale),
+        monthLabel: formatMonth(section.month, locale),
+      })),
+    );
+    void shareQtPdf({
+      entries: pages,
+      labels: qtPdfLabels(t, locale, t('qt.exportTitle', { year, n: rows.length })),
+      dialogTitle: t('qt.exportTitle', { year, n: rows.length }),
+    })
+      .catch(() => Alert.alert(t('qt.exportFailed')))
+      .finally(() => setBusyYear(null));
   };
 
   return (
@@ -138,6 +149,7 @@ export default function QtLookBackScreen() {
               key={year}
               style={styles.row}
               onPress={() => exportYear(year)}
+              disabled={busyYear !== null}
               accessibilityRole="button"
               accessibilityLabel={t('qt.exportYear', { year })}
             >
@@ -145,7 +157,11 @@ export default function QtLookBackScreen() {
                 <Text style={styles.rowHeading}>{t('qt.exportYear', { year })}</Text>
                 <Text style={styles.rowDay}>{t('qt.monthCount', { n: count })}</Text>
               </View>
-              <Ionicons name="share-outline" size={17} color={c.muted} />
+              {busyYear === year ? (
+                <ActivityIndicator size="small" color={c.muted} />
+              ) : (
+                <Ionicons name="document-text-outline" size={17} color={c.muted} />
+              )}
             </Pressable>
           ))
         )}

@@ -35,3 +35,43 @@ export function qtTextSections(fields: Partial<QtFields>): SharedQtSection[] {
   }
   return out;
 }
+
+/**
+ * 밖에 보낼 짧은 글. 구절·제목 한 줄과 묵상 한 토막이다.
+ *
+ * 일곱 칸을 이름표째 내보내면 한 편만도 화면을 가득 채운다 - 단톡방에서는 읽히지 않고,
+ * 보내는 사람도 "이걸 이렇게 길게 올려도 되나" 하고 망설인다. 그래서 기본은 짧은 쪽이고,
+ * 전부가 필요한 사람은 전체나 PDF를 고른다(화면에서 묻는다).
+ *
+ * 묵상이 비면 적힌 칸 가운데 앞선 것을 쓴다 - 제목과 기도만 적은 날에도 보낼 것은 있다.
+ * 다 비면 빈 글자다. 호출부가 그것을 "보낼 것이 없다"로 읽는다.
+ */
+export function qtShareBrief(fields: Partial<QtFields>, max: number): string {
+  const line = (raw: string | undefined): string =>
+    typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  const ref = line(fields.verseRef);
+  const title = line(fields.title);
+  // 구절과 제목은 한 줄에 붙인다 - 둘 다 짧아서 줄을 따로 쓸 값이 아니다
+  const head = ref !== '' && title !== '' ? `${ref} — ${title}` : ref !== '' ? ref : title;
+
+  let text = '';
+  for (const candidate of [
+    fields.body,
+    fields.summary,
+    fields.question,
+    fields.application,
+    fields.prayer,
+  ]) {
+    // 빈 줄이 거듭되면 채팅에서 여백만 길어진다 - 문단은 살리되 하나로 줄인다
+    const cleaned =
+      typeof candidate === 'string' ? candidate.replace(/\n{2,}/g, '\n\n').trim() : '';
+    if (cleaned !== '') {
+      text = cleaned.length > max ? `${cleaned.slice(0, max)}…` : cleaned;
+      break;
+    }
+  }
+
+  if (head === '') return text;
+  if (text === '') return head;
+  return `${head}\n\n${text}`;
+}
