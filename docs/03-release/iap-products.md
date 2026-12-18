@@ -183,3 +183,67 @@ Play는 "구독 하나에 기본 혜택 여럿"을 권합니다(`premium` 안에
 `version.*` 상품은 저작권자에게 판매 건수를 정산해야 해서 **역본별로 따로 등록**해야 하고
 사후 분리가 안 됩니다(FR-53). 대한성서공회 허락을 받은 뒤에 별도로 등록합니다. 지금은
 `versionCatalog.blocked`로 판매가 잠겨 있습니다.
+
+## 이미지와 심사 메모 (2026-12-18 등록 완료)
+
+상품마다 칸이 둘입니다. **요구사항이 다릅니다.**
+
+| 칸              | 필수 | 크기      | 형식                                   |
+| --------------- | ---- | --------- | -------------------------------------- |
+| 심사 스크린샷   | 필수 | 기기 규격 | PNG/JPG                                |
+| 프로모션 이미지 | 선택 | 1024×1024 | 72dpi, RGB, 평탄화, 모서리 둥글지 않게 |
+
+**심사 스크린샷은 아무 크기나 안 됩니다.** 애플이 정한 기기 해상도 중 하나여야 합니다
+(1290×2796을 썼습니다 — 6.7인치 아이폰). 임의 크기를 올리면 거부됩니다.
+
+프로모션 이미지에는 **가격을 넣지 않았습니다.** 전 세계 모든 지역에 같은 이미지가
+나가는데 나라마다 가격이 다르고 바뀌기도 합니다.
+
+산출물은 `~/Downloads/hanjanghanjeol-release/`에 있고, 화면 문구·색은 `app/premium.tsx`와
+`lib/theme.ts`에서 읽어 그린 것입니다. **실기기 촬영본이 아닙니다** — 스토어 판매
+페이지용 스크린샷은 따로 찍어야 합니다.
+
+### 심사 메모 (세 상품 공통)
+
+진입 경로를 적어 두지 않으면 심사자가 프리미엄 화면을 못 찾습니다. 로그인 없이 들어갈
+수 있다는 것과, **성경 본문이 유료가 아니라는 것**을 먼저 밝힙니다.
+
+```
+No account or sign-in is required to reach or test this in-app purchase.
+
+HOW TO REACH THE PURCHASE SCREEN
+1. Launch the app. On the first screen, tap "Language" to switch to English.
+2. Tap "Start free". No sign-up is required.
+3. Choose a Bible translation, then tap "Continue".
+4. Choose a reading goal, then tap "Start reading".
+5. On the Home tab, tap the gear icon in the top right to open "Settings".
+6. Tap "Premium". All three products are listed there with their prices.
+
+WHAT THIS PURCHASE UNLOCKS
+Premium is a convenience upgrade. It removes ads and adds optional
+features: verse-level progress tracking, custom reading plans, per-chapter
+notes and highlights, a home screen widget, a year-end report, per-book
+reading cycles, and creating a reading group.
+
+WHAT IS FREE WITHOUT ANY PURCHASE
+The complete Bible text, chapter-level reading progress, reading
+statistics, personal devotional (QT) writing, and joining a group by
+invitation. No scripture content is behind the paywall.
+
+THE THREE PRODUCTS
+- premium.monthly and premium.yearly are auto-renewable subscriptions in
+  the "Hanjanghanjeol Premium" group. A customer holds only one at a time
+  and can switch between them.
+- premium.lifetime is a non-consumable one-time purchase.
+All three unlock exactly the same features. They differ only in billing
+period and price.
+
+OPTIONAL ACCOUNT
+An account is needed only for shared group features (group reading
+progress and prayer requests). It is not needed to read the Bible, track
+progress, write devotionals, or purchase premium. Sign-in supports both
+email with password and phone with SMS code.
+```
+
+진입 경로의 영어 문구는 `lib/i18n.ts`의 en 블록과 대조한 것입니다. 화면 이름이 바뀌면
+이 메모도 같이 고쳐야 합니다 — `more.title`은 "Settings"이지 "More"가 아닙니다.

@@ -51,39 +51,55 @@
 
 - [x] ~~유료 앱 계약(Schedule 2)·세금 양식·은행 정보~~ — 2026-12-18 제출 완료
 - [x] ~~애플 소규모 사업자 프로그램 신청~~ — 2026-12-18 제출, 승인 대기
-- [ ] App Store Connect에 `premium.monthly`, `premium.yearly`, `premium.lifetime` 등록
-      (Ready to Submit 상태면 테스트에 충분)
+- [x] ~~App Store Connect에 `premium.monthly`, `premium.yearly`, `premium.lifetime` 등록~~
+      — 2026-12-18 완료. 심사 스크린샷·프로모션 이미지·심사 메모까지 넣고 심사에 추가
 - [ ] Sandbox 테스터 계정 추가 (Users and Access)
 - [ ] Play Console에 같은 세 상품을 **active**로 등록
 - [ ] 라이선스 테스터 추가
 - [ ] **production AAB를 내부 테스트 트랙에 업로드** — Play 결제는 Play가 서명한 빌드에서만
-      동작합니다. 지금 가진 preview APK로는 테스트할 수 없습니다
+      동작합니다. 지금 가진 preview APK로는 테스트할 수 없습니다.
+      **빌드는 끝났습니다**: `~/Downloads/hanjanghanjeol-release/hanjanghanjeol-v0.9.0-vc4.aab`
+- [ ] **심사용 계정을 만들어 앱 심사 정보에 적기** — 그룹 기능이 로그인을 요구하는데
+      기본 로그인이 한국 휴대폰 SMS라 심사자가 들어오지 못합니다(가이드라인 2.1 반려
+      사유). 이메일·비밀번호 로그인이 이미 있으니(`lib/auth.ts:23`) 그걸로 계정을 만들고,
+      그룹 만들기가 프리미엄이므로 **그 계정에 프리미엄을 선물로 넣어** 두어야 합니다
 
-### AAB 빌드가 막혀 있습니다 (2026-12-18)
+### AAB는 로컬에서 빌드합니다 (2026-12-18 해결)
 
-**EAS 무료 플랜의 빌드 제한시간이 45분인데 production AAB가 그걸 넘깁니다.**
+**EAS 무료 플랜의 빌드 제한시간 45분을 production AAB가 넘깁니다.** 로컬 빌드로 돌렸고
+한 번에 성공했습니다.
 
 | 시도          | 결과                             | 빌드 시간 |
 | ------------- | -------------------------------- | --------- |
 | versionCode 2 | `EAS_BUILD_UNKNOWN_GRADLE_ERROR` | 36분 51초 |
 | versionCode 3 | **취소됨** (45분 정각)           | 45분 00초 |
+| versionCode 4 | **성공** (로컬)                  | 제한 없음 |
 
-preview APK는 같은 커밋으로 약 30분에 성공합니다. AAB만 못 넘깁니다.
+`buildDuration`이 2,700,004ms로 딱 떨어지는 것이 제한시간에 걸렸다는 증거였습니다.
+preview APK는 같은 커밋으로 약 30분에 성공하니 AAB만 못 넘기던 것입니다.
 
-`buildDuration`이 2,700,004ms로 딱 떨어지는 것이 제한시간에 걸렸다는 증거입니다.
-Expo 가격 페이지가 무료 45분, 유료 2시간으로 안내합니다.
+**로컬 빌드 환경** — 둘 다 관리자 암호 없이 사용자 폴더에만 설치했습니다.
 
-**선택지 세 가지**
+```
+JDK      Temurin 17.0.21.1   ~/Library/Java/JavaVirtualMachines/
+Android  build-tools 35·36, platforms 35·36, platform-tools
+         /opt/homebrew/share/android-commandlinetools
+```
 
-1. **로컬 빌드** — 이 맥은 14코어 36GB라 EAS 공용 워커보다 빠를 것이고 제한시간이
-   없습니다. 공짜고, **실패하면 Gradle 로그를 직접 볼 수 있습니다**(지금은 그걸 못 읽어
-   원인 파악이 막혀 있습니다). 다만 JDK와 Android SDK를 깔아야 합니다 — 지금 둘 다
-   없습니다.
-2. **EAS 유료 플랜** — 제한시간이 2시간이 됩니다. 매달 돈이 나갑니다.
-3. **빌드를 45분 안에 들어오게 줄이기** — 무엇이 느린지부터 알아야 하는데, 그걸 알려면
-   로그가 필요하고, 로그를 보려면 1번이 필요합니다.
+`brew install openjdk@17`은 **쓰지 마세요.** 이 맥에서 Homebrew가 소스 빌드를 시도하는데
+전체 Xcode를 요구해서 실패합니다. Adoptium tar.gz를 받아 풀었습니다(sha256 대조).
 
-**1번이 먼저입니다.** 고치든 못 고치든 로그를 봐야 하고, 로컬 빌드가 그걸 줍니다.
+**빌드 명령**
+
+```
+export JAVA_HOME="$HOME/Library/Java/JavaVirtualMachines/jdk-17.0.21.1+2/Contents/Home"
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+npx eas-cli build --platform android --profile production --local --output <경로>.aab
+```
+
+서명 키는 EAS 계정에서 받아옵니다. 산출물은 `~/Downloads/hanjanghanjeol-release/`에
+있고, 패키지·`com.android.vending.BILLING`·서명을 매니페스트에서 확인했습니다.
 
 ### 상품 등록 순서가 정해져 있습니다
 
