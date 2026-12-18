@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { goalScopeName, useLocale, useT } from '../../lib/i18n';
 import { useCommunityStore } from '../../lib/store/communityStore';
 import { useTermsGate } from '../../lib/useTermsGate';
+import { hasBanned } from '../../src/domain/wordFilter';
 import { usePremiumStore } from '../../lib/store/premiumStore';
 import { BIBLE_BOOKS } from '../../src/data/bibleData';
 import { formatInviteCode } from '../../src/domain/inviteCode';
@@ -60,6 +61,11 @@ export default function NewGroupScreen() {
   const submit = async () => {
     clearError();
     if (!terms.require()) return;
+    // 그룹 이름과 닉네임도 남에게 보이는 글이다 (Apple 1.2)
+    if (hasBanned(name) || hasBanned(nickname)) {
+      Alert.alert(t('filter.title'), t('filter.nameBody'));
+      return;
+    }
     const id = await createGroup({
       name: name.trim(),
       nickname: nickname.trim(),

@@ -19,6 +19,7 @@ import { qtPdfLabels, shareQtPdf } from '../../lib/qtPdf';
 import { useLocale, useT } from '../../lib/i18n';
 import { useCommunityStore } from '../../lib/store/communityStore';
 import { useTermsGate } from '../../lib/useTermsGate';
+import { hasBanned } from '../../src/domain/wordFilter';
 import { GUEST, useReadingStore } from '../../lib/store/readingStore';
 import { useColors, useStyles, type Colors } from '../../lib/theme';
 import { deleteQtEntry, getQtEntry, saveQtEntry, setQtShared } from '../../src/db/qtRepo';
@@ -122,6 +123,11 @@ export default function QtEditScreen() {
     setBusy(true);
     try {
       if (!terms.require()) return;
+      // 일곱 칸을 모두 본다. 한 칸만 봐서는 거르는 구실을 못 한다 (Apple 1.2)
+      if (Object.values(fields).some((value) => hasBanned(String(value ?? '')))) {
+        Alert.alert(t('filter.title'), t('filter.body'));
+        return;
+      }
       const ok = await shareQt(groupId, fields, qtOn);
       if (!ok) {
         Alert.alert(t('qt.shareFailed'));
