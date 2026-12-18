@@ -77,10 +77,17 @@ DoLF (도울프)
 ### 키워드 (100자, 쉼표로 구분 · 공백 없이)
 
 ```
-성경,통독,큐티,QT,묵상,성경읽기,개역한글,말씀,성경통독표,교회,소그룹,기도제목,매일성경,성경일독,묵상노트
+성경,통독,큐티,QT,묵상,성경읽기,개역한글,말씀,성경통독표,교회,소그룹,기도제목,매일성경,성경일독,묵상노트,성경앱,통독표,큐티노트,신앙,성경공부
 ```
 
-앱 이름은 넣지 않습니다 — 이미 검색에 잡힙니다. 남의 앱 이름도 넣으면 안 됩니다.
+81자입니다. 앱 이름은 넣지 않습니다 — 이미 검색에 잡힙니다. 남의 앱 이름도 넣으면 안 됩니다.
+
+한국어는 **붙여 쓴 말을 통째로** 둡니다(`성경통독표`). 조사가 붙는 말이라 쪼개면
+엉뚱하게 잡힐 수 있습니다. 영어는 반대로 **낱말로 쪼갭니다** — 애플이 알아서 이어
+붙여 주므로 `quiet time`보다 `quiet,time`이 글자를 덜 먹습니다. 100자를 꽉 채웠습니다.
+
+이름과 부제에 이미 들어간 말(성경·통독·묵상·교회)을 또 적는 것은 엄밀히는 낭비입니다.
+다만 한국어는 조사 때문에 애플이 같은 말로 볼지 확실하지 않아 그대로 두었습니다.
 
 ## English
 
@@ -148,7 +155,7 @@ hello@dolfstory.com
 ### Keywords (100)
 
 ```
-bible,devotion,quiet time,scripture,reading plan,church,small group,prayer,daily bible,journal
+bible,devotion,quiet,time,scripture,reading,plan,church,group,prayer,daily,verse,faith,study,journal
 ```
 
 ## URL 칸
