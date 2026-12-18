@@ -72,6 +72,7 @@ const REASON_KEYS: Record<string, string> = {
   yearReport: 'premium.lockedYearReport',
   bookCycles: 'premium.lockedBookCycles',
   groupCreate: 'premium.lockedGroupCreate',
+  qtLookBack: 'premium.lockedQtLookBack',
 };
 
 export default function PremiumScreen() {

@@ -6,12 +6,14 @@ import {
   Alert,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { appName } from '../../lib/brand';
 import { getDriver } from '../../lib/db/database';
 import { useLocale, useT } from '../../lib/i18n';
 import { useCommunityStore } from '../../lib/store/communityStore';
@@ -19,6 +21,7 @@ import { GUEST, useReadingStore } from '../../lib/store/readingStore';
 import { useColors, useStyles, type Colors } from '../../lib/theme';
 import { deleteQtEntry, getQtEntry, saveQtEntry, setQtShared } from '../../src/db/qtRepo';
 import { formatDay } from '../../src/domain/clockText';
+import { qtTextSections } from '../../src/domain/qtText';
 import {
   QT_BODY_MAX,
   QT_SECTION_MAX,
@@ -126,6 +129,30 @@ export default function QtEditScreen() {
     } finally {
       setBusy(false);
     }
+  };
+
+  /**
+   * 앱 밖으로 — 교회 단톡방이나 메모장에 붙여 넣는 길이다.
+   *
+   * 그룹에 나누기(onShare)와 다른 일이다. 그쪽은 앱 안에 사본이 남고 그룹 사람만 보지만,
+   * 이쪽은 글자만 나간다. 받는 쪽에는 이 글자밖에 없으므로 구절과 제목도 함께 담는다
+   * (src/domain/qtText.ts). 운영체제의 공유 시트라 복사도 거기서 된다.
+   *
+   * 묵상이 없어도 된다 - 밖으로 내보내는 것은 그룹에 올리는 것이 아니라서 "읽을 거리가
+   * 있어야 한다"는 규칙이 걸리지 않는다. 다만 한 글자도 없으면 보낼 것이 없다.
+   */
+  const onShareOut = () => {
+    const sections = qtTextSections(normalizeQtFields(fields));
+    if (sections.length === 0) {
+      Alert.alert(t('qt.shareOutEmpty'));
+      return;
+    }
+    save();
+    const head = formatDay(new Date(`${qtOn}T12:00:00Z`), locale);
+    const bodyText = sections.map((s) => `[${t(s.labelKey)}]\n${s.text}`).join('\n\n');
+    void Share.share({
+      message: `${head}\n\n${bodyText}\n\n— ${appName(locale)}`,
+    });
   };
 
   const onShare = () => {
@@ -261,6 +288,17 @@ export default function QtEditScreen() {
           </Text>
         </Pressable>
 
+        {/* 앱 밖으로 - 단톡방에 붙여 넣고 싶은 날이 있다. 그룹 나누기와 다른 일이다 */}
+        <Pressable
+          style={styles.shareOutBtn}
+          onPress={onShareOut}
+          accessibilityRole="button"
+          accessibilityLabel={t('qt.shareOut')}
+        >
+          <Ionicons name="share-outline" size={17} color={c.muted} />
+          <Text style={styles.shareOutText}>{t('qt.shareOut')}</Text>
+        </Pressable>
+
         {saved !== null && (
           <Pressable style={styles.deleteBtn} onPress={onDelete} accessibilityRole="button">
             <Text style={styles.deleteText}>{t('qt.delete')}</Text>
@@ -355,6 +393,15 @@ const makeStyles = (c: Colors) =>
       borderColor: c.border,
       backgroundColor: c.surface,
     },
+    shareOutBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      marginTop: 8,
+      paddingVertical: 11,
+    },
+    shareOutText: { fontSize: 14, fontWeight: '600', color: c.muted },
     shareText: { fontSize: 15, fontWeight: '700', color: c.accent },
     deleteBtn: { marginTop: 24, alignItems: 'center', paddingVertical: 12 },
     // 이 앱에는 빨강 토큰이 없다 - 지우기도 accent로 쓴다 (app/account.tsx의 danger와 같다)
