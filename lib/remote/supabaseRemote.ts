@@ -27,6 +27,7 @@ import {
   RemoteUserSettings,
   SharedQtFields,
 } from '../../src/services/remote';
+import type { ReportDraft } from '../../src/domain/report';
 import type { SharedQt } from '../../src/domain/sharedQt';
 import { getSupabase } from '../supabase';
 
@@ -524,6 +525,17 @@ export function createSupabaseRemote(): RemoteApi &
     async deletePost(postId: string): Promise<void> {
       const { error } = await client().rpc('brt_delete_post', { p_post: postId });
       if (error) throw new Error(`deletePost failed: ${error.message}`);
+    },
+
+    async reportContent(draft: ReportDraft): Promise<void> {
+      // 다듬기는 도메인에서 이미 했다. 서버도 같은 길이로 한 번 더 막는다(0020)
+      const { error } = await client().rpc('brt_report_create', {
+        p_target: draft.target,
+        p_target_id: draft.targetId,
+        p_reason: draft.reason,
+        p_note: draft.note,
+      });
+      if (error) throw new Error(`reportContent failed: ${error.message}`);
     },
 
     async premiumGrant(): Promise<PremiumGrant | null> {

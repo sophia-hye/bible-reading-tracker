@@ -173,6 +173,27 @@ export default function CommunityScreen() {
     ]);
   };
 
+  /**
+   * 명단에서 사람을 누르면 뜬다 - 지금은 신고뿐이다 (FR-38).
+   *
+   * 내 줄에는 뜨지 않는다. 방장이라고 더 보이는 것도 없다 - 그룹 관리자 검토 화면은
+   * 아직 없고, 신고는 운영자가 받는다(0020_report.sql).
+   */
+  const memberMenu = (memberId: string, nickname: string) => {
+    if (memberId === userId) return;
+    Alert.alert(nickname, undefined, [
+      {
+        text: t('report.titleUser'),
+        onPress: () =>
+          router.push({
+            pathname: '/report',
+            params: { target: 'user', id: memberId, author: memberId, who: nickname },
+          }),
+      },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -249,7 +270,13 @@ export default function CommunityScreen() {
               </Text>
             )}
             {rows.map((m) => (
-              <View key={m.userId} style={styles.member}>
+              <Pressable
+                key={m.userId}
+                style={styles.member}
+                onPress={() => memberMenu(m.userId, m.nickname)}
+                accessibilityRole="button"
+                accessibilityHint={t('report.memberHint')}
+              >
                 <Avatar name={m.nickname} />
                 <View style={styles.memberBody}>
                   <View style={styles.memberTop}>
@@ -282,7 +309,7 @@ export default function CommunityScreen() {
                     </Text>
                   )}
                 </View>
-              </View>
+              </Pressable>
             ))}
             <Text style={styles.hint}>{t('comm.sinceJoined')}</Text>
 

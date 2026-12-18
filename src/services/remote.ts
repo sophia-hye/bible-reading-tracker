@@ -8,6 +8,7 @@ import type { DeviceSlot } from '../domain/deviceKind';
 import type { PremiumGrant } from '../domain/premiumGrant';
 import type { GroupMemberStat } from '../domain/groupProgress';
 import type { PostSummary } from '../domain/post';
+import type { ReportDraft } from '../domain/report';
 import type { SharedQt } from '../domain/sharedQt';
 import type { ReadingStat } from '../domain/readingStat';
 import type {
@@ -174,6 +175,14 @@ export interface RemoteCommunityApi {
   answerPost(postId: string, answered: boolean): Promise<void>;
   /** 올린 사람 또는 방장이 지운다 */
   deletePost(postId: string): Promise<void>;
+  /**
+   * 신고를 넣는다 (FR-38). 같은 것을 거듭 신고하면 사유만 새로 쓰인다.
+   *
+   * 신고한 뒤 돌려받는 것이 없다 - 처리 상태는 신고한 사람에게도 보여 주지 않는다.
+   * 신고 내용에는 "누가 누구를 무엇 때문에"가 들어 있어 열어 주면 그 자체가 사생활
+   * 문제가 되기 때문이다(0020_report.sql).
+   */
+  reportContent(draft: ReportDraft): Promise<void>;
 }
 
 export interface RemotePullPage<T> {

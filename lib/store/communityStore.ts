@@ -16,6 +16,7 @@ import type {
   CreateGroupInput,
   GroupSummary,
 } from '../../src/domain/group';
+import { normalizeReport, type ReportDraft } from '../../src/domain/report';
 import {
   expiresOn as computeExpiry,
   type PostSummary,
@@ -53,6 +54,13 @@ interface CommunityStore {
   challenges: Record<string, ChallengeSummary[]>;
   /** 그룹별 기도제목. 만료된 글은 서버가 빼고 준다 (FR-33) */
   posts: Record<string, PostSummary[]>;
+  /**
+   * 신고해서 감춘 글·사람 열쇠 ('post:<id>' | 'user:<id>').
+   *
+   * 기기 안에만 있고 서버로 가지 않는다 - 차단이 아니라 "내 눈앞에서 치우기"다.
+   * 앱을 다시 켜면 비워진다. 차단(Apple 1.2)은 따로 만들어야 한다.
+   */
+  hidden: ReadonlySet<string>;
   /** 그룹에 올라온 QT. 그룹 고를 때 함께 읽지 않는다 - 그 화면에 들어갈 때 읽는다 */
   qt: Record<string, SharedQt[]>;
   /** 내 요약을 올리고 그룹들을 다시 읽는다 */
@@ -88,6 +96,8 @@ interface CommunityStore {
   pray: (groupId: string, postId: string, on: boolean) => Promise<boolean>;
   answerPost: (groupId: string, postId: string, answered: boolean) => Promise<boolean>;
   deletePost: (groupId: string, postId: string) => Promise<boolean>;
+  /** 신고를 넣는다 (FR-38). 넣고 나면 그 글은 이 기기에서 감춘다 */
+  report: (draft: ReportDraft) => Promise<boolean>;
   clearError: () => void;
   /** 로그아웃·계정 전환 때 비운다 — 남의 그룹이 화면에 남아 있으면 안 된다 */
   reset: () => void;
@@ -127,6 +137,7 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
   members: {},
   challenges: {},
   posts: {},
+  hidden: new Set<string>(),
   qt: {},
 
   async load(): Promise<void> {
@@ -423,6 +434,28 @@ export const useCommunityStore = create<CommunityStore>((set, get) => ({
       await remote.deletePost(postId);
       const rest = (get().posts[groupId] ?? []).filter((post) => post.id !== postId);
       set({ posts: { ...get().posts, [groupId]: rest } });
+      return true;
+    } catch (error) {
+      set({ error: failed(error) });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  async report(draft: ReportDraft): Promise<boolean> {
+    if (remote === null || !signedIn()) {
+      set({ error: 'comm.errSignedOut' });
+      return false;
+    }
+    set({ busy: true, error: null });
+    try {
+      const clean = normalizeReport(draft);
+      await remote.reportContent(clean);
+      // 신고한 사람 눈앞에서는 바로 치운다. 운영자가 볼 때까지 그 글을 계속 봐야 한다면
+      // 신고한 보람이 없다. 서버에서 지우는 것이 아니라 - 남에게는 그대로 있다
+      const key = clean.target === 'user' ? `user:${clean.authorId}` : `post:${clean.targetId}`;
+      set({ hidden: new Set([...get().hidden, key]) });
       return true;
     } catch (error) {
       set({ error: failed(error) });

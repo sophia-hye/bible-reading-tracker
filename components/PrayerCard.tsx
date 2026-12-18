@@ -16,7 +16,10 @@ interface Props {
   /** 내가 올린 글이면 응답 표시와 지우기를 할 수 있다 */
   readonly mine: boolean;
   readonly onPray: (on: boolean) => void;
-  /** 내 글일 때만 준다 */
+  /**
+   * 점 세 개를 눌렀을 때. 내 글이면 응답 표시·지우기가, 남의 글이면 신고가 뜬다
+   * (FR-38 - 스토어가 앱 안의 신고 수단을 요구한다).
+   */
   readonly onMenu?: () => void;
 }
 
@@ -42,8 +45,13 @@ export function PrayerCard({ post, mine, onPray, onMenu }: Props) {
             <Text style={styles.badgeText}>{t('comm.prayerAnswered')}</Text>
           </View>
         ) : null}
-        {mine && onMenu !== undefined ? (
-          <Pressable onPress={onMenu} hitSlop={10} accessibilityLabel={t('comm.prayerDelete')}>
+        {onMenu !== undefined ? (
+          <Pressable
+            onPress={onMenu}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={mine ? t('comm.prayerDelete') : t('report.titleContent')}
+          >
             <Ionicons name="ellipsis-horizontal" size={18} color={c.muted} />
           </Pressable>
         ) : null}

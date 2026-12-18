@@ -36,6 +36,7 @@ export default function PrayerListScreen() {
     pray,
     answerPost,
     deletePost,
+    hidden,
   } = useCommunityStore();
 
   useFocusEffect(
@@ -45,7 +46,10 @@ export default function PrayerListScreen() {
   );
 
   const active = groups.find((g) => g.id === activeId) ?? null;
-  const rows = active === null ? [] : (posts[active.id] ?? []);
+  // 신고해서 감춘 글과 사람은 걸러 낸다 - 신고하고도 계속 보인다면 신고한 보람이 없다
+  const rows = (active === null ? [] : (posts[active.id] ?? [])).filter(
+    (post) => !hidden.has(`post:${post.id}`) && !hidden.has(`user:${post.authorId}`),
+  );
 
   // 내 글에만 뜬다 — 응답 표시와 지우기는 올린 사람 몫이다
   const postMenu = (postId: string, answered: boolean) => {
@@ -67,6 +71,34 @@ export default function PrayerListScreen() {
               onPress: () => void deletePost(active.id, postId),
             },
           ]),
+      },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
+
+  /**
+   * 남이 쓴 글에 뜬다 - 신고와 사람 신고.
+   *
+   * 스토어가 요구하는 것이다(FR-38). 누를 자리가 없으면 "앱 안에서 신고할 수 있어야
+   * 한다"를 못 지킨다 - 메일로 받겠다는 것으로는 안 된다.
+   */
+  const otherMenu = (postId: string, authorId: string, who: string) => {
+    Alert.alert(t('comm.prayers'), undefined, [
+      {
+        text: t('report.titleContent'),
+        onPress: () =>
+          router.push({
+            pathname: '/report',
+            params: { target: 'post', id: postId, author: authorId, who },
+          }),
+      },
+      {
+        text: t('report.titleUser'),
+        onPress: () =>
+          router.push({
+            pathname: '/report',
+            params: { target: 'user', id: authorId, author: authorId, who },
+          }),
       },
       { text: t('common.cancel'), style: 'cancel' },
     ]);
@@ -148,7 +180,12 @@ export default function PrayerListScreen() {
               onMenu={
                 post.authorId === userId
                   ? () => postMenu(post.id, post.answeredOn !== null)
-                  : undefined
+                  : () =>
+                      otherMenu(
+                        post.id,
+                        post.authorId,
+                        post.authorNickname ?? t('comm.prayerAuthorLeft'),
+                      )
               }
             />
           ))}
